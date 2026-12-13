@@ -119,6 +119,35 @@ function checkUrlRunning(url, timeoutMs = 800) {
   });
 }
 
+// Is anything listening on host:port? (fast, no HTTP)
+function isPortOpen(port, host = 'localhost', timeoutMs = 500) {
+  return new Promise((resolve) => {
+    const socket = require('net').connect({ port, host });
+    const done = (result) => {
+      socket.destroy();
+      resolve(result);
+    };
+    socket.setTimeout(timeoutMs, () => done(false));
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+  });
+}
+
+// In development the Next.js dev server compiles the first page on demand, which can take
+// far longer than a quick health check. When something is listening on port 3000, keep
+// waiting for it to answer instead of falling back to the production site.
+async function waitForLocalDevServer(url, totalMs = 90000) {
+  const port = Number(new URL(url).port) || 80;
+  if (!(await isPortOpen(port))) return false;
+  const deadline = Date.now() + totalMs;
+  while (Date.now() < deadline) {
+    if (await checkUrlRunning(url, 15000)) return true;
+    if (!(await isPortOpen(port))) return false; // dev server went away
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return false;
+}
+
 // Start companion hardware daemon (non-blocking, crash-guarded)
 async function startHardwareDaemon() {
   try {
@@ -334,7 +363,10 @@ async function loadPhotobooth() {
   if (!mainWindow) return;
 
   // 1. Check if local development server is running
-  const isLocalDevRunning = await checkUrlRunning('http://localhost:3000');
+  //    (unpackaged builds wait for the first on-demand compile; packaged kiosks keep the quick check)
+  const isLocalDevRunning = app.isPackaged
+    ? await checkUrlRunning('http://localhost:3000')
+    : await waitForLocalDevServer('http://localhost:3000');
   if (isLocalDevRunning) {
     console.log('[Electron] Loading local Next.js dev server on http://localhost:3000');
     mainWindow.loadURL('http://localhost:3000');
