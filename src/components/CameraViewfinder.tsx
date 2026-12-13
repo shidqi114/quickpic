@@ -9,6 +9,9 @@ const COPY: Record<WelcomeLanguage, {
   ready: string;
   unavailable: string;
   unavailableBody: string;
+  denied: string;
+  notFound: string;
+  inUse: string;
   retry: string;
   useDslr: string;
   switchTo: (model: string) => string;
@@ -22,6 +25,9 @@ const COPY: Record<WelcomeLanguage, {
     ready: 'Get ready and smile',
     unavailable: 'Camera not available',
     unavailableBody: 'Allow camera access in your browser, or use the Canon camera.',
+    denied: 'Camera access was denied. Allow QuickPic in System Settings → Privacy & Security → Camera, then try again.',
+    notFound: 'No camera found. Plug in a webcam or the Canon camera, then try again.',
+    inUse: 'Another app is using the camera (Zoom, FaceTime, EOS Utility…). Close it, then try again.',
     retry: 'Try the webcam again',
     useDslr: 'Use Canon camera',
     switchTo: (model) => `Switch to ${model}`,
@@ -35,6 +41,9 @@ const COPY: Record<WelcomeLanguage, {
     ready: 'Siap-siap dan senyum',
     unavailable: 'Kamera tidak tersedia',
     unavailableBody: 'Izinkan akses kamera di browser, atau gunakan kamera Canon.',
+    denied: 'Akses kamera ditolak. Izinkan QuickPic di Pengaturan Sistem → Privasi & Keamanan → Kamera, lalu coba lagi.',
+    notFound: 'Kamera tidak ditemukan. Colokkan webcam atau kamera Canon, lalu coba lagi.',
+    inUse: 'Kamera sedang dipakai aplikasi lain (Zoom, FaceTime, EOS Utility…). Tutup aplikasinya, lalu coba lagi.',
     retry: 'Coba webcam lagi',
     useDslr: 'Pakai kamera Canon',
     switchTo: (model) => `Ganti ke ${model}`,
@@ -55,6 +64,12 @@ interface CameraViewfinderProps {
   onFrameCaptureReady?: (videoEl: HTMLVideoElement) => void;
   playAudio: boolean;
   onToggleAudio: () => void;
+  /** Webcam deviceId chosen in the Operator Setup Wizard */
+  preferredDeviceId?: string;
+  /** Operator chose the Canon DSLR (hardware daemon) as the capture source */
+  preferDslr?: boolean;
+  /** Hardware daemon base URL (defaults to http://localhost:8000) */
+  daemonUrl?: string;
 }
 
 export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
@@ -65,23 +80,41 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
   mirror,
   playAudio,
   onToggleAudio,
+  preferredDeviceId,
+  preferDslr = false,
+  daemonUrl = 'http://localhost:8000',
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(preferredDeviceId || '');
+  const [retryNonce, setRetryNonce] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraErrorKind, setCameraErrorKind] = useState<'denied' | 'notFound' | 'inUse' | null>(null);
   const [flash, setFlash] = useState(false);
   const [dslrAvailable, setDslrAvailable] = useState(false);
   const [dslrModel, setDslrModel] = useState<string>('Canon DSLR');
-  const [useDslrStream, setUseDslrStream] = useState(false);
+  // null = follow the operator's setup choice; true/false = toggled here
+  const [dslrChoice, setDslrChoice] = useState<boolean | null>(null);
+  // DSLR is shown only while the daemon reports it connected, so an unplugged
+  // camera drops straight back to the webcam instead of a dead viewfinder.
+  const useDslrStream = dslrAvailable && (dslrChoice ?? preferDslr);
+  const setUseDslrStream = (next: boolean | ((prev: boolean) => boolean)) =>
+    setDslrChoice(typeof next === 'function' ? next(useDslrStream) : next);
+
+  // Follow operator changes to the selected webcam (adjust state during render)
+  const [prevPreferredDeviceId, setPrevPreferredDeviceId] = useState(preferredDeviceId);
+  if (preferredDeviceId !== prevPreferredDeviceId) {
+    setPrevPreferredDeviceId(preferredDeviceId);
+    setSelectedDeviceId(preferredDeviceId || '');
+  }
 
   // Poll for local hardware companion daemon Canon DSLR connection
   useEffect(() => {
     let active = true;
     async function checkDSLR() {
       try {
-        const res = await fetch('http://localhost:8000/camera/status', { signal: AbortSignal.timeout(1500) });
+        const res = await fetch(`${daemonUrl}/camera/status`, { signal: AbortSignal.timeout(4000) });
         if (res.ok) {
           const data = await res.json();
           if (active && data.connected) {
@@ -104,6 +137,23 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
       active = false;
       clearInterval(interval);
     };
+  }, [daemonUrl]);
+
+  // Re-probe when a camera is plugged in or unplugged (USB webcam, capture card, Continuity Camera)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.addEventListener) return;
+    const onDeviceChange = async () => {
+      try {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        setDevices(all.filter((d) => d.kind === 'videoinput'));
+        // Retry the stream if it previously failed or its device vanished
+        setRetryNonce((n) => n + 1);
+      } catch {
+        // ignore
+      }
+    };
+    navigator.mediaDevices.addEventListener('devicechange', onDeviceChange);
+    return () => navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange);
   }, []);
 
   // Initialize Camera
@@ -114,16 +164,27 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
     async function initCamera() {
       try {
         setCameraError(null);
+        setCameraErrorKind(null);
 
-        // Fallback camera constraints for broad webcam compatibility
-        const constraints: MediaStreamConstraints = {
-          audio: false,
-          video: selectedDeviceId
-            ? { deviceId: { exact: selectedDeviceId } }
-            : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
-        };
-
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        const defaultVideo: MediaTrackConstraints = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: selectedDeviceId
+              ? { ...defaultVideo, deviceId: { exact: selectedDeviceId } }
+              : defaultVideo,
+          });
+        } catch (firstErr) {
+          // Saved deviceId is stale (device IDs change between origins / reinstalls) or
+          // the camera was unplugged: fall back to whatever camera the OS offers.
+          const name = (firstErr as Error)?.name;
+          if (!selectedDeviceId || (name !== 'OverconstrainedError' && name !== 'NotFoundError' && name !== 'NotReadableError')) {
+            throw firstErr;
+          }
+          console.warn('Selected camera unavailable, falling back to default camera:', firstErr);
+          stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+        }
 
         if (isCancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -165,6 +226,15 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
         console.error('Camera stream error:', err);
         const errMsg = errObj?.message || 'Unable to access camera';
         setCameraError(errMsg);
+        setCameraErrorKind(
+          errObj?.name === 'NotAllowedError' || errObj?.name === 'SecurityError'
+            ? 'denied'
+            : errObj?.name === 'NotFoundError' || errObj?.name === 'OverconstrainedError'
+              ? 'notFound'
+              : errObj?.name === 'NotReadableError'
+                ? 'inUse'
+                : null
+        );
         setCameraReady(false);
       }
     }
@@ -184,7 +254,7 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
         videoRef.current.srcObject = null;
       }
     };
-  }, [selectedDeviceId]);
+  }, [selectedDeviceId, retryNonce]);
 
   // Flash trigger when countdown hits 0
   useEffect(() => {
@@ -225,25 +295,27 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
   const copy = COPY[language];
   return (
     <div className="relative w-full h-full flex items-center justify-center bg-stage overflow-hidden">
-      {useDslrStream ? (
+      {useDslrStream && (
+        // eslint-disable-next-line @next/next/no-img-element
         <img
           id="dslr-liveview-stream"
-          src="http://localhost:8000/camera/stream"
+          src={`${daemonUrl}/camera/stream`}
+          crossOrigin="anonymous"
           alt="Canon camera live view"
           className="w-full h-full object-cover"
           style={{ transform: mirror ? 'scaleX(-1)' : 'none', ...getFilterStyle(filter) }}
           onError={() => setUseDslrStream(false)}
         />
-      ) : (
-        <video
-          ref={videoRef}
-          playsInline
-          muted
-          autoPlay
-          className="w-full h-full object-cover"
-          style={{ transform: mirror ? 'scaleX(-1)' : 'none', ...getFilterStyle(filter) }}
-        />
       )}
+      {/* Webcam stays mounted (hidden while the DSLR is active) so switching back is instant */}
+      <video
+        ref={videoRef}
+        playsInline
+        muted
+        autoPlay
+        className={`w-full h-full object-cover ${useDslrStream ? 'hidden' : ''}`}
+        style={{ transform: mirror ? 'scaleX(-1)' : 'none', ...getFilterStyle(filter) }}
+      />
 
       {flash && <div className="absolute inset-0 bg-white z-50 animate-flash pointer-events-none" />}
 
@@ -260,11 +332,16 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-stage p-8 text-center z-30 gap-5">
           <VideoOff className="w-14 h-14 text-stage-muted" />
           <h3 className="text-[clamp(24px,2.4vw,40px)] font-semibold text-white">{copy.unavailable}</h3>
-          <p className="text-stage-muted max-w-md text-[18px] leading-normal">{copy.unavailableBody}</p>
+          <p className="text-stage-muted max-w-md text-[18px] leading-normal">
+            {cameraErrorKind ? copy[cameraErrorKind] : copy.unavailableBody}
+          </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => setSelectedDeviceId('')}
+              onClick={() => {
+                setSelectedDeviceId('');
+                setRetryNonce((n) => n + 1);
+              }}
               className="h-14 px-6 rounded bg-accent hover:bg-accent-press text-white text-[18px] font-medium cursor-pointer"
             >
               {copy.retry}

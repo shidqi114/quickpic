@@ -258,7 +258,8 @@ export const OperatorSetupWizard: React.FC<OperatorSetupWizardProps> = ({
           setCameraStatus(isDslrFound ? 'connected' : 'disconnected');
         } else if (vInputs.length > 0) {
           setCameraStatus('connected');
-          if (!selectedDeviceId && vInputs[0].deviceId) {
+          const savedStillPresent = selectedDeviceId && vInputs.some((d) => d.deviceId === selectedDeviceId);
+          if (!savedStillPresent && vInputs[0].deviceId) {
             setSelectedDeviceId(vInputs[0].deviceId);
             setSettings((s) => ({ ...s, cameraDeviceId: vInputs[0].deviceId }));
           }
@@ -277,6 +278,16 @@ export const OperatorSetupWizard: React.FC<OperatorSetupWizardProps> = ({
   useEffect(() => {
     refreshCameraDevices();
   }, [settings.useDslr]);
+
+  // Re-probe automatically when a camera is plugged in / unplugged
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.addEventListener) return;
+    const onDeviceChange = () => {
+      refreshCameraDevices();
+    };
+    navigator.mediaDevices.addEventListener('devicechange', onDeviceChange);
+    return () => navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange);
+  });
 
   const handleDeviceChange = (deviceId: string) => {
     setSelectedDeviceId(deviceId);
@@ -313,14 +324,18 @@ export const OperatorSetupWizard: React.FC<OperatorSetupWizardProps> = ({
 
       try {
         setPreviewStreamActive(false);
-        const constraints: MediaStreamConstraints = {
-          audio: false,
-          video: selectedDeviceId
-            ? { deviceId: { exact: selectedDeviceId } }
-            : { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-        };
-
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        const defaultVideo: MediaTrackConstraints = { width: { ideal: 1280 }, height: { ideal: 720 } };
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: selectedDeviceId ? { ...defaultVideo, deviceId: { exact: selectedDeviceId } } : defaultVideo,
+          });
+        } catch (firstErr) {
+          // Saved camera no longer exists (stale deviceId) — fall back to the default camera
+          if (!selectedDeviceId) throw firstErr;
+          stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+        }
         if (isCancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -1461,7 +1476,7 @@ export const OperatorSetupWizard: React.FC<OperatorSetupWizardProps> = ({
                     </>
                   ) : dslrConnected ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src="http://localhost:8000/camera/liveview" alt={t('wizard.camera.liveViewAlt')} className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }} />
+                    <img src={`${settings.hardwareDaemonUrl || 'http://localhost:8000'}/camera/stream`} alt={t('wizard.camera.liveViewAlt')} className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }} />
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center text-[15px] text-stage-muted">{t('wizard.camera.noLiveView')}</div>
                   )}

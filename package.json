@@ -54,7 +54,11 @@
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "extendInfo": {
+        "NSCameraUsageDescription": "QuickPic uses the camera to take photobooth pictures.",
+        "NSMicrophoneUsageDescription": "QuickPic may record short live-photo clips with sound."
+      }
     },
     "win": {
       "target": [

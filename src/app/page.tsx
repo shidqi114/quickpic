@@ -763,6 +763,9 @@ export default function PhotoboothKioskPage() {
           filter={operatorSettings.selectedFilter}
           mirror={operatorSettings.mirrorCamera}
           playAudio={operatorSettings.playAudioCues}
+          cameraDeviceId={operatorSettings.cameraDeviceId}
+          useDslr={Boolean(operatorSettings.useDslr)}
+          hardwareDaemonUrl={operatorSettings.hardwareDaemonUrl || 'http://localhost:8000'}
           capturedPhotos={capturedPhotos}
           totalShots={totalShotsRequired}
           currentShotIndex={currentShotIndex}

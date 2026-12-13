@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execSync } = require('child_process');
@@ -67,6 +67,36 @@ function releaseApplePTPLock() {
       // Ignored if PTPCamera wasn't running
     }
   }
+}
+
+// Camera access: macOS requires the app itself to be granted camera access (TCC)
+// before Chromium's getUserMedia() can see any webcam.
+async function ensureMacCameraAccess() {
+  if (process.platform !== 'darwin') return 'granted';
+  try {
+    const status = systemPreferences.getMediaAccessStatus('camera');
+    if (status === 'granted') return status;
+    if (status === 'not-determined') {
+      const granted = await systemPreferences.askForMediaAccess('camera');
+      return granted ? 'granted' : 'denied';
+    }
+    console.warn(`[Electron] Camera access is "${status}". Enable QuickPic in System Settings > Privacy & Security > Camera.`);
+    return status;
+  } catch (err) {
+    console.warn('[Electron] Camera access check failed:', err.message);
+    return 'unknown';
+  }
+}
+
+// Kiosk: auto-grant camera/media permissions so getUserMedia never stalls on a hidden prompt
+function setupMediaPermissions() {
+  const allowed = new Set(['media', 'mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write']);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(allowed.has(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
+  // Expose all cameras (incl. labels) to enumerateDevices()
+  session.defaultSession.setDevicePermissionHandler(() => true);
 }
 
 // Check if a local HTTP endpoint is running
@@ -400,8 +430,10 @@ function setupApplicationMenu() {
 }
 
 // App lifecycle
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   setupApplicationMenu();
+  setupMediaPermissions();
+  await ensureMacCameraAccess();
   createWindow(); // Create window IMMEDIATELY to prevent Windows closing on launch
   startHardwareDaemon().catch((err) => {
     console.warn('[Electron] Background daemon launch error:', err);
@@ -452,6 +484,9 @@ ipcMain.handle('reset-app-url', () => {
     mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderSetupPage())}`);
   }
 });
+ipcMain.handle('get-camera-status', async () => ({
+  permission: await ensureMacCameraAccess()
+}));
 ipcMain.handle('kill-ptp-camera', () => {
   releaseApplePTPLock();
   return true;

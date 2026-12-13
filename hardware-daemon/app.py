@@ -56,7 +56,7 @@ def debug_usb_devices():
             "lpr": shutil.which("lpr") is not None,
             "lsusb": shutil.which("lsusb") is not None,
         },
-        "camera_status": canon_camera.detect_camera(),
+        "camera_status": canon_camera.detect_camera(force=True),
         "printer_status": dnp_spooler.get_status(),
         "usb_devices": []
     }
@@ -93,14 +93,23 @@ def get_camera_status():
     }
 
 @app.get("/camera/stream")
+@app.get("/camera/liveview")
 def stream_camera():
     """Stream live preview from Canon camera as MJPEG stream"""
+    if not canon_camera.detect_camera().get("connected"):
+        # Fail fast so the browser <img> fires onError and the kiosk falls back to the webcam
+        raise HTTPException(status_code=503, detail="No Canon camera connected")
+
     def frame_generator():
-        while True:
+        misses = 0
+        while misses < 50:  # give up after ~50 consecutive empty frames (camera unplugged)
             frame = canon_camera.get_preview_frame()
             if frame:
+                misses = 0
                 yield (b'--frame\r\n'
                        b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+            else:
+                misses += 1
             time.sleep(0.04) # ~25 FPS
     return StreamingResponse(frame_generator(), media_type="multipart/x-mixed-replace; boundary=frame")
 
@@ -163,8 +172,8 @@ def get_device_telemetry():
         "disk_free_gb": round(disk.free / (1024**3), 1),
         "internet_online": True,
         "camera": {
-            "connected": camera_info.get("connected", True),
-            "model": camera_info.get("model", "Canon EOS R100")
+            "connected": camera_info.get("connected", False),
+            "model": camera_info.get("model") or "No DSLR"
         },
         "printer": {
             "connected": printer_info.get("is_online", True),

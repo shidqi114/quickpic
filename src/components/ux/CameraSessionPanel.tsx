@@ -15,6 +15,11 @@ export interface CameraSessionPanelProps {
   filter: PhotoFilter;
   mirror: boolean;
   playAudio: boolean;
+  /** Webcam chosen in the setup wizard */
+  cameraDeviceId?: string;
+  /** Operator selected the Canon DSLR as the capture source */
+  useDslr?: boolean;
+  hardwareDaemonUrl?: string;
   capturedPhotos: (string | null)[];
   totalShots: number;
   currentShotIndex: number;
@@ -93,6 +98,9 @@ export const CameraSessionPanel: React.FC<CameraSessionPanelProps> = ({
   filter,
   mirror,
   playAudio,
+  cameraDeviceId,
+  useDslr,
+  hardwareDaemonUrl,
   capturedPhotos,
   totalShots,
   currentShotIndex,
@@ -136,6 +144,9 @@ export const CameraSessionPanel: React.FC<CameraSessionPanelProps> = ({
             mirror={mirror}
             playAudio={playAudio}
             onToggleAudio={onToggleAudio}
+            preferredDeviceId={cameraDeviceId}
+            preferDslr={useDslr}
+            daemonUrl={hardwareDaemonUrl}
           />
         </div>
 

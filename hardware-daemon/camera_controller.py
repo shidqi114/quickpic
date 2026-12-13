@@ -8,13 +8,19 @@ import subprocess
 import shutil
 import time
 import os
+import sys
+import threading
 from typing import Dict, Any, Optional
 
 class CanonCameraController:
     def __init__(self):
         self.is_connected = False
-        self.camera_model = "Simulated / Canon EOS R100"
+        self.camera_model = "Canon DSLR"
         self.use_gphoto = shutil.which("gphoto2") is not None
+        self._usb_lock = threading.Lock()
+        self._last_status: Optional[Dict[str, Any]] = None
+        self._last_detect = 0.0
+        self._last_ptp_release = 0.0
 
         # Camera Configuration Profiles
         self.liveview_config = {
@@ -33,47 +39,97 @@ class CanonCameraController:
 
         self.detect_camera()
 
-    def detect_camera(self) -> Dict[str, Any]:
-        """Detect connected Canon camera via USB"""
-        if self.use_gphoto:
+    # ------------------------------------------------------------------
+    # USB helpers
+    # ------------------------------------------------------------------
+    def _release_ptp_lock(self):
+        """macOS auto-launches PTPCamera/ImageCapture which grabs the camera's
+        USB interface and makes gphoto2 fail with 'Could not claim the USB device'."""
+        if sys.platform != "darwin":
+            return
+        now = time.time()
+        if now - self._last_ptp_release < 5:
+            return
+        self._last_ptp_release = now
+        for proc in ("PTPCamera", "mscamerad-xpc"):
             try:
-                res = subprocess.run(["gphoto2", "--auto-detect"], capture_output=True, text=True, timeout=5)
-                if "Canon" in res.stdout:
+                subprocess.run(["killall", proc], capture_output=True, timeout=2)
+            except Exception:
+                pass
+
+    def _canon_on_usb_bus(self) -> Optional[str]:
+        """Return a Canon USB product name if one is plugged in (no driver needed)."""
+        try:
+            if sys.platform == "darwin":
+                res = subprocess.run(["ioreg", "-p", "IOUSB", "-l", "-w", "0"],
+                                     capture_output=True, text=True, timeout=4)
+                # Canon USB vendor id 0x04A9 == 1193
+                blocks = res.stdout.split("+-o ")
+                for block in blocks:
+                    if '"idVendor" = 1193' in block:
+                        name = block.split("@")[0].strip() or "Canon Camera"
+                        return name
+            elif shutil.which("lsusb"):
+                res = subprocess.run(["lsusb"], capture_output=True, text=True, timeout=3)
+                for line in res.stdout.split("\n"):
+                    if "04a9:" in line.lower() or "Canon" in line:
+                        return line.split(" ", 6)[-1].strip() or "Canon Camera"
+        except Exception:
+            pass
+        return None
+
+    def _gphoto(self, args, timeout, text=True):
+        with self._usb_lock:
+            return subprocess.run(["gphoto2", *args], capture_output=True, text=text, timeout=timeout)
+
+    def detect_camera(self, force: bool = False) -> Dict[str, Any]:
+        """Detect connected Canon camera via USB. Results are cached for a few
+        seconds so frequent UI polling does not hammer the USB bus."""
+        now = time.time()
+        if not force and self._last_status and now - self._last_detect < 3:
+            return self._last_status
+
+        self.use_gphoto = shutil.which("gphoto2") is not None
+        status: Dict[str, Any]
+
+        if self.use_gphoto:
+            self._release_ptp_lock()
+            try:
+                res = self._gphoto(["--auto-detect"], timeout=5)
+                lines = [l for l in res.stdout.split("\n") if "usb:" in l]
+                canon = [l for l in lines if "Canon" in l]
+                if canon or lines:
+                    line = (canon or lines)[0]
+                    self.camera_model = line.split("  ")[0].strip() or "Canon DSLR"
                     self.is_connected = True
-                    lines = [l for l in res.stdout.split("\n") if "Canon" in l]
-                    if lines:
-                        self.camera_model = lines[0].split("  ")[0].strip()
-                    print(f"[Camera] Canon camera detected: {self.camera_model}")
-                    return {"connected": True, "model": self.camera_model, "driver": "gphoto2-edsdk"}
-                else:
-                    print(f"[Camera] No Canon camera found in gphoto2 output:\n{res.stdout}")
-                    print(f"[Camera] stderr: {res.stderr}")
+                    status = {"connected": True, "model": self.camera_model, "driver": "gphoto2"}
+                    self._cache(status)
+                    return status
             except subprocess.TimeoutExpired:
-                print(f"[Camera] gphoto2 timeout - USB bus may be busy or camera not responding")
+                print("[Camera] gphoto2 timeout - USB bus may be busy or camera not responding")
             except Exception as e:
                 print(f"[Camera] Detection error: {e}")
 
-        # Fallback: Try lsusb if available
-        try:
-            res = subprocess.run(["lsusb"], capture_output=True, text=True, timeout=3)
-            canon_lines = [l for l in res.stdout.split("\n") if "Canon" in l]
-            if canon_lines:
-                print(f"[Camera] Camera found in lsusb (may need gphoto2 config): {canon_lines}")
-                return {"connected": True, "model": "Canon (detected via lsusb)", "driver": "usb-detected", "requires_gphoto2": True}
-        except Exception as e:
-            pass
+        self.is_connected = False
+        usb_name = self._canon_on_usb_bus()
+        if usb_name:
+            hint = ("Canon camera is plugged in but gphoto2 is not installed. "
+                    "Install it (macOS: 'brew install gphoto2', Linux: 'sudo apt install gphoto2') "
+                    "and restart the daemon.") if not self.use_gphoto else (
+                    "Canon camera is on USB but gphoto2 cannot open it. Turn the camera on, "
+                    "set it to photo (not video/PC-connect) mode and close EOS Utility / Image Capture.")
+            status = {"connected": False, "usb_detected": True, "model": usb_name,
+                      "driver": "gphoto2" if self.use_gphoto else "none", "error": hint}
+        else:
+            status = {"connected": False, "usb_detected": False, "model": None,
+                      "driver": "gphoto2" if self.use_gphoto else "none",
+                      "error": "No Canon camera detected on USB. The kiosk will use the webcam."}
+        self._cache(status)
+        return status
 
-        # Fallback simulation / UVC detection
-        print(f"[Camera] No Canon camera detected - falling back to simulation mode")
-        self.is_connected = True
-        return {
-            "connected": True,
-            "model": self.camera_model,
-            "driver": "native-usb-fallback (SIMULATION)",
-            "liveview_iso": self.liveview_config["iso"],
-            "flash_iso": self.flash_capture_config["iso"],
-            "warning": "Camera not physically connected - running in simulation mode"
-        }
+    def _cache(self, status: Dict[str, Any]):
+        self._last_status = status
+        self._last_detect = time.time()
 
     def update_settings(self, profile: str, settings: Dict[str, str]) -> Dict[str, Any]:
         """Update Liveview or Flash Capture camera settings"""
@@ -89,9 +145,9 @@ class CanonCameraController:
         """Send PTP/EDSDK command to camera hardware"""
         if self.use_gphoto and self.is_connected:
             try:
-                subprocess.run(["gphoto2", "--set-config", f"iso={iso}"], check=False, timeout=3)
-                subprocess.run(["gphoto2", "--set-config", f"shutterspeed={shutter}"], check=False, timeout=3)
-                subprocess.run(["gphoto2", "--set-config", f"whitebalance={wb}"], check=False, timeout=3)
+                self._gphoto(["--set-config", f"iso={iso}",
+                              "--set-config", f"shutterspeed={shutter}",
+                              "--set-config", f"whitebalance={wb}"], timeout=5)
             except Exception as e:
                 print(f"[Camera] Hardware config error: {e}")
 
@@ -104,14 +160,10 @@ class CanonCameraController:
         """Capture single live preview frame from camera sensor"""
         if self.use_gphoto and self.is_connected:
             try:
-                res = subprocess.run(
-                    ["gphoto2", "--capture-preview", "--stdout"],
-                    capture_output=True,
-                    timeout=2
-                )
+                res = self._gphoto(["--capture-preview", "--stdout"], timeout=4, text=False)
                 if res.returncode == 0 and len(res.stdout) > 100:
                     return res.stdout
-            except Exception as e:
+            except Exception:
                 pass
         return None
 
@@ -130,11 +182,8 @@ class CanonCameraController:
 
         if self.use_gphoto and self.is_connected:
             try:
-                subprocess.run(
-                    ["gphoto2", "--capture-image-and-download", f"--filename={output_file}"],
-                    capture_output=True,
-                    timeout=10
-                )
+                self._gphoto(["--capture-image-and-download", "--force-overwrite",
+                              f"--filename={output_file}"], timeout=15)
             except Exception as e:
                 print(f"[Camera] Hardware shutter trigger error: {e}")
 
