@@ -70,6 +70,7 @@ import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { BoothPairingScreen } from '@/components/ux/BoothPairingScreen';
 import { StaffCorner, StaffPinPad, StaffMenu } from '@/components/ux/StaffAccess';
 import { StaffSessions } from '@/components/ux/StaffSessions';
+import { StaffSettings } from '@/components/ux/StaffSettings';
 
 export type KioskStep =
   | 'LOGIN'
@@ -123,7 +124,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   // Dashboard-synced booth settings win over the local defaults. Cloud edits
   // made during a guest session wait until the booth is idle again.
   const boothSettings = useBoothSettings(pairing, booth, !IDLE_STEPS.includes(currentStep));
-  const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions'>(null);
+  const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions' | 'settings'>(null);
   const { config: boothConfig } = boothSettings;
   const operatorSettings = useMemo<ExtendedOperatorSettings>(
     () => ({
@@ -816,12 +817,15 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           syncing={boothSettings.syncing}
           offline={boothSettings.offline}
           onSync={boothSettings.sync}
-          onSettings={() => { setStaff(null); setCurrentStep('OPERATOR_SETUP'); }}
+          onSettings={() => setStaff('settings')}
           onSessions={() => setStaff('sessions')}
           onClose={() => setStaff(null)}
         />
       )}
       {staff === 'sessions' && <StaffSessions onBack={() => setStaff('menu')} />}
+      {staff === 'settings' && (
+        <StaffSettings config={boothConfig} update={boothSettings.update} kioskId={pairing.boothId} onBack={() => setStaff('menu')} />
+      )}
 
       {/* ========================================================================= */}
       {/* 1. OPERATOR SETUP WIZARD (Admin Interface before Welcome Screen) */}
