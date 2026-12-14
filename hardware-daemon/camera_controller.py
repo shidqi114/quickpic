@@ -32,6 +32,8 @@ class CanonCameraController:
         self._frame_seq = 0
         self._last_frame_time = 0.0
         self._last_client_time = 0.0
+        # Settings last written to the camera, so a capture only sends changes
+        self._applied_config: Dict[str, str] = {}
 
         # Camera Configuration Profiles
         self.liveview_config = {
@@ -90,10 +92,12 @@ class CanonCameraController:
         return None
 
     def _gphoto(self, args, timeout, text=True):
-        # Any command other than auto-detect needs the camera to itself
-        if args and args[0] != "--auto-detect":
-            self.stop_liveview()
         with self._usb_lock:
+            # Any command other than auto-detect needs the camera to itself. Live
+            # view is stopped while holding the USB lock, so a stream client can't
+            # restart it before this command runs; it resumes once the lock is free.
+            if args and args[0] != "--auto-detect":
+                self.stop_liveview()
             return subprocess.run(["gphoto2", *args], capture_output=True, text=text, timeout=timeout)
 
     def detect_camera(self, force: bool = False) -> Dict[str, Any]:
@@ -163,9 +167,14 @@ class CanonCameraController:
         """Send PTP/EDSDK command to camera hardware"""
         if self.use_gphoto and self.is_connected:
             try:
-                self._gphoto(["--set-config", f"iso={iso}",
-                              "--set-config", f"shutterspeed={shutter}",
-                              "--set-config", f"whitebalance={wb}"], timeout=5)
+                res = self._gphoto(["--set-config", f"iso={iso}",
+                                    "--set-config", f"shutterspeed={shutter}",
+                                    "--set-config", f"whitebalance={wb}"], timeout=5)
+                if res.returncode == 0:
+                    self._applied_config.update(
+                        {"iso": iso, "shutterspeed": shutter, "whitebalance": wb})
+                else:
+                    self._applied_config.clear()
             except Exception as e:
                 print(f"[Camera] Hardware config error: {e}")
 
@@ -185,18 +194,19 @@ class CanonCameraController:
         """Start the long-running live view process if it isn't running."""
         if not self.use_gphoto:
             return False
-        with self._live_lock:
+        # Lock order is always USB lock, then live lock (same as _gphoto), so a
+        # capture and a stream client restarting live view can't deadlock.
+        with self._usb_lock, self._live_lock:
             if self._live_proc is not None and self._live_proc.poll() is None:
                 return True
             self._release_ptp_lock()
-            with self._usb_lock:
-                try:
-                    proc = subprocess.Popen(
-                        ["gphoto2", "--capture-movie", "--stdout"],
-                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
-                except Exception as e:
-                    print(f"[Camera] Could not start live view: {e}")
-                    return False
+            try:
+                proc = subprocess.Popen(
+                    ["gphoto2", "--capture-movie", "--stdout"],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+            except Exception as e:
+                print(f"[Camera] Could not start live view: {e}")
+                return False
             self._live_proc = proc
             self._last_client_time = time.time()
             threading.Thread(target=self._read_liveview, args=(proc,), daemon=True).start()
@@ -292,42 +302,88 @@ class CanonCameraController:
             pass
         return None
 
+    def _config_changes(self, cfg: Dict[str, str]) -> Dict[str, str]:
+        wanted = {
+            "iso": cfg.get("iso"),
+            "shutterspeed": cfg.get("shutter_speed"),
+            "whitebalance": cfg.get("white_balance"),
+        }
+        return {k: v for k, v in wanted.items()
+                if v and self._applied_config.get(k) != v}
+
     def trigger_flash_capture(self, save_path: Optional[str] = None) -> Dict[str, Any]:
         """
-        1. Switch camera to Flash Capture parameters (Low ISO, 1/125s Flash Sync)
-        2. Fire physical camera shutter & strobe trigger
-        3. Switch back to Liveview parameters
+        Take a full-resolution photo with the camera's shutter and download it.
+
+        Flash-profile settings are only sent when they differ from what the camera
+        already has, and they go in the same gphoto2 call as the shot (one USB
+        session instead of three). Settings are not switched back afterwards: live
+        view runs in movie mode and exposes on its own, so the next shot doesn't
+        have to pay for changing them again. About 5 s on an EOS R100, most of
+        which is the camera focusing.
         """
         flash_cfg = self.flash_capture_config
-        print(f"[Camera] Switching to Flash profile: ISO {flash_cfg['iso']}, {flash_cfg['shutter_speed']}")
-        self.set_camera_hardware_config(flash_cfg["iso"], flash_cfg["shutter_speed"], flash_cfg["white_balance"])
+        temp_file = save_path is None
+        output_file = save_path or f"/tmp/quickpic_capture_{int(time.time()*1000)}.jpg"
+        started = time.time()
 
-        output_file = save_path or f"/tmp/capture_{int(time.time()*1000)}.jpg"
+        if not (self.use_gphoto and self.is_connected):
+            return {"success": False, "status": "error",
+                    "error": "No camera connected", "base64": None}
+
+        changes = self._config_changes(flash_cfg)
+        set_args = []
+        for key, value in changes.items():
+            set_args += ["--set-config", f"{key}={value}"]
+        shot_args = ["--capture-image-and-download", "--force-overwrite",
+                     f"--filename={output_file}"]
+
+        error = None
+        try:
+            res = self._gphoto(set_args + shot_args, timeout=25)
+            if res.returncode == 0 and os.path.exists(output_file):
+                self._applied_config.update(changes)
+            else:
+                # A setting the current mode dial rejects (e.g. shutter speed in
+                # Av) aborts the whole call; retry the shot without settings.
+                if set_args:
+                    print(f"[Camera] Settings rejected, shooting as-is: {res.stderr.strip()[-200:]}")
+                    res = self._gphoto(shot_args, timeout=25)
+                if res.returncode != 0:
+                    error = (res.stderr or "").strip()[-300:] or "Capture failed"
+        except subprocess.TimeoutExpired:
+            error = "Camera did not respond in time"
+        except Exception as e:
+            error = str(e)
+
         image_base64 = None
-
-        if self.use_gphoto and self.is_connected:
-            try:
-                self._gphoto(["--capture-image-and-download", "--force-overwrite",
-                              f"--filename={output_file}"], timeout=15)
-            except Exception as e:
-                print(f"[Camera] Hardware shutter trigger error: {e}")
-
         if os.path.exists(output_file):
             try:
                 import base64
                 with open(output_file, "rb") as f:
                     image_base64 = f"data:image/jpeg;base64,{base64.b64encode(f.read()).decode('utf-8')}"
             except Exception as e:
-                print(f"[Camera] Failed to encode captured image: {e}")
+                error = f"Failed to read captured image: {e}"
+            if temp_file:
+                try:
+                    os.remove(output_file)
+                except OSError:
+                    pass
 
-        # Switch back to live preview mode immediately
-        self.prepare_for_liveview()
+        took = round(time.time() - started, 2)
+        if image_base64:
+            print(f"[Camera] Captured full-size photo in {took}s")
+        else:
+            print(f"[Camera] Capture failed after {took}s: {error}")
 
         return {
-            "status": "success",
-            "file_path": output_file,
+            "success": image_base64 is not None,
+            "status": "success" if image_base64 else "error",
+            "file_path": None if temp_file else output_file,
             "base64": image_base64,
-            "flash_settings_applied": flash_cfg
+            "error": None if image_base64 else (error or "No image returned"),
+            "seconds": took,
+            "flash_settings_applied": flash_cfg,
         }
 
 canon_camera = CanonCameraController()

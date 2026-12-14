@@ -155,11 +155,13 @@ export async function fetchHardwareTelemetry(
 
 /**
  * Trigger physical DSLR capture via local Python daemon.
+ * Returns the full-resolution JPEG as a data URL. A shot takes about 5 s on an
+ * EOS R100 (mostly autofocus), so the default timeout leaves room for that.
  */
 export async function triggerHardwareDslrCapture(
-  timeoutMs: number = 5000
+  timeoutMs: number = 20000,
+  daemonUrl: string = getHardwareDaemonUrl()
 ): Promise<CaptureResult> {
-  const daemonUrl = getHardwareDaemonUrl();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -185,7 +187,7 @@ export async function triggerHardwareDslrCapture(
 
     const data = await res.json();
     return {
-      success: data.success ?? true,
+      success: data.success ?? (data.status ? data.status === 'success' : Boolean(data.base64)),
       imagePath: data.imagePath || data.image_path,
       base64: data.base64 || data.imageBase64,
       error: data.error,
@@ -234,7 +236,7 @@ export async function sendDnpPrintJob(
 
     const data = await res.json();
     return {
-      success: data.success ?? true,
+      success: data.success ?? (data.status ? data.status === 'success' : Boolean(data.base64)),
       jobId: data.jobId || data.job_id || `job-${Date.now()}`,
       message: data.message || 'Print job queued successfully',
     };

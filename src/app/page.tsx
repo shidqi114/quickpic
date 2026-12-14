@@ -61,7 +61,7 @@ import {
   Outlet,
 } from '@/lib/firebase';
 import { livePhotoRecorder } from '@/lib/livephoto';
-import { sendDnpPrintJob } from '@/lib/hardware/daemon-client';
+import { sendDnpPrintJob, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
 import { LoginScreen } from '@/components/ux/LoginScreen';
 import Link from 'next/link';
 
@@ -190,6 +190,9 @@ export default function PhotoboothKioskPage() {
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const sequenceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isAutoSequenceRef = useRef<boolean>(false);
+  // Bumped whenever a capture starts or timers are cleared, so a slow Canon shot
+  // that finishes after the guest cancelled or retook doesn't land in a slot.
+  const captureTokenRef = useRef(0);
 
   // Helper to sync slot array length with required shots
   useEffect(() => {
@@ -228,6 +231,7 @@ export default function PhotoboothKioskPage() {
   }, [selectedTemplate, totalShotsRequired]);
 
   const clearAllActiveTimers = () => {
+    captureTokenRef.current += 1;
     if (countdownIntervalRef.current) {
       clearInterval(countdownIntervalRef.current);
       countdownIntervalRef.current = null;
@@ -293,6 +297,48 @@ export default function PhotoboothKioskPage() {
     return canvas.toDataURL('image/jpeg', 0.95);
   };
 
+  // Longest side of a full-size Canon photo kept for the strip. 2400 px covers a
+  // 4x6" print slot at 300 dpi while keeping each photo around 1 MB in memory.
+  const DSLR_PHOTO_MAX_EDGE = 2400;
+
+  const isDslrStreamActive = (): boolean => {
+    const dslrImg = document.getElementById('dslr-liveview-stream') as HTMLImageElement | null;
+    return Boolean(dslrImg && dslrImg.complete && dslrImg.naturalWidth > 0);
+  };
+
+  // Fire the Canon's real shutter through the hardware daemon and return the
+  // full-resolution photo (scaled to DSLR_PHOTO_MAX_EDGE, mirrored like the
+  // preview). Returns null if the daemon or camera fails, so the caller can keep
+  // the live-view frame instead.
+  const captureFullSizeDslrPhoto = async (): Promise<string | null> => {
+    const daemonUrl = operatorSettings.hardwareDaemonUrl || 'http://localhost:8000';
+    const result = await triggerHardwareDslrCapture(20000, daemonUrl);
+    if (!result.success || !result.base64) {
+      console.warn('[Capture] Full-size Canon photo failed, using live view frame:', result.error);
+      return null;
+    }
+    try {
+      const img = new Image();
+      img.src = result.base64;
+      await img.decode();
+      const scale = Math.min(1, DSLR_PHOTO_MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      if (operatorSettings.mirrorCamera) {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.92);
+    } catch (err) {
+      console.warn('[Capture] Could not decode Canon photo:', err);
+      return null;
+    }
+  };
+
   const earliestEmptySlot = capturedPhotos.findIndex((p) => !p);
   const filledPhotosCount = capturedPhotos.filter((p): p is string => Boolean(p)).length;
   const isAllShotsCompleted = filledPhotosCount === totalShotsRequired;
@@ -324,6 +370,7 @@ export default function PhotoboothKioskPage() {
   // UNIVERSAL PICTURE TAKING ENGINE
   const runUniversalCapture = (preferredSlot: number, autoAdvance: boolean) => {
     clearAllActiveTimers();
+    const captureToken = captureTokenRef.current;
     setIsReviewing(false);
     setReviewCountdown(null);
     isAutoSequenceRef.current = autoAdvance;
@@ -365,8 +412,16 @@ export default function PhotoboothKioskPage() {
           countdownIntervalRef.current = null;
         }
 
-        const newFrame = captureFrameFromVideo();
-        const liveUrl = await livePhotoRecorder.stopRecording();
+        // The live-view frame is grabbed at the shutter sound, then (with a
+        // Canon) the real shutter fires for a full-size photo. The live frame
+        // stays as the fallback if the camera can't deliver.
+        const liveFrame = captureFrameFromVideo();
+        const [fullSizeFrame, liveUrl] = await Promise.all([
+          isDslrStreamActive() ? captureFullSizeDslrPhoto() : Promise.resolve(null),
+          livePhotoRecorder.stopRecording(),
+        ]);
+        if (captureTokenRef.current !== captureToken) return; // cancelled meanwhile
+        const newFrame = fullSizeFrame || liveFrame;
 
         const currentPhotos = [...capturedPhotosRef.current];
         while (currentPhotos.length < totalShotsRequired) currentPhotos.push(null);
