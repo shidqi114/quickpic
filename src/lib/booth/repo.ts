@@ -1,0 +1,155 @@
+import { localStore, storeOf, withFallback, type DocStore } from '@/lib/cloud';
+import {
+  PAIRING_TTL_MS,
+  generatePairingCode,
+  isCodeExpired,
+  isPairingCode,
+  newBoothId,
+  type BoothDoc,
+  type LocalPairing,
+  type PairingCodeDoc,
+} from './pairing';
+import { mergeFields, type FieldMap } from './settings';
+
+export type { BoothDoc, LocalPairing } from './pairing';
+
+const PAIRING_KEY = 'quickpic_booth_pairing';
+
+export function getLocalPairing(): LocalPairing | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(PAIRING_KEY);
+    return raw ? (JSON.parse(raw) as LocalPairing) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setLocalPairing(p: LocalPairing | null) {
+  if (p) localStorage.setItem(PAIRING_KEY, JSON.stringify(p));
+  else localStorage.removeItem(PAIRING_KEY);
+}
+
+async function issueCode(s: DocStore, boothId: string, ownerId: string, outletId: string) {
+  const code = generatePairingCode();
+  const expiresAt = Date.now() + PAIRING_TTL_MS;
+  const data: PairingCodeDoc = { boothId, ownerId, outletId, expiresAt };
+  await s.set(`pairingCodes/${code}`, { ...data });
+  return { code, expiresAt };
+}
+
+/** Dashboard: creates a booth record under an outlet and a 15-minute code to pair a device with it. */
+export async function createBooth(ownerId: string, outletId: string, name: string) {
+  const boothId = newBoothId();
+  const booth: BoothDoc = { ownerId, outletId, name, createdAt: Date.now() };
+  const { result, kind } = await withFallback(async (s) => {
+    await s.set(`booths/${boothId}`, { ...booth });
+    return issueCode(s, boothId, ownerId, outletId);
+  });
+  return { boothId, ...result, kind };
+}
+
+export async function regenerateCode(booth: { id: string; ownerId: string; outletId: string }) {
+  const { result } = await withFallback((s) => issueCode(s, booth.id, booth.ownerId, booth.outletId));
+  return result;
+}
+
+export type RedeemError = 'format' | 'notFound' | 'expired';
+
+/** Booth: exchanges a 6-digit code for its booth id. */
+export async function redeemCode(code: string): Promise<LocalPairing | RedeemError> {
+  if (!isPairingCode(code)) return 'format';
+  let found: { doc: PairingCodeDoc; kind: DocStore['kind'] } | null = null;
+  for (const kind of ['firestore', 'local'] as const) {
+    const s = storeOf(kind);
+    if (kind === 'firestore' && s.kind !== 'firestore') continue;
+    try {
+      const doc = await s.get<PairingCodeDoc>(`pairingCodes/${code}`);
+      if (doc) {
+        found = { doc, kind };
+        break;
+      }
+    } catch (err) {
+      console.warn('Pairing lookup failed', err);
+    }
+  }
+  if (!found) return 'notFound';
+  const s = storeOf(found.kind);
+  if (isCodeExpired(found.doc)) {
+    await s.remove(`pairingCodes/${code}`).catch(() => {});
+    return 'expired';
+  }
+  const pairedAt = Date.now();
+  await s.set(`booths/${found.doc.boothId}`, { pairedAt }, { merge: true });
+  await s.remove(`pairingCodes/${code}`).catch(() => {});
+  const pairing: LocalPairing = {
+    boothId: found.doc.boothId,
+    ownerId: found.doc.ownerId,
+    outletId: found.doc.outletId,
+    pairedAt,
+    source: found.kind,
+  };
+  setLocalPairing(pairing);
+  return pairing;
+}
+
+export async function listBooths(ownerId: string): Promise<Array<BoothDoc & { id: string; kind: DocStore['kind'] }>> {
+  const out = new Map<string, BoothDoc & { id: string; kind: DocStore['kind'] }>();
+  const cloud = storeOf('firestore');
+  if (cloud.kind === 'firestore') {
+    try {
+      for (const b of await cloud.list<BoothDoc>('booths', [['ownerId', ownerId]])) out.set(b.id, { ...b, kind: 'firestore' });
+    } catch (err) {
+      console.warn('Booth list failed', err);
+    }
+  }
+  for (const b of await localStore().list<BoothDoc>('booths', [['ownerId', ownerId]])) {
+    if (!out.has(b.id)) out.set(b.id, { ...b, kind: 'local' });
+  }
+  return [...out.values()].sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export async function unpairBooth(id: string, kind: DocStore['kind']) {
+  await storeOf(kind).set(`booths/${id}`, { unpairedAt: Date.now() }, { merge: true });
+}
+
+export async function deleteBooth(id: string, kind: DocStore['kind']) {
+  await storeOf(kind).remove(`booths/${id}`);
+}
+
+export async function renameBooth(id: string, kind: DocStore['kind'], name: string) {
+  await storeOf(kind).set(`booths/${id}`, { name }, { merge: true });
+}
+
+export function watchBooth(id: string, kind: DocStore['kind'], cb: (b: BoothDoc | null) => void) {
+  return storeOf(kind).watch<BoothDoc>(`booths/${id}`, cb);
+}
+
+export async function getBooth(id: string, kind: DocStore['kind']) {
+  return storeOf(kind).get<BoothDoc>(`booths/${id}`);
+}
+
+/** Writes changed settings fields. Firestore merges nested maps, so other fields are untouched. */
+export async function pushBoothFields(id: string, kind: DocStore['kind'], fields: FieldMap) {
+  if (!Object.keys(fields).length) return;
+  await storeOf(kind).set(`booths/${id}`, { fields }, { merge: true });
+}
+
+// Offline cache of the booth's own settings, so a paired kiosk starts without network.
+const fieldsKey = (id: string) => `quickpic_booth_fields_${id}`;
+
+export function readCachedFields(id: string): FieldMap {
+  try {
+    return JSON.parse(localStorage.getItem(fieldsKey(id)) || '{}') as FieldMap;
+  } catch {
+    return {};
+  }
+}
+
+export function writeCachedFields(id: string, fields: FieldMap) {
+  localStorage.setItem(fieldsKey(id), JSON.stringify(mergeFields(readCachedFields(id), fields)));
+}
+
+export function replaceCachedFields(id: string, fields: FieldMap) {
+  localStorage.setItem(fieldsKey(id), JSON.stringify(fields));
+}

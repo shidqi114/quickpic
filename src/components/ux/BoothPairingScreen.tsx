@@ -1,0 +1,88 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Delete, Loader2 } from 'lucide-react';
+import { redeemCode, type LocalPairing, type RedeemError } from '@/lib/booth/repo';
+
+const ERRORS: Record<RedeemError, string> = {
+  format: 'Enter all 6 digits.',
+  notFound: 'Code not found.',
+  expired: 'Code expired. Make a new one in the dashboard.',
+};
+
+export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) => void }) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (value: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await redeemCode(value);
+      if (typeof res === 'string') {
+        setError(ERRORS[res]);
+        setCode('');
+      } else {
+        onPaired(res);
+      }
+    } catch {
+      setError('No connection. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const press = (d: string) => {
+    if (busy) return;
+    setError(null);
+    if (d === 'del') return setCode((c) => c.slice(0, -1));
+    const next = (code + d).slice(0, 6);
+    setCode(next);
+    if (next.length === 6) void submit(next);
+  };
+
+  return (
+    <main className="min-h-screen bg-stage text-stage-ink font-display flex flex-col items-center justify-center gap-8 p-6 select-none">
+      <div className="text-center space-y-2">
+        <h1 className="text-[32px] font-semibold">Pair this booth</h1>
+        <p className="text-[16px] text-stage-muted">Dashboard → Photobox → Pair a booth</p>
+      </div>
+
+      <div className="flex gap-3" aria-label="Pairing code">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div
+            key={i}
+            className={`w-14 h-16 rounded border flex items-center justify-center text-[32px] font-semibold tabular-nums ${
+              i === code.length && !busy ? 'border-accent' : 'border-stage-line'
+            } bg-stage-2`}
+          >
+            {code[i] ?? ''}
+          </div>
+        ))}
+      </div>
+
+      <p className="h-6 text-[16px] text-negative" role="alert">
+        {busy ? <Loader2 className="w-5 h-5 animate-spin text-stage-muted" /> : error}
+      </p>
+
+      <div className="grid grid-cols-3 gap-3">
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k, i) =>
+          k === '' ? (
+            <span key={i} />
+          ) : (
+            <button
+              key={i}
+              type="button"
+              onClick={() => press(k)}
+              aria-label={k === 'del' ? 'Delete' : k}
+              className="w-24 h-[64px] rounded bg-stage-2 hover:bg-stage-3 border border-stage-line text-[24px] font-medium flex items-center justify-center cursor-pointer"
+            >
+              {k === 'del' ? <Delete className="w-6 h-6" /> : k}
+            </button>
+          )
+        )}
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,64 @@
+'use client';
+
+import { useOperatorLang } from '@/lib/operatorLang';
+
+/** Strings for the owner dashboard pages added with the new sidebar. */
+const EN = {
+  'photobox.title': 'Photobox',
+  'photobox.pair': 'Pair a booth',
+  'photobox.name': 'Booth name',
+  'photobox.create': 'Create code',
+  'photobox.none': 'No booths yet.',
+  'photobox.waiting': 'Waiting for code',
+  'photobox.paired': 'Paired',
+  'photobox.unpaired': 'Unpaired',
+  'photobox.showCode': 'Show code',
+  'photobox.unpair': 'Unpair',
+  'photobox.delete': 'Delete',
+  'photobox.confirmUnpair': 'Unpair {name}? The booth returns to its pairing screen.',
+  'photobox.confirmDelete': 'Delete {name}?',
+  'photobox.local': 'This device only',
+  'photobox.lastSeen': 'Seen {t}',
+  'common.cancel': 'Cancel',
+  'common.save': 'Save',
+  'common.saved': 'Saved',
+  'common.edit': 'Edit',
+} as const;
+
+export type DashKey = keyof typeof EN;
+
+const ID: Record<DashKey, string> = {
+  'photobox.title': 'Photobox',
+  'photobox.pair': 'Pasangkan booth',
+  'photobox.name': 'Nama booth',
+  'photobox.create': 'Buat kode',
+  'photobox.none': 'Belum ada booth.',
+  'photobox.waiting': 'Menunggu kode',
+  'photobox.paired': 'Terpasang',
+  'photobox.unpaired': 'Dilepas',
+  'photobox.showCode': 'Lihat kode',
+  'photobox.unpair': 'Lepas',
+  'photobox.delete': 'Hapus',
+  'photobox.confirmUnpair': 'Lepas {name}? Booth kembali ke layar pemasangan.',
+  'photobox.confirmDelete': 'Hapus {name}?',
+  'photobox.local': 'Hanya perangkat ini',
+  'photobox.lastSeen': 'Aktif {t}',
+  'common.cancel': 'Batal',
+  'common.save': 'Simpan',
+  'common.saved': 'Tersimpan',
+  'common.edit': 'Ubah',
+};
+
+const DICT = { en: EN as Record<DashKey, string>, id: ID };
+
+export function useDashT() {
+  const lang = useOperatorLang();
+  return {
+    lang,
+    t: (key: DashKey, vars?: Record<string, string | number>) => {
+      let s = DICT[lang][key];
+      for (const [k, v] of Object.entries(vars ?? {})) s = s.replace(`{${k}}`, String(v));
+      return s;
+    },
+  };
+}

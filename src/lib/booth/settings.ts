@@ -1,0 +1,103 @@
+/**
+ * Per-field booth settings sync. Each field carries the time it was last set;
+ * when two copies meet, the newer value of each field wins.
+ * Pure module: unit tests import it directly.
+ */
+
+export interface BoothConfig {
+  pin: string;
+  shotMax: number;
+  shotCount: number;
+  countdownSeconds: number;
+  sessionSeconds: number;
+  reviewSeconds: number;
+  cameraDeviceId: string;
+  preferDslr: boolean;
+  mirror: boolean;
+  printEnabled: boolean;
+  printCopies: number;
+  daemonUrl: string;
+  activeEventId: string;
+  price: number;
+  playAudio: boolean;
+}
+
+export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
+  pin: '1144',
+  shotMax: 6,
+  shotCount: 4,
+  countdownSeconds: 5,
+  sessionSeconds: 180,
+  reviewSeconds: 3,
+  cameraDeviceId: '',
+  preferDslr: true,
+  mirror: true,
+  printEnabled: false,
+  printCopies: 1,
+  daemonUrl: 'http://localhost:8000',
+  activeEventId: '',
+  price: 35000,
+  playAudio: true,
+};
+
+export type BoothField = keyof BoothConfig;
+export interface Stamped {
+  v: unknown;
+  at: number;
+}
+export type FieldMap = Partial<Record<string, Stamped>>;
+
+export function mergeFields(a: FieldMap = {}, b: FieldMap = {}): FieldMap {
+  const out: FieldMap = { ...a };
+  for (const [k, sb] of Object.entries(b)) {
+    if (!sb) continue;
+    const sa = out[k];
+    if (!sa || sb.at > sa.at) out[k] = sb;
+  }
+  return out;
+}
+
+export function setField<K extends BoothField>(map: FieldMap, key: K, value: BoothConfig[K], at = Date.now()): FieldMap {
+  return { ...map, [key]: { v: value, at } };
+}
+
+/** Fields in `local` that are newer than in `remote`: the ones still to push. */
+export function pendingFields(local: FieldMap = {}, remote: FieldMap = {}): FieldMap {
+  const out: FieldMap = {};
+  for (const [k, s] of Object.entries(local)) {
+    if (s && (!remote[k] || s.at > (remote[k] as Stamped).at)) out[k] = s;
+  }
+  return out;
+}
+
+export function clampInt(n: unknown, min: number, max: number, fallback: number): number {
+  const x = typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : fallback;
+  return Math.min(max, Math.max(min, x));
+}
+
+export function toConfig(map: FieldMap = {}): BoothConfig {
+  const c: BoothConfig = { ...DEFAULT_BOOTH_CONFIG };
+  for (const key of Object.keys(DEFAULT_BOOTH_CONFIG) as BoothField[]) {
+    const s = map[key];
+    if (s && typeof s.v === typeof DEFAULT_BOOTH_CONFIG[key]) (c as unknown as Record<string, unknown>)[key] = s.v;
+  }
+  c.shotMax = clampInt(c.shotMax, 1, 12, DEFAULT_BOOTH_CONFIG.shotMax);
+  c.shotCount = clampInt(c.shotCount, 1, c.shotMax, Math.min(DEFAULT_BOOTH_CONFIG.shotCount, c.shotMax));
+  c.countdownSeconds = clampInt(c.countdownSeconds, 1, 15, DEFAULT_BOOTH_CONFIG.countdownSeconds);
+  c.sessionSeconds = clampInt(c.sessionSeconds, 30, 900, DEFAULT_BOOTH_CONFIG.sessionSeconds);
+  c.reviewSeconds = clampInt(c.reviewSeconds, 0, 15, DEFAULT_BOOTH_CONFIG.reviewSeconds);
+  c.printCopies = clampInt(c.printCopies, 1, 10, 1);
+  c.price = clampInt(c.price, 0, 10_000_000, DEFAULT_BOOTH_CONFIG.price);
+  if (!/^\d{4,6}$/.test(c.pin)) c.pin = DEFAULT_BOOTH_CONFIG.pin;
+  return c;
+}
+
+/** Decides what the running booth should use: remote changes wait while a guest session is running. */
+export function applyRemote(
+  current: FieldMap,
+  remote: FieldMap,
+  inSession: boolean
+): { applied: FieldMap; held: FieldMap | null } {
+  if (inSession) return { applied: current, held: remote };
+  return { applied: mergeFields(current, remote), held: null };
+}

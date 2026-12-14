@@ -455,9 +455,9 @@ export default function AdminDashboardPage() {
               <Database className="w-4 h-4" />
               {dataSourceNotice}
             </span>
-            <button type="button" onClick={() => setIsPairingModalOpen(true)} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer">
+            <Link href={dashboardHref('/photobox')} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium inline-flex items-center">
               <span className="inline-flex items-center gap-2"><Plus className="w-4 h-4" /> {t('admin.pairBooth')}</span>
-            </button>
+            </Link>
             <button type="button" onClick={fetchDashboardData} aria-label={t('admin.refresh')} title={t('admin.refresh')} className="w-11 h-11 rounded border border-paper-control flex items-center justify-center hover:bg-paper-surface cursor-pointer">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>

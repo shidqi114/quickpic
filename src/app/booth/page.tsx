@@ -64,6 +64,9 @@ import { livePhotoRecorder } from '@/lib/livephoto';
 import { sendDnpPrintJob, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
 import { LoginScreen } from '@/components/ux/LoginScreen';
 import Link from 'next/link';
+import { useBoothPairing } from '@/lib/booth/useBoothPairing';
+import type { LocalPairing } from '@/lib/booth/repo';
+import { BoothPairingScreen } from '@/components/ux/BoothPairingScreen';
 
 export type KioskStep =
   | 'LOGIN'
@@ -96,7 +99,14 @@ const DEFAULT_OPERATOR_SETTINGS: ExtendedOperatorSettings = {
   reviewDurationSeconds: 5,
 };
 
-export default function PhotoboothKioskPage() {
+export default function BoothPage() {
+  const { pairing, setPairing } = useBoothPairing();
+  if (pairing === undefined) return <main className="min-h-screen bg-stage" />;
+  if (!pairing) return <BoothPairingScreen onPaired={setPairing} />;
+  return <PhotoboothKiosk key={pairing.boothId} pairing={pairing} />;
+}
+
+function PhotoboothKiosk({ pairing }: { pairing: LocalPairing }) {
   const [currentStep, setCurrentStep] = useState<KioskStep>('LOGIN');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [guestLanguage, setGuestLanguage] = useState<WelcomeLanguage>('en');
@@ -111,7 +121,7 @@ export default function PhotoboothKioskPage() {
   const [extraPrintsCount, setExtraPrintsCount] = useState(0);
 
   // Kiosk Machine Identification (booth_id)
-  const [boothId, setBoothId] = useState<string>('booth-jkt-01');
+  const boothId = pairing.boothId;
 
   // Firebase Auth state listener
   useEffect(() => {
@@ -136,12 +146,6 @@ export default function PhotoboothKioskPage() {
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const storedBoothId =
-        localStorage.getItem('quickpic_booth_id') ||
-        localStorage.getItem('booth_id') ||
-        'booth-jkt-01';
-      setBoothId(storedBoothId);
-
       const savedMode = localStorage.getItem('quickpic_operating_mode') as OperatingMode | null;
       if (savedMode) {
         setOperatorSettings((prev) => ({ ...prev, operatingMode: savedMode }));
