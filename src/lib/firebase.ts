@@ -189,37 +189,49 @@ export function setCachedUser(user: UserProfile | null) {
  * Sign in using Firebase Authentication with Email & Password.
  * Seamlessly stores session in local state for kiosk persistence.
  */
+/** Reads (or creates) the user's profile document. A new account owns its own booths. */
+async function loadProfile(fbUser: FirebaseUser, email = ''): Promise<UserProfile> {
+  const profile: UserProfile = {
+    uid: fbUser.uid,
+    email: fbUser.email || email,
+    displayName: fbUser.displayName || (fbUser.email || email).split('@')[0],
+    role: 'owner',
+    createdAt: Date.now(),
+    lastLoginAt: Date.now(),
+  };
+  if (db) {
+    try {
+      const ref = doc(db, 'users', fbUser.uid);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        const data = snap.data();
+        profile.role = data.role || profile.role;
+        profile.displayName = data.displayName || profile.displayName;
+        profile.createdAt = data.createdAt || profile.createdAt;
+        if (data.ownerId) profile.ownerId = data.ownerId;
+        await setDoc(ref, { lastLoginAt: profile.lastLoginAt }, { merge: true });
+      } else {
+        await setDoc(ref, profile, { merge: true });
+      }
+    } catch (dbErr) {
+      // Offline: keep what the cache knew about this account.
+      const cached = getCachedUser();
+      if (cached?.uid === fbUser.uid) return { ...cached, lastLoginAt: profile.lastLoginAt };
+      console.warn('Firestore user doc sync warning:', dbErr);
+    }
+  }
+  return profile;
+}
+
+/**
+ * Sign in using Firebase Authentication with Email & Password.
+ * Seamlessly stores session in local state for kiosk persistence.
+ */
 export async function signInWithEmail(email: string, pass: string): Promise<UserProfile> {
   if (auth) {
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-      const fbUser = userCredential.user;
-      const profile: UserProfile = {
-        uid: fbUser.uid,
-        email: fbUser.email || email,
-        displayName: fbUser.displayName || email.split('@')[0],
-        role: 'operator',
-        createdAt: Date.now(),
-        lastLoginAt: Date.now(),
-      };
-
-      // Fetch or sync user document in Firestore
-      if (db) {
-        try {
-          const userDocRef = doc(db, 'users', fbUser.uid);
-          const snap = await getDoc(userDocRef);
-          if (snap.exists()) {
-            const data = snap.data();
-            profile.role = data.role || profile.role;
-            profile.displayName = data.displayName || profile.displayName;
-          } else {
-            await setDoc(userDocRef, profile, { merge: true });
-          }
-        } catch (dbErr) {
-          console.warn('Firestore user doc sync warning:', dbErr);
-        }
-      }
-
+      const profile = await loadProfile(userCredential.user, email);
       setCachedUser(profile);
       return profile;
     } catch (err: any) {
@@ -282,21 +294,12 @@ export function subscribeToAuth(callback: (user: UserProfile | null) => void): (
 
   const unsubscribe = onAuthStateChanged(auth, async (fbUser: FirebaseUser | null) => {
     if (fbUser) {
-      const profile: UserProfile = {
-        uid: fbUser.uid,
-        email: fbUser.email || 'operator@quickpic.io',
-        displayName: fbUser.displayName || 'Alex Pratama (Operator)',
-        role: 'operator',
-        createdAt: Date.now(),
-        lastLoginAt: Date.now(),
-      };
+      const profile = await loadProfile(fbUser);
       setCachedUser(profile);
       callback(profile);
-    } else {
-      // If we don't have a cached session, signal null
-      if (!getCachedUser()) {
-        callback(null);
-      }
+    } else if (!getCachedUser()) {
+      // An offline sign-in stays cached until signOutUser clears it.
+      callback(null);
     }
   });
 
@@ -585,7 +588,10 @@ export async function deleteOutletEvent(
 
 export type ExtendedPhotoSession = PhotoSession & {
   boothId?: string;
+  ownerId?: string;
   outletId?: string;
+  /** Copies sent to the printer. */
+  prints?: number;
   synced?: boolean;
 };
 
@@ -772,6 +778,26 @@ export async function getBoothSessions(boothId: string): Promise<ExtendedPhotoSe
     return all.filter((s) => s.boothId === boothId || s.eventId === boothId);
   }
   return all.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** Sessions created at or after `since`, cloud and this device's local copies together. */
+export async function getSessionsSince(since: number): Promise<ExtendedPhotoSession[]> {
+  const out = new Map<string, ExtendedPhotoSession>();
+  if (db && isFirebaseConfigured) {
+    try {
+      const snap = await getDocs(query(collection(db, 'photo_sessions'), where('createdAt', '>=', since)));
+      snap.forEach((d) => {
+        const s = d.data() as ExtendedPhotoSession;
+        out.set(s.id, s);
+      });
+    } catch (err) {
+      console.warn('Firestore getSessionsSince failed, using local:', err);
+    }
+  }
+  for (const s of Object.values(getLocalSessions())) {
+    if (s.createdAt >= since && !out.has(s.id)) out.set(s.id, s);
+  }
+  return [...out.values()];
 }
 
 export async function getRecentSessions(limitCount = 20): Promise<ExtendedPhotoSession[]> {

@@ -1,0 +1,138 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  LayoutDashboard,
+  Images,
+  Camera,
+  Frame,
+  SlidersHorizontal,
+  Ticket,
+  Users,
+  Share2,
+  ShieldCheck,
+  Settings,
+  LogOut,
+  type LucideIcon,
+} from 'lucide-react';
+import { demoSignIn, isFirebaseConfigured, signOutUser, subscribeToAuth, type UserProfile } from '@/lib/firebase';
+import { canOpen, dashRole, navFor, navKeyOf, type NavKey } from '@/lib/dashboard/access';
+import { useDashT } from '@/lib/dashStrings';
+import { setOperatorLang } from '@/lib/operatorLang';
+import { dashboardHref, DASHBOARD_PATH } from '@/lib/routes';
+import { SignInForm } from './SignInForm';
+
+const ICONS: Record<NavKey, LucideIcon> = {
+  home: LayoutDashboard,
+  gallery: Images,
+  photobox: Camera,
+  frames: Frame,
+  filters: SlidersHorizontal,
+  vouchers: Ticket,
+  users: Users,
+  sharing: Share2,
+  bypass: ShieldCheck,
+  settings: Settings,
+};
+
+/** Sign-in gate and sidebar for every /dashboard page. */
+export function DashboardShell({ children }: { children: React.ReactNode }) {
+  const { t, lang } = useDashT();
+  const pathname = usePathname() || DASHBOARD_PATH;
+  const [user, setUser] = useState<UserProfile | null | undefined>(undefined);
+
+  useEffect(() => {
+    // Without Firebase (local dev, offline demo) the demo owner signs in.
+    if (!isFirebaseConfigured) {
+      setUser(demoSignIn('owner@quickpic.local', 'Owner'));
+      return;
+    }
+    return subscribeToAuth(setUser);
+  }, []);
+
+  if (user === undefined) return <main className="min-h-screen bg-paper" />;
+  if (user === null) return <SignInForm onSignedIn={setUser} />;
+
+  const role = dashRole(user);
+  const signOut = async () => {
+    await signOutUser();
+    setUser(null);
+  };
+
+  if (!role) {
+    return (
+      <main className="min-h-screen bg-paper text-ink font-display grid place-items-center px-5">
+        <div className="grid gap-4 max-w-sm">
+          <p className="text-[18px]">{t('auth.noAccess')}</p>
+          <button type="button" onClick={() => void signOut()} className="h-12 rounded border border-paper-control text-[16px] cursor-pointer hover:bg-paper-surface">
+            {t('auth.signOut')}
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const active = navKeyOf(pathname, DASHBOARD_PATH);
+  const items = navFor(role);
+
+  return (
+    <div className="min-h-screen bg-paper text-ink font-display md:grid md:grid-cols-[232px_1fr]">
+      <aside className="md:sticky md:top-0 md:h-screen border-b md:border-b-0 md:border-r border-paper-line flex md:flex-col">
+        <p className="hidden md:block px-6 pt-7 pb-6 text-[20px] font-semibold tracking-[-0.01em]">QuickPic</p>
+        <nav className="flex md:flex-col gap-1 px-3 py-2 md:py-0 overflow-x-auto md:overflow-visible flex-1">
+          {items.map(({ key, path }) => {
+            const Icon = ICONS[key];
+            const on = key === active;
+            return (
+              <Link
+                key={key}
+                href={dashboardHref(path)}
+                aria-current={on ? 'page' : undefined}
+                className={`h-11 px-3 rounded inline-flex items-center gap-3 text-[16px] whitespace-nowrap ${
+                  on ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-surface'
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px] shrink-0" />
+                {t(`nav.${key}`)}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="hidden md:grid gap-3 px-6 py-6 border-t border-paper-line">
+          <p className="text-[14px] text-muted truncate" title={user.email}>{user.email}</p>
+          <div className="flex items-center gap-3">
+            <div className="flex rounded border border-paper-control overflow-hidden text-[14px]">
+              {(['en', 'id'] as const).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setOperatorLang(l)}
+                  aria-pressed={lang === l}
+                  className={`h-9 w-11 uppercase cursor-pointer ${lang === l ? 'bg-ink text-paper' : 'hover:bg-paper-surface'}`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              aria-label={t('auth.signOut')}
+              title={t('auth.signOut')}
+              className="ml-auto w-9 h-9 rounded border border-paper-control grid place-items-center cursor-pointer hover:bg-paper-surface"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+      <main className="min-w-0">
+        <div className="max-w-7xl mx-auto px-5 md:px-10 py-8">
+          {canOpen(role, pathname, DASHBOARD_PATH) ? children : <p className="text-[18px]">{t('auth.pageDenied')}</p>}
+        </div>
+      </main>
+    </div>
+  );
+}

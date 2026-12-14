@@ -126,6 +126,11 @@ export function watchBooth(id: string, kind: DocStore['kind'], cb: (b: BoothDoc 
   return storeOf(kind).watch<BoothDoc>(`booths/${id}`, cb);
 }
 
+/** Booth: marks itself online. The dashboard counts a booth as online for a few minutes after. */
+export async function touchBooth(id: string, kind: DocStore['kind']) {
+  await storeOf(kind).set(`booths/${id}`, { lastSeenAt: Date.now() }, { merge: true });
+}
+
 export async function getBooth(id: string, kind: DocStore['kind']) {
   return storeOf(kind).get<BoothDoc>(`booths/${id}`);
 }

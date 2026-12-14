@@ -682,6 +682,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         createdAt: Date.now(),
         eventId: operatorSettings.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-'),
         boothId: boothId,
+        ownerId: pairing.ownerId,
+        outletId: pairing.outletId,
         packageId: selectedPackage.id,
         rawPhotos: validPhotos,
         livePhotos: livePhotos.filter((lp): lp is LivePhotoMedia => Boolean(lp)),
@@ -698,7 +700,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         },
         consent,
         expiresAt: Date.now() + boothConfig.retentionDays * 24 * 60 * 60 * 1000,
-        printStatus: 'queued',
+        printStatus: operatorSettings.printEnabled ? 'queued' : 'not_requested',
+        prints: operatorSettings.printEnabled ? selectedPackage.physicalPrintsCount + extraPrintsCount : 0,
       };
 
       // Print first: a guest who paid gets the strip even if the upload is slow.

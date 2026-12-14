@@ -15,6 +15,16 @@ service cloud.firestore {
       );
     }
 
+    // The owner whose booths this account manages: its own uid, or its owner's for invited members.
+    function ownerOf() {
+      let me = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return 'ownerId' in me ? me.ownerId : request.auth.uid;
+    }
+
+    function manages(ownerId) {
+      return isAuthenticated() && (ownerId == request.auth.uid || ownerId == ownerOf());
+    }
+
     // 1. Photo sessions collection: Public read for guest QR downloads; create for kiosk captures
     match /photo_sessions/{sessionId} {
       allow read: if true;
@@ -27,10 +37,10 @@ service cloud.firestore {
       allow read, write: if isOwnerOrAdmin(userId);
 
       match /outlets/{outletId} {
-        allow read, write: if isOwnerOrAdmin(userId);
+        allow read, write: if isOwnerOrAdmin(userId) || manages(userId);
 
         match /events/{eventId} {
-          allow read, write: if isOwnerOrAdmin(userId);
+          allow read, write: if isOwnerOrAdmin(userId) || manages(userId);
         }
       }
     }
@@ -55,18 +65,24 @@ service cloud.firestore {
     // (not signed in) may only touch its settings, last-seen time and pairing time.
     match /booths/{boothId} {
       allow get: if true;
-      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
-      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
-      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
-      allow update: if (isAuthenticated() && resource.data.ownerId == request.auth.uid)
+      allow list: if manages(resource.data.ownerId);
+      allow create: if manages(request.resource.data.ownerId);
+      allow delete: if manages(resource.data.ownerId);
+      allow update: if manages(resource.data.ownerId)
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fields', 'lastSeenAt', 'pairedAt']);
     }
 
     // 6. One-time 6-digit pairing codes (15 minutes).
     match /pairingCodes/{code} {
       allow get, delete: if true;
-      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
-      allow update: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if manages(request.resource.data.ownerId);
+      allow update: if manages(resource.data.ownerId);
+    }
+
+    // 7. Operator PIN bypasses. Kiosks write; the owner's team reads.
+    match /bypassLog/{entryId} {
+      allow create: if true;
+      allow read: if manages(resource.data.ownerId);
     }
   }
 }

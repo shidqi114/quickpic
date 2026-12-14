@@ -243,13 +243,15 @@ export interface BoothSettings {
 // Schema: users/{userId} -> outlets/{outletId} -> events/{eventId}
 // ============================================================================
 
-export type UserRole = 'owner' | 'operator' | 'admin';
+export type UserRole = 'owner' | 'operator' | 'admin' | 'staff';
 
 export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
   role: UserRole;
+  /** Invited members: the owner whose booths they manage. Owners leave it unset. */
+  ownerId?: string;
   createdAt: number;
   lastLoginAt?: number;
 }

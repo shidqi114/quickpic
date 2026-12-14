@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2, Unlink, KeyRound, Settings2 } from 'lucide-react';
+import { PageHeader } from '@/components/dashboard/PageHeader';
 import { BoothSettingsForm } from '@/components/dashboard/BoothSettingsForm';
 import { KioskPairingModal } from '@/components/ui/KioskPairingModal';
 import { getUserOutlets, type Outlet } from '@/lib/firebase';
@@ -78,11 +79,8 @@ export default function PhotoboxPage() {
   };
 
   return (
-    <main className="min-h-screen bg-paper text-ink font-display">
-      <div className="max-w-7xl mx-auto px-5 md:px-10 py-8">
-      <h1 className="text-[clamp(26px,2.6vw,36px)] leading-none font-semibold tracking-[-0.02em] pb-6 border-b border-paper-line">
-        {t('photobox.title')}
-      </h1>
+    <>
+      <PageHeader title={t('photobox.title')} />
 
       <div className="mt-6 grid gap-8">
         {outlets.map((outlet) => {
@@ -181,7 +179,6 @@ export default function PhotoboxPage() {
         initialCode={codeView?.code}
         onRegeneratePin={async () => (codeView ? (await regenerateCode({ ...codeView.booth })).code : undefined)}
       />
-      </div>
-    </main>
+    </>
   );
 }
