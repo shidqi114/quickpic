@@ -60,6 +60,7 @@ import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
 import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { boothPackages, needsPayment } from '@/lib/booth/pricing';
 import { secondsLeft } from '@/lib/booth/sessionClock';
+import { fillSlotDefaults, timeoutConsent } from '@/lib/booth/timeout';
 import { SessionClock } from '@/components/ux/SessionClock';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { logBypass } from '@/lib/booth/repo';
@@ -632,15 +633,13 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       const validPhotos = capturedPhotos.map((p) => p || '');
       // Merge per-slot stickers into slotAdjustments so compositor prints all placed stickers
       const mergedAdjustments: Record<string, SlotAdjustment> = {};
-      selectedTemplate.slots.forEach((slot, idx) => {
-        const adj = slotAdjustments[slot.id] || {
-          slotId: slot.id,
-          photoIndex: idx,
-          zoom: 1.0,
-          panX: 0,
-          panY: 0,
-          filter: 'none',
-        };
+      const filled = fillSlotDefaults(
+        selectedTemplate.slots.map((slot) => slot.id),
+        capturedPhotos,
+        slotAdjustments
+      ) as Record<string, SlotAdjustment>;
+      selectedTemplate.slots.forEach((slot) => {
+        const adj = filled[slot.id];
         const slotStkList = stickersBySlot[slot.id] || [];
         mergedAdjustments[slot.id] = {
           ...adj,
@@ -722,6 +721,22 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       setIsProcessing(false);
     }
   };
+
+  // Clock ran out: finish with whatever the guest has, defaults for the rest.
+  const expiredRef = useRef(false);
+  useEffect(() => {
+    if (!clockRunning) {
+      expiredRef.current = false;
+      return;
+    }
+    if (clockLeft > 0 || expiredRef.current) return;
+    expiredRef.current = true;
+    clearAllActiveTimers();
+    setIsReviewing(false);
+    setIsCapturing(false);
+    void handleFinalizeSession(timeoutConsent());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clockRunning, clockLeft]);
 
   const handleManualPrint = async () => {
     if (!currentSession?.compositeUrl) return;
