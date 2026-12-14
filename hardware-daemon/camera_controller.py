@@ -18,6 +18,7 @@ class CanonCameraController:
         self.camera_model = "Canon DSLR"
         self.use_gphoto = shutil.which("gphoto2") is not None
         self._usb_lock = threading.Lock()
+        self._capturing = False
         self._last_status: Optional[Dict[str, Any]] = None
         self._last_detect = 0.0
         self._last_ptp_release = 0.0
@@ -104,6 +105,9 @@ class CanonCameraController:
         """Detect connected Canon camera via USB. Results are cached for a few
         seconds so frequent UI polling does not hammer the USB bus."""
         now = time.time()
+        if self._capturing:
+            # A shot is in progress and holds the USB bus; the camera is there.
+            return {"connected": True, "model": self.camera_model, "driver": "gphoto2", "capturing": True}
         if self.liveview_active():
             # Frames are arriving right now, so the camera is clearly connected;
             # don't poke the USB bus while live view owns it.
@@ -339,6 +343,7 @@ class CanonCameraController:
                      f"--filename={output_file}"]
 
         error = None
+        self._capturing = True
         try:
             res = self._gphoto(set_args + shot_args, timeout=25)
             if res.returncode == 0 and os.path.exists(output_file):
@@ -355,6 +360,8 @@ class CanonCameraController:
             error = "Camera did not respond in time"
         except Exception as e:
             error = str(e)
+        finally:
+            self._capturing = False
 
         image_base64 = None
         if os.path.exists(output_file):

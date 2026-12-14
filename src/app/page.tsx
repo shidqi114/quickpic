@@ -385,6 +385,13 @@ export default function PhotoboothKioskPage() {
     let count = operatorSettings.countdownSeconds || 3;
     setCountdown(count);
 
+    // The Canon needs ~5 s to focus, shoot and download, so its shutter is
+    // triggered as the countdown starts and the result is awaited at 0. Live
+    // view pauses meanwhile (the camera can't stream while it shoots).
+    const pendingDslrPhoto: Promise<string | null> = isDslrStreamActive()
+      ? captureFullSizeDslrPhoto()
+      : Promise.resolve(null);
+
     const video = document.querySelector('video') as HTMLVideoElement | null;
     if (video && video.srcObject) {
       livePhotoRecorder.startRecording(video.srcObject as MediaStream);
@@ -412,12 +419,11 @@ export default function PhotoboothKioskPage() {
           countdownIntervalRef.current = null;
         }
 
-        // The live-view frame is grabbed at the shutter sound, then (with a
-        // Canon) the real shutter fires for a full-size photo. The live frame
-        // stays as the fallback if the camera can't deliver.
+        // The live-view frame is grabbed at the shutter sound and kept as the
+        // fallback if the Canon photo started with the countdown fails.
         const liveFrame = captureFrameFromVideo();
         const [fullSizeFrame, liveUrl] = await Promise.all([
-          isDslrStreamActive() ? captureFullSizeDslrPhoto() : Promise.resolve(null),
+          pendingDslrPhoto,
           livePhotoRecorder.stopRecording(),
         ]);
         if (captureTokenRef.current !== captureToken) return; // cancelled meanwhile
@@ -819,7 +825,7 @@ export default function PhotoboothKioskPage() {
           mirror={operatorSettings.mirrorCamera}
           playAudio={operatorSettings.playAudioCues}
           cameraDeviceId={operatorSettings.cameraDeviceId}
-          useDslr={Boolean(operatorSettings.useDslr)}
+          useDslr={operatorSettings.useDslr !== false}
           hardwareDaemonUrl={operatorSettings.hardwareDaemonUrl || 'http://localhost:8000'}
           capturedPhotos={capturedPhotos}
           totalShots={totalShotsRequired}

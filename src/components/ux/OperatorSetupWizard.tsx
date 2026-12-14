@@ -231,6 +231,9 @@ export const OperatorSetupWizard: React.FC<OperatorSetupWizardProps> = ({
             setDslrConnected(true);
             setDslrModel(data.model || 'Canon DSLR');
             isDslrFound = true;
+            // First time a Canon shows up and the operator hasn't picked a
+            // camera yet: default to it (a webcam is still one tap away).
+            setSettings((s) => (s.useDslr === undefined ? { ...s, useDslr: true } : s));
           } else {
             setDslrConnected(false);
           }
@@ -294,6 +297,9 @@ export const OperatorSetupWizard: React.FC<OperatorSetupWizardProps> = ({
     setSettings((s) => ({ ...s, cameraDeviceId: deviceId }));
     setCameraStatus('connected');
   };
+
+  // <select> value for the Canon DSLR (driven by the hardware daemon, not a browser deviceId)
+  const DSLR_OPTION = '__canon_dslr__';
 
   const handleSelectCameraType = (type: 'webcam' | 'dslr') => {
     const isDslr = type === 'dslr';
@@ -1440,7 +1446,24 @@ export const OperatorSetupWizard: React.FC<OperatorSetupWizardProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <select value={selectedDeviceId} onChange={(e) => handleDeviceChange(e.target.value)} className={`${INPUT} flex-1`} aria-label={t('wizard.camera')}>
+                  <select
+                    value={settings.useDslr ? DSLR_OPTION : selectedDeviceId}
+                    onChange={(e) => {
+                      if (e.target.value === DSLR_OPTION) {
+                        handleSelectCameraType('dslr');
+                      } else {
+                        handleSelectCameraType('webcam');
+                        handleDeviceChange(e.target.value);
+                      }
+                    }}
+                    className={`${INPUT} flex-1`}
+                    aria-label={t('wizard.camera')}
+                  >
+                    {(dslrConnected || settings.useDslr) && (
+                      <option value={DSLR_OPTION}>
+                        {dslrConnected ? dslrModel : `${t('wizard.camera.canonOption')} (${t('wizard.camera.notConnected')})`}
+                      </option>
+                    )}
                     {videoDevices.length === 0 ? (
                       <option value="">{t('wizard.camera.default')}</option>
                     ) : (
