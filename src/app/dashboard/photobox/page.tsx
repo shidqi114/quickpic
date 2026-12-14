@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2, Unlink, KeyRound } from 'lucide-react';
+import { Plus, Trash2, Unlink, KeyRound, Settings2 } from 'lucide-react';
+import { BoothSettingsForm } from '@/components/dashboard/BoothSettingsForm';
 import { KioskPairingModal } from '@/components/ui/KioskPairingModal';
 import { getUserOutlets, type Outlet } from '@/lib/firebase';
 import { currentOwnerId } from '@/lib/owner';
@@ -26,6 +27,7 @@ export default function PhotoboxPage() {
   const [draftName, setDraftName] = useState('');
   const [codeView, setCodeView] = useState<CodeView | null>(null);
   const [busy, setBusy] = useState(false);
+  const [openSettings, setOpenSettings] = useState<string | null>(null);
 
   const load = useCallback(async (uid: string) => {
     const [o, b] = await Promise.all([getUserOutlets(uid), listBooths(uid)]);
@@ -127,7 +129,8 @@ export default function PhotoboxPage() {
                   {rows.map((b) => {
                     const s = boothStatus(b);
                     return (
-                      <li key={b.id} className="flex flex-wrap items-center gap-4 px-4 py-3">
+                      <li key={b.id}>
+                      <div className="flex flex-wrap items-center gap-4 px-4 py-3">
                         <div className="flex-1 min-w-[200px]">
                           <p className="text-[16px] font-medium">{b.name}</p>
                           <p className="text-[14px] text-muted tabular-nums">
@@ -147,10 +150,15 @@ export default function PhotoboxPage() {
                               <Unlink className="w-4 h-4" /> {t('photobox.unpair')}
                             </button>
                           )}
+                          <button type="button" onClick={() => setOpenSettings(openSettings === b.id ? null : b.id)} aria-expanded={openSettings === b.id} className="h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2">
+                            <Settings2 className="w-4 h-4" /> {t('photobox.settings')}
+                          </button>
                           <button type="button" onClick={() => void remove(b)} aria-label={t('photobox.delete')} title={t('photobox.delete')} className="w-10 h-10 rounded border border-paper-control flex items-center justify-center text-negative cursor-pointer hover:bg-paper-surface">
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
+                      </div>
+                      {openSettings === b.id && <BoothSettingsForm key={b.id} booth={b} onSaved={() => void load(ownerId)} />}
                       </li>
                     );
                   })}

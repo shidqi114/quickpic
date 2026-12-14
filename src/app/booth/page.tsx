@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Camera,
   Settings,
@@ -65,7 +65,8 @@ import { sendDnpPrintJob, triggerHardwareDslrCapture } from '@/lib/hardware/daem
 import { LoginScreen } from '@/components/ux/LoginScreen';
 import Link from 'next/link';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
-import type { LocalPairing } from '@/lib/booth/repo';
+import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
+import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { BoothPairingScreen } from '@/components/ux/BoothPairingScreen';
 
 export type KioskStep =
@@ -100,20 +101,41 @@ const DEFAULT_OPERATOR_SETTINGS: ExtendedOperatorSettings = {
 };
 
 export default function BoothPage() {
-  const { pairing, setPairing } = useBoothPairing();
+  const { pairing, booth, setPairing } = useBoothPairing();
   if (pairing === undefined) return <main className="min-h-screen bg-stage" />;
   if (!pairing) return <BoothPairingScreen onPaired={setPairing} />;
-  return <PhotoboothKiosk key={pairing.boothId} pairing={pairing} />;
+  return <PhotoboothKiosk key={pairing.boothId} pairing={pairing} booth={booth} />;
 }
 
-function PhotoboothKiosk({ pairing }: { pairing: LocalPairing }) {
+const IDLE_STEPS: KioskStep[] = ['LOGIN', 'OPERATOR_SETUP', 'WELCOME'];
+
+function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: BoothDoc | null }) {
   const [currentStep, setCurrentStep] = useState<KioskStep>('LOGIN');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [guestLanguage, setGuestLanguage] = useState<WelcomeLanguage>('en');
   const [activeOutlet, setActiveOutlet] = useState<Outlet | null>(null);
 
-  const [operatorSettings, setOperatorSettings] =
+  const [baseSettings, setOperatorSettings] =
     useState<ExtendedOperatorSettings>(DEFAULT_OPERATOR_SETTINGS);
+
+  // Dashboard-synced booth settings win over the local defaults. Cloud edits
+  // made during a guest session wait until the booth is idle again.
+  const boothSettings = useBoothSettings(pairing, booth, !IDLE_STEPS.includes(currentStep));
+  const { config: boothConfig } = boothSettings;
+  const operatorSettings = useMemo<ExtendedOperatorSettings>(
+    () => ({
+      ...baseSettings,
+      countdownSeconds: boothConfig.countdownSeconds,
+      reviewDurationSeconds: boothConfig.reviewSeconds,
+      mirrorCamera: boothConfig.mirror,
+      printEnabled: boothConfig.printEnabled,
+      hardwareDaemonUrl: boothConfig.daemonUrl,
+      playAudioCues: boothConfig.playAudio,
+      useDslr: boothConfig.preferDslr,
+      cameraDeviceId: boothConfig.cameraDeviceId || baseSettings.cameraDeviceId,
+    }),
+    [baseSettings, boothConfig]
+  );
 
   // Selected package & payment details
   const [selectedPackage, setSelectedPackage] = useState<PhotoboothPackage>(PHOTOBOOTH_PACKAGES[0]);

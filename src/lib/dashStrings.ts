@@ -23,6 +23,14 @@ const EN = {
   'common.save': 'Save',
   'common.saved': 'Saved',
   'common.edit': 'Edit',
+  'common.offline': 'Not saved. Check the connection.',
+  'photobox.settings': 'Settings',
+  'booth.pin': 'Admin PIN',
+  'booth.shotMax': 'Max shots',
+  'booth.countdown': 'Countdown (s)',
+  'booth.sessionTimer': 'Session timer (s)',
+  'booth.price': 'Price (Rp)',
+  'booth.print': 'Print',
 } as const;
 
 export type DashKey = keyof typeof EN;
@@ -47,6 +55,14 @@ const ID: Record<DashKey, string> = {
   'common.save': 'Simpan',
   'common.saved': 'Tersimpan',
   'common.edit': 'Ubah',
+  'common.offline': 'Belum tersimpan. Periksa koneksi.',
+  'photobox.settings': 'Pengaturan',
+  'booth.pin': 'PIN admin',
+  'booth.shotMax': 'Maks. foto',
+  'booth.countdown': 'Hitung mundur (dtk)',
+  'booth.sessionTimer': 'Waktu sesi (dtk)',
+  'booth.price': 'Harga (Rp)',
+  'booth.print': 'Cetak',
 };
 
 const DICT = { en: EN as Record<DashKey, string>, id: ID };
@@ -55,8 +71,8 @@ export function useDashT() {
   const lang = useOperatorLang();
   return {
     lang,
-    t: (key: DashKey, vars?: Record<string, string | number>) => {
-      let s = DICT[lang][key];
+    t: (key: DashKey | string, vars?: Record<string, string | number>) => {
+      let s = DICT[lang][key as DashKey] ?? key;
       for (const [k, v] of Object.entries(vars ?? {})) s = s.replace(`{${k}}`, String(v));
       return s;
     },
