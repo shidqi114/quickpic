@@ -1,0 +1,16 @@
+/**
+ * Guest session clock: one deadline from the first shot to the QR.
+ * Pure module: unit tests import it directly.
+ */
+
+export function secondsLeft(startedAt: number, totalSeconds: number, now = Date.now()) {
+  return Math.max(0, Math.ceil((startedAt + totalSeconds * 1000 - now) / 1000));
+}
+
+export function formatClock(seconds: number) {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Last 30 seconds, or the last fifth of a short session, show as urgent. */
+export const isUrgent = (left: number, total: number) => left <= Math.min(30, Math.ceil(total / 5));

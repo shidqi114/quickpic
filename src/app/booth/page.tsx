@@ -59,6 +59,8 @@ import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
 import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { boothPackages, needsPayment } from '@/lib/booth/pricing';
+import { secondsLeft } from '@/lib/booth/sessionClock';
+import { SessionClock } from '@/components/ux/SessionClock';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { logBypass } from '@/lib/booth/repo';
 import { BoothPairingScreen } from '@/components/ux/BoothPairingScreen';
@@ -103,6 +105,7 @@ export default function BoothPage() {
 }
 
 const IDLE_STEPS: KioskStep[] = ['WELCOME'];
+const CLOCK_STEPS: KioskStep[] = ['CAMERA_SESSION', 'PHOTO_PICK_SLOTS', 'SPLIT_FRAME_EDITOR', 'CONSENT_MODAL'];
 
 function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: BoothDoc | null }) {
   const [currentStep, setCurrentStep] = useState<KioskStep>('WELCOME');
@@ -155,7 +158,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const [shutterFiring, setShutterFiring] = useState(false);
   const [currentShotIndex, setCurrentShotIndex] = useState(0);
 
-  const totalShotsRequired = selectedPackage.shotsCount || selectedTemplate.slotCount || 4;
+  const totalShotsRequired = boothConfig.shotCount;
 
   const [capturedPhotos, setCapturedPhotos] = useState<(string | null)[]>(() =>
     Array(totalShotsRequired).fill(null)
@@ -226,6 +229,21 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       return updated;
     });
   }, [selectedTemplate, totalShotsRequired]);
+
+  // One session clock from the first shot to the QR.
+  const [sessionStartedAt, setSessionStartedAt] = useState<number | null>(null);
+  const [clockNow, setClockNow] = useState(() => Date.now());
+  const clockRunning = CLOCK_STEPS.includes(currentStep);
+  useEffect(() => {
+    if (currentStep === 'WELCOME') setSessionStartedAt(null);
+    else if (clockRunning) setSessionStartedAt((t) => t ?? Date.now());
+  }, [currentStep, clockRunning]);
+  useEffect(() => {
+    if (!clockRunning) return;
+    const id = setInterval(() => setClockNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [clockRunning]);
+  const clockLeft = sessionStartedAt === null ? boothConfig.sessionSeconds : secondsLeft(sessionStartedAt, boothConfig.sessionSeconds, clockNow);
 
   const clearAllActiveTimers = () => {
     captureTokenRef.current += 1;
@@ -761,6 +779,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
 
   return (
     <main className="h-screen w-screen bg-zinc-950 text-zinc-100 flex flex-col justify-between select-none relative overflow-hidden">
+      {clockRunning && <SessionClock left={clockLeft} total={boothConfig.sessionSeconds} />}
       {staff === 'pin' && (
         <StaffPinPad pin={boothConfig.pin} onSuccess={() => setStaff('menu')} onCancel={() => setStaff(null)} />
       )}

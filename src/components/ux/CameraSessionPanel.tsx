@@ -49,7 +49,7 @@ const COPY: Record<WelcomeLanguage, {
   takePose: (n: number) => string;
   start: string;
   next: string;
-  proceed: string;
+  proceed: (n: number) => string;
   reviewing: (s: number) => string;
   reviewHint: string;
   continueLabel: string;
@@ -66,7 +66,7 @@ const COPY: Record<WelcomeLanguage, {
     takePose: (n) => `Take pose ${n}`,
     start: 'Start',
     next: 'Take next pose',
-    proceed: 'Choose photos',
+    proceed: (n) => `NEXT (${n})`,
     reviewing: (s) => `Review your photos (${s}s)`,
     reviewHint: 'Tap × on a pose to retake it, or continue.',
     continueLabel: 'Continue',
@@ -83,7 +83,7 @@ const COPY: Record<WelcomeLanguage, {
     takePose: (n) => `Foto pose ${n}`,
     start: 'Mulai',
     next: 'Foto pose berikutnya',
-    proceed: 'Pilih foto',
+    proceed: (n) => `LANJUT (${n})`,
     reviewing: (s) => `Tinjau foto Anda (${s} dtk)`,
     reviewHint: 'Ketuk × pada pose untuk memotret ulang, atau lanjut.',
     continueLabel: 'Lanjut',
@@ -223,14 +223,17 @@ export const CameraSessionPanel: React.FC<CameraSessionPanelProps> = ({
               <button type="button" onClick={onStart} className="h-[64px] px-8 rounded bg-accent hover:bg-accent-press text-white text-[20px] font-medium cursor-pointer">
                 {copy.start}
               </button>
-            ) : allShotsCompleted ? (
-              <button type="button" onClick={onProceed} className="h-[64px] px-8 rounded bg-accent hover:bg-accent-press text-white text-[20px] font-medium cursor-pointer">
-                {copy.proceed}
-              </button>
             ) : (
-              <button type="button" onClick={onTakeNext} className="h-[64px] px-8 rounded bg-accent hover:bg-accent-press text-white text-[20px] font-medium cursor-pointer">
-                {copy.next}
-              </button>
+              <div className="flex gap-3">
+                {!allShotsCompleted && (
+                  <button type="button" onClick={onTakeNext} className="h-[64px] px-8 rounded border border-stage-line text-[20px] font-medium cursor-pointer hover:bg-stage-2">
+                    {copy.next}
+                  </button>
+                )}
+                <button type="button" onClick={onProceed} className="h-[64px] px-8 rounded bg-accent hover:bg-accent-press text-white text-[20px] font-medium cursor-pointer">
+                  {copy.proceed(filledCount)}
+                </button>
+              </div>
             )}
           </>
         ) : (

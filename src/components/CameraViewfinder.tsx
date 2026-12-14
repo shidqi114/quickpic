@@ -326,11 +326,11 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
       {flash && <div className="absolute inset-0 bg-white z-50 animate-flash pointer-events-none" />}
 
       {countdown !== null && countdown > 0 && !(shutterFiring && useDslrStream) && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/35">
-          <div className="bg-stage px-10 pt-4 pb-6 text-white text-[clamp(120px,16vw,240px)] leading-none font-semibold tracking-[-0.04em] tabular-nums select-none">
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center pointer-events-none">
+          <div className="rounded bg-black/35 backdrop-blur-sm px-10 pt-4 pb-6 text-white text-[clamp(120px,16vw,240px)] leading-none font-semibold tracking-[-0.04em] tabular-nums select-none">
             {countdown}
           </div>
-          <p className="mt-6 text-white text-[clamp(18px,1.6vw,28px)] font-medium bg-stage px-5 py-2">{copy.ready}</p>
+          <p className="mt-6 rounded text-white text-[clamp(18px,1.6vw,28px)] font-medium bg-black/35 backdrop-blur-sm px-5 py-2">{copy.ready}</p>
         </div>
       )}
 
