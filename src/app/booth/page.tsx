@@ -607,21 +607,14 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
 
   const handleAutoFillInOrder = () => {
     setSlotAdjustments((prev) => {
-      const next = { ...prev };
-      selectedTemplate.slots.forEach((slot, idx) => {
-        next[slot.id] = {
-          ...(next[slot.id] || {
-            slotId: slot.id,
-            photoIndex: 0,
-            zoom: 1,
-            panX: 0,
-            panY: 0,
-            filter: 'none',
-          }),
-          photoIndex: idx % capturedPhotos.length,
-        };
+      const cleared: Record<string, SlotAdjustment> = {};
+      selectedTemplate.slots.forEach((slot) => {
+        if (prev[slot.id]) cleared[slot.id] = { ...prev[slot.id], photoIndex: -1 };
       });
-      return next;
+      return {
+        ...prev,
+        ...(fillSlotDefaults(selectedTemplate.slots.map((slot) => slot.id), capturedPhotos, cleared) as Record<string, SlotAdjustment>),
+      };
     });
   };
 
@@ -906,7 +899,6 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           language={guestLanguage}
           capturedPhotos={capturedPhotos.map((p) => p || '')}
           template={selectedTemplate}
-          onSelectTemplate={setSelectedTemplate}
           slotAdjustments={slotAdjustments}
           onUpdateSlotPhoto={handleUpdateSlotPhoto}
           onAutoFillInOrder={handleAutoFillInOrder}

@@ -22,3 +22,31 @@ export function previewPhotos(slotCount: number, photos: (string | null | undefi
   const taken = photos.filter((p): p is string => Boolean(p));
   return Array.from({ length: slotCount }, (_, i) => (taken.length ? taken[i % taken.length] : null));
 }
+
+/** A slot counts as filled only when it points at a shot that exists. */
+export function slotFilled(adj: { photoIndex: number } | undefined, photos: (string | null | undefined)[]): boolean {
+  return Boolean(adj && adj.photoIndex >= 0 && photos[adj.photoIndex]);
+}
+
+export function allSlotsFilled(
+  slotIds: string[],
+  adjustments: Record<string, { photoIndex: number } | undefined>,
+  photos: (string | null | undefined)[]
+): boolean {
+  return slotIds.length > 0 && slotIds.every((id) => slotFilled(adjustments[id], photos));
+}
+
+/** The slot to select after one is filled: the next empty one, else stay. */
+export function nextEmptySlot(
+  slotIds: string[],
+  from: string,
+  adjustments: Record<string, { photoIndex: number } | undefined>,
+  photos: (string | null | undefined)[]
+): string {
+  const start = slotIds.indexOf(from);
+  for (let k = 1; k <= slotIds.length; k++) {
+    const id = slotIds[(start + k) % slotIds.length];
+    if (!slotFilled(adjustments[id], photos)) return id;
+  }
+  return from;
+}

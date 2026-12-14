@@ -1,53 +1,42 @@
 'use client';
 
 import React, { useState } from 'react';
-import { FrameTemplate, SlotAdjustment } from '@/types/photobooth';
-import type { WelcomeLanguage } from '@/types/photobooth';
+import type { FrameTemplate, SlotAdjustment, WelcomeLanguage } from '@/types/photobooth';
+import { FramePreview } from '@/components/ui/FramePreview';
+import { allSlotsFilled, nextEmptySlot, slotFilled } from '@/lib/booth/frames';
 
 const COPY: Record<WelcomeLanguage, {
-  kicker: string;
   title: string;
-  autoFill: string;
-  filling: string;
-  slot: (n: number) => string;
-  pose: (n: number) => string;
-  empty: string;
-  shots: (n: number) => string;
   hint: string;
-  reshoot: string;
+  autoFill: string;
+  remove: string;
+  empty: string;
+  pose: (n: number) => string;
+  slot: (n: number) => string;
+  back: string;
   next: string;
-  yourPoses: string;
-  tapToPlace: string;
 }> = {
   en: {
-    kicker: 'Step 1 of 2',
     title: 'Pick a photo for each window',
+    hint: 'Tap a window, then a photo.',
     autoFill: 'Fill in order',
-    filling: 'Filling',
-    slot: (n) => `Window ${n}`,
-    pose: (n) => `Pose ${n}`,
+    remove: 'Remove',
     empty: 'Empty',
-    shots: (n) => `${n} shots`,
-    hint: 'Tap a pose to put it in the selected window. A pose can go in more than one window.',
-    reshoot: 'Retake photos',
-    next: 'Next: filters and stickers',
-    yourPoses: 'Your poses',
-    tapToPlace: 'Tap a pose',
+    pose: (n) => `Pose ${n}`,
+    slot: (n) => `Window ${n}`,
+    back: 'Change frame',
+    next: 'NEXT',
   },
   id: {
-    kicker: 'Langkah 1 dari 2',
     title: 'Pilih foto untuk setiap jendela',
+    hint: 'Ketuk jendela, lalu foto.',
     autoFill: 'Isi berurutan',
-    filling: 'Sedang mengisi',
-    slot: (n) => `Jendela ${n}`,
-    pose: (n) => `Pose ${n}`,
+    remove: 'Hapus',
     empty: 'Kosong',
-    shots: (n) => `${n} foto`,
-    hint: 'Ketuk pose untuk memasukkannya ke jendela yang dipilih. Satu pose boleh dipakai di beberapa jendela.',
-    reshoot: 'Foto ulang',
-    next: 'Lanjut: filter dan stiker',
-    yourPoses: 'Pose Anda',
-    tapToPlace: 'Ketuk pose',
+    pose: (n) => `Pose ${n}`,
+    slot: (n) => `Jendela ${n}`,
+    back: 'Ganti bingkai',
+    next: 'LANJUT',
   },
 };
 
@@ -55,7 +44,6 @@ interface PhotoPickSlotsProps {
   language?: WelcomeLanguage;
   capturedPhotos: string[];
   template: FrameTemplate;
-  onSelectTemplate?: (template: FrameTemplate) => void;
   slotAdjustments: Record<string, SlotAdjustment>;
   onUpdateSlotPhoto: (slotId: string, photoIndex: number) => void;
   onAutoFillInOrder: () => void;
@@ -69,166 +57,96 @@ export const PhotoPickSlots: React.FC<PhotoPickSlotsProps> = ({
   language = 'en',
   capturedPhotos,
   template,
-  onSelectTemplate,
   slotAdjustments,
   onUpdateSlotPhoto,
   onAutoFillInOrder,
   onProceedToEditor,
   onBackToCamera,
-  eventName = 'QUICKPIC PHOTOBOOTH',
-  eventDate = 'SEP 2026',
+  eventName,
+  eventDate,
 }) => {
-  const [selectedSlotId, setSelectedSlotId] = useState<string>(template.slots[0]?.id || 's1');
-  const [draggedPhotoIndex, setDraggedPhotoIndex] = useState<number | null>(null);
-
-  const handleDragStart = (idx: number) => {
-    setDraggedPhotoIndex(idx);
-  };
-
-  const handleDropOnSlot = (slotId: string) => {
-    if (draggedPhotoIndex !== null) {
-      onUpdateSlotPhoto(slotId, draggedPhotoIndex);
-      setSelectedSlotId(slotId);
-      setDraggedPhotoIndex(null);
-    }
-  };
-
-  const handleTapPhoto = (idx: number) => {
-    if (selectedSlotId) {
-      onUpdateSlotPhoto(selectedSlotId, idx);
-      // Auto-advance to the next slot for speedy ergonomic flow!
-      const currentIdx = template.slots.findIndex((s) => s.id === selectedSlotId);
-      if (currentIdx !== -1 && currentIdx < template.slots.length - 1) {
-        setSelectedSlotId(template.slots[currentIdx + 1].id);
-      }
-    }
-  };
-
   const copy = COPY[language];
-  const selectedIndex = Math.max(0, template.slots.findIndex((s) => s.id === selectedSlotId));
-  const isStrip = template.category === 'strip';
+  const slotIds = template.slots.map((s) => s.id);
+  const [selectedSlotId, setSelectedSlotId] = useState<string>(slotIds[0] || 's1');
+  const selectedIndex = Math.max(0, slotIds.indexOf(selectedSlotId));
+  const selectedFilled = slotFilled(slotAdjustments[selectedSlotId], capturedPhotos);
+  const ready = allSlotsFilled(slotIds, slotAdjustments, capturedPhotos);
+
+  const slotPhotos = slotIds.map((id) => {
+    const adj = slotAdjustments[id];
+    return slotFilled(adj, capturedPhotos) ? capturedPhotos[adj.photoIndex] : null;
+  });
+
+  const placePhoto = (idx: number) => {
+    onUpdateSlotPhoto(selectedSlotId, idx);
+    const after = { ...slotAdjustments, [selectedSlotId]: { ...slotAdjustments[selectedSlotId], photoIndex: idx } };
+    setSelectedSlotId(nextEmptySlot(slotIds, selectedSlotId, after, capturedPhotos));
+  };
 
   return (
-    <section className="min-h-screen bg-stage text-stage-ink font-display select-none p-6 md:p-10 grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+    <section className="min-h-screen bg-stage text-stage-ink font-display select-none p-6 md:p-10 pt-20 md:pt-20 grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="flex flex-col items-center gap-5">
-        <div className="w-full max-w-[360px] flex items-center justify-between gap-4">
-          <span className="text-[16px] text-stage-muted">{template.name}</span>
+        <FramePreview
+          template={template}
+          slotPhotos={slotPhotos}
+          width={template.category === 'strip' ? 'min(240px, 34vw, 22vh)' : 'min(340px, 40vw, 44vh)'}
+          eventName={eventName}
+          eventDate={eventDate}
+          emptyLabel={copy.empty}
+          selectedSlotId={selectedSlotId}
+          showNumbers
+          onSlotClick={setSelectedSlotId}
+        />
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => onUpdateSlotPhoto(selectedSlotId, -1)}
+            disabled={!selectedFilled}
+            className="h-12 px-5 rounded border border-stage-muted/50 text-[16px] cursor-pointer hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {copy.remove} · {copy.slot(selectedIndex + 1)}
+          </button>
           <button
             type="button"
             onClick={onAutoFillInOrder}
-            className="h-11 px-4 rounded border border-stage-muted/50 text-[16px] cursor-pointer hover:bg-white/10"
+            className="h-12 px-5 rounded border border-stage-muted/50 text-[16px] cursor-pointer hover:bg-white/10"
           >
             {copy.autoFill}
           </button>
-        </div>
-
-        <div
-          className="relative overflow-hidden"
-          style={{
-            backgroundColor: template.backgroundColor,
-            width: isStrip ? 'min(260px, 36vw)' : 'min(340px, 40vw)',
-            aspectRatio: template.aspectRatio ? `${template.aspectRatio}` : isStrip ? '1/3' : '2/3',
-          }}
-        >
-          {template.overlayPngUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={template.overlayPngUrl} alt="" className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none" />
-          )}
-
-          {template.slots.map((slot, idx) => {
-            const adj = slotAdjustments[slot.id] || {
-              slotId: slot.id,
-              photoIndex: idx % Math.max(1, capturedPhotos.length),
-              zoom: 1.0,
-              panX: 0,
-              panY: 0,
-              filter: 'none',
-            };
-            const assignedPhoto = capturedPhotos[adj.photoIndex];
-            const isSelected = selectedSlotId === slot.id;
-
-            return (
-              <div
-                key={slot.id}
-                onClick={() => setSelectedSlotId(slot.id)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => handleDropOnSlot(slot.id)}
-                className={`absolute cursor-pointer overflow-hidden ${isSelected ? 'outline-4 outline-accent -outline-offset-4 z-20' : 'outline-1 outline-stage-line -outline-offset-1 z-10'}`}
-                style={{
-                  left: `${slot.x}%`,
-                  top: `${slot.y}%`,
-                  width: `${slot.width}%`,
-                  height: `${slot.height}%`,
-                }}
-              >
-                {assignedPhoto ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={assignedPhoto} alt={copy.slot(idx + 1)} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full bg-stage-2 flex items-center justify-center text-[14px] text-stage-muted">{copy.empty}</div>
-                )}
-                <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-stage text-[14px] text-white tabular-nums">
-                  {idx + 1}
-                </span>
-              </div>
-            );
-          })}
-
-          {template.includeText !== false && (
-            <div className="absolute bottom-3 inset-x-0 text-center px-3 z-20" style={{ color: template.textColor }}>
-              <div className="font-semibold text-[15px] leading-tight truncate">{template.customText || eventName}</div>
-              <div className="text-[13px] opacity-80 leading-tight mt-0.5 tabular-nums">{eventDate}</div>
-            </div>
-          )}
         </div>
       </div>
 
       <div className="flex flex-col justify-between gap-8 min-w-0">
         <div className="grid gap-5">
-          <div className="flex items-baseline justify-between gap-4 flex-wrap">
-            <div>
-              <p className="text-[16px] text-stage-muted">{copy.kicker}</p>
-              <h1 className="text-[clamp(32px,3vw,52px)] leading-none font-semibold tracking-[-0.03em] mt-1">{copy.title}</h1>
-            </div>
-            <p className="text-[16px] text-stage-muted tabular-nums">
-              {copy.filling} {copy.slot(selectedIndex + 1)}
-            </p>
-          </div>
-
           <div>
-            <p className="text-[16px] text-stage-muted mb-3">
-              {copy.yourPoses} · {copy.shots(capturedPhotos.length)}
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {capturedPhotos.map((photo, idx) => {
-                const isAssigned = (slotAdjustments[selectedSlotId]?.photoIndex ?? -1) === idx;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    draggable
-                    onDragStart={() => handleDragStart(idx)}
-                    onClick={() => handleTapPhoto(idx)}
-                    aria-pressed={isAssigned}
-                    aria-label={`${copy.pose(idx + 1)} ${copy.tapToPlace}`}
-                    className={`relative aspect-[4/3] overflow-hidden cursor-pointer bg-stage-2 ${isAssigned ? 'outline-4 outline-white -outline-offset-4' : 'outline-1 outline-stage-line -outline-offset-1 hover:outline-stage-muted'}`}
-                  >
-                    {photo ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={photo} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="w-full h-full flex items-center justify-center text-[14px] text-stage-muted">{copy.empty}</span>
-                    )}
-                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-stage text-[14px] text-white tabular-nums">
-                      {copy.pose(idx + 1)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            <h1 className="text-[clamp(32px,3vw,52px)] leading-none font-semibold tracking-[-0.03em]">{copy.title}</h1>
+            <p className="text-[18px] text-stage-muted mt-3">{copy.hint}</p>
           </div>
 
-          <p className="text-[16px] text-stage-muted max-w-[60ch] leading-normal">{copy.hint}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+            {capturedPhotos.map((photo, idx) =>
+              photo ? (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => placePhoto(idx)}
+                  aria-pressed={slotAdjustments[selectedSlotId]?.photoIndex === idx}
+                  aria-label={`${copy.pose(idx + 1)} → ${copy.slot(selectedIndex + 1)}`}
+                  className={`relative aspect-[4/3] overflow-hidden cursor-pointer bg-stage-2 ${
+                    slotAdjustments[selectedSlotId]?.photoIndex === idx
+                      ? 'outline-4 outline-white -outline-offset-4'
+                      : 'outline-1 outline-stage-line -outline-offset-1 hover:outline-stage-muted'
+                  }`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo} alt="" className="w-full h-full object-cover" />
+                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-stage text-[14px] text-white tabular-nums">
+                    {copy.pose(idx + 1)}
+                  </span>
+                </button>
+              ) : null
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-6 border-t border-stage-line">
@@ -237,12 +155,13 @@ export const PhotoPickSlots: React.FC<PhotoPickSlotsProps> = ({
             onClick={onBackToCamera}
             className="h-16 px-6 rounded border border-stage-muted/50 text-[18px] cursor-pointer hover:bg-white/10"
           >
-            {copy.reshoot}
+            {copy.back}
           </button>
           <button
             type="button"
             onClick={onProceedToEditor}
-            className="h-16 px-8 rounded bg-accent hover:bg-accent-press text-white text-[18px] font-medium cursor-pointer"
+            disabled={!ready}
+            className="h-16 px-10 rounded bg-accent hover:bg-accent-press text-white text-[18px] font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-accent"
           >
             {copy.next}
           </button>
