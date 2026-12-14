@@ -9,5 +9,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   killPTPCamera: () => ipcRenderer.invoke('kill-ptp-camera'),
   getAppUrl: () => ipcRenderer.invoke('get-app-url'),
   saveAppUrl: (url) => ipcRenderer.invoke('save-app-url', url),
-  resetAppUrl: () => ipcRenderer.invoke('reset-app-url')
+  resetAppUrl: () => ipcRenderer.invoke('reset-app-url'),
+  toggleFullScreen: () => ipcRenderer.invoke('toggle-fullscreen'),
+  quitApp: () => ipcRenderer.invoke('quit-app'),
+  checkForUpdate: () => ipcRenderer.invoke('check-for-update')
 });

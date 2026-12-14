@@ -22,7 +22,6 @@ import {
   CreditCard,
   Eye,
   Clock,
-  ChevronLeft
 } from 'lucide-react';
 import { PackagePaymentModal } from '@/components/Payment/PackagePaymentModal';
 import { ConsentModal } from '@/components/ConsentModal';
@@ -69,6 +68,8 @@ import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
 import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { BoothPairingScreen } from '@/components/ux/BoothPairingScreen';
+import { StaffCorner, StaffPinPad, StaffMenu } from '@/components/ux/StaffAccess';
+import { StaffSessions } from '@/components/ux/StaffSessions';
 
 export type KioskStep =
   | 'LOGIN'
@@ -122,6 +123,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   // Dashboard-synced booth settings win over the local defaults. Cloud edits
   // made during a guest session wait until the booth is idle again.
   const boothSettings = useBoothSettings(pairing, booth, !IDLE_STEPS.includes(currentStep));
+  const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions'>(null);
   const { config: boothConfig } = boothSettings;
   const operatorSettings = useMemo<ExtendedOperatorSettings>(
     () => ({
@@ -805,16 +807,21 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
 
   return (
     <main className="h-screen w-screen bg-zinc-950 text-zinc-100 flex flex-col justify-between select-none relative overflow-hidden">
-      {/* Minimal Single Top-Left Back Arrow (only shown on Welcome Screen to access Operator Setup) */}
-      {currentStep === 'WELCOME' && (
-        <button
-          onClick={handleGoBack}
-          aria-label="Back"
-          className="absolute top-4 left-4 z-40 p-3 rounded-2xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 shadow-xl backdrop-blur-md active:scale-95 transition flex items-center justify-center cursor-pointer group"
-        >
-          <ChevronLeft className="w-6 h-6 group-hover:-translate-x-0.5 transition-transform" />
-        </button>
+      {staff === 'pin' && (
+        <StaffPinPad pin={boothConfig.pin} onSuccess={() => setStaff('menu')} onCancel={() => setStaff(null)} />
       )}
+      {staff === 'menu' && (
+        <StaffMenu
+          boothName={booth?.name}
+          syncing={boothSettings.syncing}
+          offline={boothSettings.offline}
+          onSync={boothSettings.sync}
+          onSettings={() => { setStaff(null); setCurrentStep('OPERATOR_SETUP'); }}
+          onSessions={() => setStaff('sessions')}
+          onClose={() => setStaff(null)}
+        />
+      )}
+      {staff === 'sessions' && <StaffSessions onBack={() => setStaff('menu')} />}
 
       {/* ========================================================================= */}
       {/* 1. OPERATOR SETUP WIZARD (Admin Interface before Welcome Screen) */}
@@ -854,6 +861,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           language={guestLanguage}
           onLanguageChange={setGuestLanguage}
           onStart={handleStartFromWelcome}
+          corner={<StaffCorner onOpen={() => setStaff('pin')} />}
         />
       )}
 

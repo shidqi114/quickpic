@@ -544,6 +544,13 @@ ipcMain.handle('reset-app-url', () => {
     mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderSetupPage())}`);
   }
 });
+ipcMain.handle('toggle-fullscreen', () => {
+  if (!mainWindow) return false;
+  mainWindow.setFullScreen(!mainWindow.isFullScreen());
+  return mainWindow.isFullScreen();
+});
+ipcMain.handle('quit-app', () => app.quit());
+ipcMain.handle('check-for-update', () => ({ status: 'none', version: app.getVersion() }));
 ipcMain.handle('get-camera-status', async () => ({
   permission: await ensureMacCameraAccess()
 }));
