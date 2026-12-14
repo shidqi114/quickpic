@@ -33,7 +33,8 @@ import {
   ExtendedOperatorSettings,
   OperatingMode,
 } from '@/components/ux/OperatorSetupWizard';
-import { WelcomeScreen, WelcomeLanguage } from '@/components/ux/WelcomeScreen';
+import type { WelcomeLanguage } from '@/components/ux/WelcomeScreen';
+import { StartScreen } from '@/components/ux/StartScreen';
 import { CameraSessionPanel } from '@/components/ux/CameraSessionPanel';
 import { PhotoPickSlots } from '@/components/ux/PhotoPickSlots';
 import { SplitFrameEditor } from '@/components/ux/SplitFrameEditor';
@@ -110,7 +111,7 @@ export default function BoothPage() {
 const IDLE_STEPS: KioskStep[] = ['LOGIN', 'OPERATOR_SETUP', 'WELCOME'];
 
 function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: BoothDoc | null }) {
-  const [currentStep, setCurrentStep] = useState<KioskStep>('LOGIN');
+  const [currentStep, setCurrentStep] = useState<KioskStep>('WELCOME');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [guestLanguage, setGuestLanguage] = useState<WelcomeLanguage>('en');
   const [activeOutlet, setActiveOutlet] = useState<Outlet | null>(null);
@@ -149,12 +150,6 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   useEffect(() => {
     const unsubscribe = subscribeToAuth((user) => {
       setCurrentUser(user);
-      if (user) {
-        // If user is authenticated, route to Operator Setup Wizard
-        setCurrentStep((prev) => (prev === 'LOGIN' ? 'OPERATOR_SETUP' : prev));
-      } else {
-        setCurrentStep('LOGIN');
-      }
     });
 
     return () => unsubscribe();
@@ -847,14 +842,15 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       {/* 2. WELCOME SCREEN (Discrete UX Component with 5 Visual Themes) */}
       {/* ========================================================================= */}
       {currentStep === 'WELCOME' && (
-        <WelcomeScreen
-          theme={operatorSettings.welcomeTheme || 'neon_cyber'}
-          operatingMode={operatorSettings.operatingMode}
-          eventName={operatorSettings.eventName}
-          eventDate={operatorSettings.eventDate}
-          eventHashtag={operatorSettings.eventHashtag}
-          customWelcomeImageUrl={operatorSettings.customWelcomeImageUrl}
-          customHeadline={operatorSettings.customWelcomeHeadline}
+        <StartScreen
+          title={operatorSettings.customWelcomeHeadline || operatorSettings.eventName}
+          subtitle={[operatorSettings.eventDate, operatorSettings.eventHashtag].filter(Boolean).join(' · ')}
+          backgroundUrl={operatorSettings.customWelcomeImageUrl}
+          price={operatorSettings.operatingMode === 'regular' ? boothConfig.price : undefined}
+          daemonUrl={operatorSettings.hardwareDaemonUrl || 'http://localhost:8000'}
+          preferDslr={operatorSettings.useDslr !== false}
+          cameraDeviceId={operatorSettings.cameraDeviceId}
+          mirror={operatorSettings.mirrorCamera}
           language={guestLanguage}
           onLanguageChange={setGuestLanguage}
           onStart={handleStartFromWelcome}
