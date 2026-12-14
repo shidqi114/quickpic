@@ -16,6 +16,13 @@ from dnp_spooler import dnp_spooler
 
 app = FastAPI(title="QuickPic Local Hardware Controller", version="2.0.0")
 
+
+@app.on_event("shutdown")
+def _release_camera():
+    # Close the camera session cleanly: a session cut off mid-transfer can
+    # leave the Canon unresponsive until it is switched off and on.
+    canon_camera.stop_liveview()
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

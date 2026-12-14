@@ -16,6 +16,11 @@ import threading
 import pty
 from typing import Dict, Any, Optional, Tuple
 
+try:  # python-gphoto2: talks to libgphoto2 directly (pip install --user gphoto2)
+    import gphoto2 as gp
+except ImportError:
+    gp = None
+
 _PROMPT = b"} /> "  # end of the gphoto2 shell prompt: "gphoto2: {<cwd>} /> "
 
 
@@ -86,6 +91,129 @@ class _GphotoShell:
             pass
 
 
+class _LibSession:
+    """Camera session through python-gphoto2: calls libgphoto2 directly, so
+    there is no command-line process or text output to parse."""
+
+    name = "gphoto2 library"
+
+    def __init__(self):
+        self._cam = gp.Camera()
+        self._cam.init()
+
+    def preview(self) -> Optional[bytes]:
+        try:
+            # Keep the CameraFile referenced until the bytes are copied: the
+            # buffer belongs to it and is freed with it.
+            camera_file = self._cam.capture_preview()
+            data = bytes(memoryview(camera_file.get_data_and_size()))
+        except gp.GPhoto2Error:
+            return None  # e.g. busy while the shutter is firing
+        return data if data[:2] == b"\xff\xd8" else None
+
+    def set_config(self, key: str, value: str) -> bool:
+        try:
+            widget = self._cam.get_single_config(key)
+            widget.set_value(value)
+            self._cam.set_single_config(key, widget)
+            return True
+        except gp.GPhoto2Error:
+            return False
+
+    def trigger(self) -> Optional[str]:
+        try:
+            self._cam.trigger_capture()
+            return None
+        except gp.GPhoto2Error as e:
+            return str(e)
+
+    def download(self, wait_ms: int, dest: str) -> bool:
+        """Handle camera events for up to wait_ms; save a new JPEG to dest."""
+        while True:
+            kind, data = self._cam.wait_for_event(wait_ms)
+            if kind == gp.GP_EVENT_TIMEOUT:
+                return False
+            if kind != gp.GP_EVENT_FILE_ADDED:
+                continue
+            saved = False
+            if data.name.lower().endswith((".jpg", ".jpeg")):
+                self._cam.file_get(data.folder, data.name, gp.GP_FILE_TYPE_NORMAL).save(dest)
+                saved = CanonCameraController._jpeg_complete(dest)
+            try:
+                # Free the camera's buffer; a RAW companion file is not used
+                self._cam.file_delete(data.folder, data.name)
+            except gp.GPhoto2Error:
+                pass
+            if saved:
+                return True
+
+    def close(self):
+        try:
+            self._cam.exit()
+        except gp.GPhoto2Error:
+            pass
+
+
+class _ShellSession:
+    """Camera session through one `gphoto2 --shell` process (fallback when
+    python-gphoto2 is not installed or can't open the camera)."""
+
+    name = "gphoto2 shell"
+
+    def __init__(self, workdir: str):
+        self._workdir = workdir
+        self._preview_file = os.path.join(workdir, "capture_preview.jpg")
+        self._shell = _GphotoShell(workdir)
+
+    def preview(self) -> Optional[bytes]:
+        out = self._shell.run("capture-preview", timeout=8)
+        if "Saving file as" not in out:
+            return None
+        return CanonCameraController._read_jpeg(self._preview_file)
+
+    def set_config(self, key: str, value: str) -> bool:
+        out = self._shell.run(f"set-config {key}={value}", timeout=5)
+        return "rror" not in out
+
+    def trigger(self) -> Optional[str]:
+        out = self._shell.run("trigger-capture", timeout=15)
+        return (out.strip()[-300:] or "The shutter did not fire") if "*** Error" in out else None
+
+    def download(self, wait_ms: int, dest: str) -> bool:
+        out = self._shell.run(f"wait-event-and-download {wait_ms}ms", timeout=10)
+        saved = False
+        for name in re.findall(r"Saving file as (\S+)", out):
+            path = os.path.join(self._workdir, name)
+            if not saved and name.lower().endswith((".jpg", ".jpeg")) \
+                    and CanonCameraController._jpeg_complete(path):
+                shutil.move(path, dest)
+                saved = True
+                continue
+            try:
+                os.remove(path)  # a RAW companion file; only the JPEG is used
+            except OSError:
+                pass
+        return saved
+
+    def close(self):
+        self._shell.close()
+
+
+def _open_session(workdir: str):
+    """Open a camera session: the library when available, else the shell.
+    QUICKPIC_CAMERA_BACKEND=shell forces the shell."""
+    if gp is not None and os.environ.get("QUICKPIC_CAMERA_BACKEND") != "shell":
+        try:
+            return _LibSession()
+        except gp.GPhoto2Error as e:
+            if e.code == gp.GP_ERROR_TIMEOUT:
+                raise  # the camera itself isn't answering; the shell wouldn't either
+            print(f"[Camera] gphoto2 library could not open the camera ({e}), using the shell")
+        except Exception as e:
+            print(f"[Camera] gphoto2 library could not open the camera ({e}), using the shell")
+    return _ShellSession(workdir)
+
+
 class _ShotJob:
     """A photo request handed to the camera session thread."""
 
@@ -112,8 +240,8 @@ class CanonCameraController:
         self._last_detect = 0.0
         self._last_ptp_release = 0.0
 
-        # Live view and photos share one camera session: a `gphoto2 --shell`
-        # process driven by one thread. It pulls preview frames back to back
+        # Live view and photos share one camera session (python-gphoto2, or a
+        # `gphoto2 --shell` process when the library is missing) driven by one thread. It pulls preview frames back to back
         # (~30 fps on an EOS R100) and, when a photo is asked for, fires the
         # shutter and fetches the file between frames, so the preview only
         # pauses while the camera is actually taking the picture.
@@ -386,17 +514,26 @@ class CanonCameraController:
                 return True
             self._release_ptp_lock()
             try:
-                shell = _GphotoShell(self._workdir)
+                session = _open_session(self._workdir)
             except Exception as e:
-                print(f"[Camera] Could not open a camera session: {e}")
-                return False
+                # A session cut off mid-transfer (daemon killed, cable pulled)
+                # can leave the camera answering nothing: a USB reset brings it
+                # back without switching it off and on.
+                print(f"[Camera] Could not open a camera session ({e}), resetting USB")
+                try:
+                    subprocess.run(["gphoto2", "--reset"], capture_output=True, timeout=20)
+                    time.sleep(2)
+                    session = _open_session(self._workdir)
+                except Exception as e2:
+                    print(f"[Camera] Could not open a camera session: {e2}")
+                    return False
             self._session_stop.clear()
             self._session_alive = True
             self._accepting_shots = True
-            t = threading.Thread(target=self._session_loop, args=(shell,), daemon=True)
+            t = threading.Thread(target=self._session_loop, args=(session,), daemon=True)
             self._session_thread = t
             t.start()
-            print("[Camera] Live view started")
+            print(f"[Camera] Live view started ({session.name})")
             return True
 
     def stop_liveview(self):
@@ -418,8 +555,7 @@ class CanonCameraController:
             return None
         return data if data[:2] == b"\xff\xd8" else None
 
-    def _session_loop(self, shell: _GphotoShell):
-        preview_file = os.path.join(self._workdir, "capture_preview.jpg")
+    def _session_loop(self, session):
         failures = 0
         try:
             while not self._session_stop.is_set():
@@ -427,7 +563,7 @@ class CanonCameraController:
                 if job is not None and job.done.is_set():
                     job = None
                 if job is not None and job.triggered_at is None:
-                    self._fire_shutter(shell, job)
+                    self._fire_shutter(session, job)
                     continue
 
                 watching = time.time() - self._last_client_time < 15
@@ -443,8 +579,7 @@ class CanonCameraController:
                     continue
 
                 if watching:
-                    out = shell.run("capture-preview", timeout=8)
-                    frame = self._read_jpeg(preview_file) if "Saving file as" in out else None
+                    frame = session.preview()
                     if frame:
                         failures = 0
                         with self._frame_cond:
@@ -455,10 +590,10 @@ class CanonCameraController:
                     elif job is None:
                         failures += 1
                         if failures >= 5:
-                            print(f"[Camera] Live view failed: {out.strip()[-200:]}")
+                            print("[Camera] Live view failed: no preview frames from the camera")
                             break
                 if job is not None:
-                    self._collect_shot(shell, job, "30ms" if watching else "200ms")
+                    self._collect_shot(session, job, 30 if watching else 200)
         except Exception as e:
             print(f"[Camera] Camera session ended: {e}")
         finally:
@@ -468,7 +603,7 @@ class CanonCameraController:
             # A request that hasn't fired yet stays queued for the next session.
             if job is not None and job.triggered_at is not None and not job.done.is_set():
                 job.finish("The camera session closed while taking the photo")
-            shell.close()
+            session.close()
             with self._live_lock:
                 if self._session_thread is threading.current_thread():
                     self._session_thread = None
@@ -477,36 +612,26 @@ class CanonCameraController:
                 self._frame_cond.notify_all()
             print("[Camera] Live view stopped")
 
-    def _fire_shutter(self, shell: _GphotoShell, job: _ShotJob):
+    def _fire_shutter(self, session, job: _ShotJob):
         for key, value in job.changes.items():
-            out = shell.run(f"set-config {key}={value}", timeout=5)
-            if "Error" in out or "rror" in out:
+            if session.set_config(key, value):
+                self._applied_config[key] = value
+            else:
                 # e.g. shutter speed in Av mode: remember it, shoot as-is
                 print(f"[Camera] Camera refused {key}={value}, shooting as-is")
                 self._rejected_config[key] = value
-            else:
-                self._applied_config[key] = value
         started = time.time()
-        out = shell.run("trigger-capture", timeout=15)
-        if "*** Error" in out:
-            job.finish(out.strip()[-300:] or "The shutter did not fire")
+        error = session.trigger()
+        if error:
+            job.finish(error)
             return
         job.triggered_at = time.time()
         print(f"[Camera] Shutter fired ({job.triggered_at - started:.2f}s)")
 
-    def _collect_shot(self, shell: _GphotoShell, job: _ShotJob, wait: str):
-        out = shell.run(f"wait-event-and-download {wait}", timeout=10)
-        for name in re.findall(r"Saving file as (\S+)", out):
-            path = os.path.join(self._workdir, name)
-            if name.lower().endswith((".jpg", ".jpeg")) and self._jpeg_complete(path):
-                shutil.move(path, job.output_file)
-                job.finish()
-                return
-            try:
-                os.remove(path)  # a RAW companion file; only the JPEG is used
-            except OSError:
-                pass
-        if time.time() - (job.triggered_at or time.time()) > 12:
+    def _collect_shot(self, session, job: _ShotJob, wait_ms: int):
+        if session.download(wait_ms, job.output_file):
+            job.finish()
+        elif time.time() - (job.triggered_at or time.time()) > 12:
             job.finish("The camera did not send the photo")
 
     def wait_for_frame(self, after_seq: int, timeout: float = 5.0):
@@ -603,9 +728,9 @@ class CanonCameraController:
 
         The shot goes through the live view session: the shutter fires inside
         the session that is already streaming, and the file is fetched between
-        preview frames. On an EOS R100 the shutter fires ~0.7 s after the call,
-        the preview pauses ~1 s while the camera writes the photo, and the photo
-        is back ~2 s after the call. Flash-profile settings are only sent when
+        preview frames. On an EOS R100 (python-gphoto2 session) the shutter
+        fires ~0.6 s after the call, the preview pauses ~1 s while the camera
+        writes the photo, and the photo is back ~1.8 s after the call. Flash-profile settings are only sent when
         they differ from what the camera already has. If no session can be
         opened, the photo is taken with a separate gphoto2 call instead.
         """

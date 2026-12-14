@@ -398,16 +398,16 @@ export default function PhotoboothKioskPage() {
 
     // Live view keeps running through the countdown; the Canon is asked for its
     // photo DSLR_SHUTTER_LEAD_MS before 0 so the shutter fires on "0". The
-    // photo itself comes back ~1.5 s after 0.
-    let pendingDslrPhoto: Promise<string | null> = Promise.resolve(null);
-    if (isDslrStreamActive()) {
-      pendingDslrPhoto = new Promise((resolve) => {
-        dslrShutterTimeoutRef.current = setTimeout(() => {
-          dslrShutterTimeoutRef.current = null;
-          captureFullSizeDslrPhoto().then(resolve, () => resolve(null));
-        }, Math.max(0, count * 1000 - DSLR_SHUTTER_LEAD_MS));
-      });
-    }
+    // photo itself comes back ~1 s after 0.
+    // Whether the Canon is in use is checked when the shutter is due, not now:
+    // on the first pose the live view is often still loading at this point.
+    const pendingDslrPhoto: Promise<string | null> = new Promise((resolve) => {
+      dslrShutterTimeoutRef.current = setTimeout(() => {
+        dslrShutterTimeoutRef.current = null;
+        if (!isDslrStreamActive()) return resolve(null);
+        captureFullSizeDslrPhoto().then(resolve, () => resolve(null));
+      }, Math.max(0, count * 1000 - DSLR_SHUTTER_LEAD_MS));
+    });
 
     const video = document.querySelector('video') as HTMLVideoElement | null;
     if (video && video.srcObject) {
