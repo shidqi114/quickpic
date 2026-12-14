@@ -93,8 +93,19 @@ body {
   animation: pin-shake 0.4s ease-in-out;
 }
 
+/* Processing line loader */
+@keyframes line-run {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
+.animate-line {
+  animation: line-run 1.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-shake { animation: none; }
+  .animate-line { animation-duration: 3s; }
 }
 
 /* Smooth custom scrollbars */

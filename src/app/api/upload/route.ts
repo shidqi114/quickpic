@@ -47,7 +47,9 @@ export async function POST(req: NextRequest) {
       height: result.height,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Upload failed';
+    // The Cloudinary SDK rejects with plain objects, not Error instances.
+    const e = error as { message?: string; error?: { message?: string } } | null;
+    const message = e?.message || e?.error?.message || 'Upload failed';
     console.warn('[Cloudinary API Route] Upload error:', message);
     return NextResponse.json({ error: message, url: null }, { status: 200 });
   }

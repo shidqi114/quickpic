@@ -26,6 +26,9 @@ import {
 import { PackagePaymentModal } from '@/components/Payment/PackagePaymentModal';
 import { ConsentModal } from '@/components/ConsentModal';
 import { ResultModal } from '@/components/ResultModal';
+import { ProcessingScreen, ProcessingStage } from '@/components/ux/ProcessingScreen';
+import { dueUploads, enqueue, markDone, markFailed, parseQueue, QueuedUpload, UPLOAD_QUEUE_KEY } from '@/lib/booth/uploadQueue';
+import { deleteMedia, getMedia, putMedia } from '@/lib/booth/mediaStore';
 import { HardwareStatusBar } from '@/components/ui/HardwareStatusBar';
 import type { WelcomeLanguage } from '@/components/ux/WelcomeScreen';
 import { StartScreen } from '@/components/ux/StartScreen';
@@ -184,7 +187,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
 
   // Consent & Output state
   const [socialConsent, setSocialConsent] = useState<SocialConsent>({ granted: false, timestamp: 0 });
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [processing, setProcessing] = useState<ProcessingStage | null>(null);
   const [currentSession, setCurrentSession] = useState<PhotoSession | null>(null);
   const [guestUrl, setGuestUrl] = useState<string>('');
 
@@ -619,10 +622,25 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   };
 
   // Finalize Session, Render Strip with Filters & Stickers, Spool Print, Save Cloud
+  const guestLanguageRef = useRef(guestLanguage);
+  guestLanguageRef.current = guestLanguage;
+  const withGuestParams = (base: string, imageUrl?: string) => {
+    let url = base;
+    if (imageUrl) url = `${url}${url.includes('?') ? '&' : '?'}img=${encodeURIComponent(imageUrl)}`;
+    return `${url}${url.includes('?') ? '&' : '?'}lang=${guestLanguageRef.current}`;
+  };
+
+  const queueUpload = async (session: ExtendedPhotoSession) => {
+    await putMedia(session.id, session);
+    const q = enqueue(parseQueue(localStorage.getItem(UPLOAD_QUEUE_KEY)), session.id, Date.now());
+    localStorage.setItem(UPLOAD_QUEUE_KEY, JSON.stringify(q));
+  };
+
   const handleFinalizeSession = async (consent: SocialConsent) => {
     setSocialConsent(consent);
     setCurrentStep('RESULT_QR');
-    setIsProcessing(true);
+    setGuestUrl('');
+    setProcessing('compose');
 
     try {
       const validPhotos = capturedPhotos.map((p) => p || '');
@@ -682,8 +700,9 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         printStatus: 'queued',
       };
 
-      // Spool to local DNP printer daemon if enabled
+      // Print first: a guest who paid gets the strip even if the upload is slow.
       if (operatorSettings.printEnabled) {
+        setProcessing('print');
         await sendDnpPrintJob({
           kioskId: boothId,
           imageBase64OrUrl: compositeUrl,
@@ -692,20 +711,17 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         }).catch((e) => console.warn('Local DNP spooler unreachable:', e));
       }
 
-      // Save session to Supabase database & local offline cache
+      setProcessing('upload');
       const result = await savePhotoSession(session, boothId);
       setCurrentSession(session);
+      currentSessionIdRef.current = session.id;
 
-      let finalGuestUrl = result.guestUrl;
       if (result.cloudinaryUrl) {
-        const separator = finalGuestUrl.includes('?') ? '&' : '?';
-        finalGuestUrl = `${finalGuestUrl}${separator}img=${encodeURIComponent(result.cloudinaryUrl)}`;
-      } else if (compositeUrl && compositeUrl.startsWith('http')) {
-        const separator = finalGuestUrl.includes('?') ? '&' : '?';
-        finalGuestUrl = `${finalGuestUrl}${separator}img=${encodeURIComponent(compositeUrl)}`;
+        setGuestUrl(withGuestParams(result.guestUrl, result.cloudinaryUrl));
+      } else {
+        // Offline or upload failed: keep the session and retry in the background.
+        await queueUpload(session);
       }
-      finalGuestUrl = `${finalGuestUrl}${finalGuestUrl.includes('?') ? '&' : '?'}lang=${guestLanguage}`;
-      setGuestUrl(finalGuestUrl);
 
       if (operatorSettings.playAudioCues) {
         photoboothAudio.playSuccessChime();
@@ -713,9 +729,50 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     } catch (err) {
       console.error('Finalize session error:', err);
     } finally {
-      setIsProcessing(false);
+      setProcessing(null);
     }
   };
+
+  // Retry queued uploads every 15 s and as soon as the network returns.
+  const currentSessionIdRef = useRef<string | null>(null);
+  const retryingRef = useRef(false);
+  useEffect(() => {
+    const read = () => parseQueue(localStorage.getItem(UPLOAD_QUEUE_KEY));
+    const write = (q: QueuedUpload[]) => localStorage.setItem(UPLOAD_QUEUE_KEY, JSON.stringify(q));
+    const retry = async () => {
+      if (retryingRef.current || !navigator.onLine) return;
+      retryingRef.current = true;
+      try {
+        for (const item of dueUploads(read(), Date.now())) {
+          const session = await getMedia<ExtendedPhotoSession>(item.sessionId);
+          if (!session) {
+            write(markDone(read(), item.sessionId));
+            continue;
+          }
+          const result = await savePhotoSession(session, session.boothId).catch(() => null);
+          if (result?.cloudinaryUrl) {
+            write(markDone(read(), item.sessionId));
+            await deleteMedia(item.sessionId);
+            if (currentSessionIdRef.current === item.sessionId) {
+              setGuestUrl(withGuestParams(result.guestUrl, result.cloudinaryUrl));
+            }
+          } else {
+            write(markFailed(read(), item.sessionId, Date.now()));
+          }
+        }
+      } finally {
+        retryingRef.current = false;
+      }
+    };
+    void retry();
+    const t = setInterval(retry, 15_000);
+    window.addEventListener('online', retry);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('online', retry);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Clock ran out: finish with whatever the guest has, defaults for the rest.
   const expiredRef = useRef(false);
@@ -733,23 +790,6 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clockRunning, clockLeft]);
 
-  const handleManualPrint = async () => {
-    if (!currentSession?.compositeUrl) return;
-    try {
-      await sendDnpPrintJob({
-        kioskId: boothId,
-        imageBase64OrUrl: currentSession.compositeUrl,
-        copies: 1,
-        layout: selectedTemplate.category === 'strip' ? 'strip-2x6' : 'photo-4x6',
-      });
-      if (operatorSettings.playAudioCues) {
-        photoboothAudio.playSuccessChime();
-      }
-    } catch (err) {
-      console.warn('Manual DNP print error:', err);
-    }
-  };
-
   const handleResetKiosk = () => {
     clearAllActiveTimers();
     setCurrentStep('WELCOME');
@@ -765,6 +805,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     setIsCapturing(false);
     setCountdown(null);
     setCurrentSession(null);
+    currentSessionIdRef.current = null;
+    setGuestUrl('');
     setStickersBySlot({});
   };
 
@@ -979,12 +1021,18 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       {/* ========================================================================= */}
       {/* 6. RESULT & INSTANT QR SHARE MODAL */}
       {/* ========================================================================= */}
+      {currentStep === 'RESULT_QR' && processing && (
+        <ProcessingScreen
+          stage={processing}
+          steps={operatorSettings.printEnabled ? ['compose', 'print', 'upload'] : ['compose', 'upload']}
+          language={guestLanguage}
+        />
+      )}
       <ResultModal
-        session={currentSession}
+        session={processing ? null : currentSession}
         guestUrl={guestUrl}
         language={guestLanguage}
         onReset={handleResetKiosk}
-        onPrint={handleManualPrint}
       />
 
     </main>
