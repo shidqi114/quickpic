@@ -306,10 +306,11 @@ export default function PhotoboothKioskPage() {
   // 4x6" print slot at 300 dpi while keeping each photo around 1 MB in memory.
   const DSLR_PHOTO_MAX_EDGE = 2400;
 
-  // The Canon's shutter fires about 1 s after the daemon is asked for a photo
-  // (live view stops, the camera focuses, then releases), so the request goes
-  // out this long before the countdown reaches 0 and the shot lands on "0".
-  const DSLR_SHUTTER_LEAD_MS = 1000;
+  // Measured on an EOS R100: with live view running, the shutter fires ~1.7 s
+  // after the daemon is asked for a photo (live view stops, the camera leaves
+  // live-view mode, focuses, then releases). The request goes out this long
+  // before the countdown reaches 0 so the shot lands on "0".
+  const DSLR_SHUTTER_LEAD_MS = 1700;
 
   const isDslrStreamActive = (): boolean => {
     const dslrImg = document.getElementById('dslr-liveview-stream') as HTMLImageElement | null;
