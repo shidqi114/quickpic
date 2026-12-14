@@ -27,11 +27,6 @@ import { PackagePaymentModal } from '@/components/Payment/PackagePaymentModal';
 import { ConsentModal } from '@/components/ConsentModal';
 import { ResultModal } from '@/components/ResultModal';
 import { HardwareStatusBar } from '@/components/ui/HardwareStatusBar';
-import {
-  OperatorSetupWizard,
-  ExtendedOperatorSettings,
-  OperatingMode,
-} from '@/components/ux/OperatorSetupWizard';
 import type { WelcomeLanguage } from '@/components/ux/WelcomeScreen';
 import { StartScreen } from '@/components/ux/StartScreen';
 import { CameraSessionPanel } from '@/components/ux/CameraSessionPanel';
@@ -48,6 +43,8 @@ import {
   SlotAdjustment,
   SocialConsent,
   LivePhotoMedia,
+  ExtendedOperatorSettings,
+  OperatingMode,
 } from '@/types/photobooth';
 import { FRAME_TEMPLATES, PHOTOBOOTH_PACKAGES } from '@/lib/constants';
 import { renderCustomFrameSlotComposite, FRAME_THEMES } from '@/lib/compositor';
@@ -55,14 +52,9 @@ import { photoboothAudio } from '@/lib/audio';
 import {
   savePhotoSession,
   ExtendedPhotoSession,
-  subscribeToAuth,
-  signOutUser,
-  UserProfile,
-  Outlet,
 } from '@/lib/firebase';
 import { livePhotoRecorder } from '@/lib/livephoto';
 import { sendDnpPrintJob, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
-import { LoginScreen } from '@/components/ux/LoginScreen';
 import Link from 'next/link';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
@@ -73,8 +65,6 @@ import { StaffSessions } from '@/components/ux/StaffSessions';
 import { StaffSettings } from '@/components/ux/StaffSettings';
 
 export type KioskStep =
-  | 'LOGIN'
-  | 'OPERATOR_SETUP'
   | 'WELCOME'
   | 'PACKAGE_PAYMENT'
   | 'CAMERA_SESSION'
@@ -110,13 +100,11 @@ export default function BoothPage() {
   return <PhotoboothKiosk key={pairing.boothId} pairing={pairing} booth={booth} />;
 }
 
-const IDLE_STEPS: KioskStep[] = ['LOGIN', 'OPERATOR_SETUP', 'WELCOME'];
+const IDLE_STEPS: KioskStep[] = ['WELCOME'];
 
 function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: BoothDoc | null }) {
   const [currentStep, setCurrentStep] = useState<KioskStep>('WELCOME');
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [guestLanguage, setGuestLanguage] = useState<WelcomeLanguage>('en');
-  const [activeOutlet, setActiveOutlet] = useState<Outlet | null>(null);
 
   const [baseSettings, setOperatorSettings] =
     useState<ExtendedOperatorSettings>(DEFAULT_OPERATOR_SETTINGS);
@@ -148,21 +136,6 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
 
   // Kiosk Machine Identification (booth_id)
   const boothId = pairing.boothId;
-
-  // Firebase Auth state listener
-  useEffect(() => {
-    const unsubscribe = subscribeToAuth((user) => {
-      setCurrentUser(user);
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  const handleSignOut = async () => {
-    await signOutUser();
-    setCurrentUser(null);
-    setCurrentStep('LOGIN');
-  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -775,9 +748,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   };
 
   const handleGoBack = () => {
-    if (currentStep === 'WELCOME') {
-      setCurrentStep('OPERATOR_SETUP');
-    } else if (currentStep === 'PACKAGE_PAYMENT') {
+    if (currentStep === 'PACKAGE_PAYMENT') {
       setCurrentStep('WELCOME');
     } else if (currentStep === 'CAMERA_SESSION') {
       clearAllActiveTimers();
@@ -794,17 +765,6 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       setCurrentStep('WELCOME');
     }
   };
-
-  if (currentStep === 'LOGIN') {
-    return (
-      <LoginScreen
-        onLoginSuccess={(user) => {
-          setCurrentUser(user);
-          setCurrentStep('OPERATOR_SETUP');
-        }}
-      />
-    );
-  }
 
   return (
     <main className="h-screen w-screen bg-zinc-950 text-zinc-100 flex flex-col justify-between select-none relative overflow-hidden">
@@ -827,28 +787,6 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       )}
       {staff === 'settings' && (
         <StaffSettings config={boothConfig} update={boothSettings.update} kioskId={pairing.boothId} onBack={() => setStaff('menu')} />
-      )}
-
-      {/* ========================================================================= */}
-      {/* 1. OPERATOR SETUP WIZARD (Admin Interface before Welcome Screen) */}
-      {/* ========================================================================= */}
-      {currentStep === 'OPERATOR_SETUP' && (
-        <OperatorSetupWizard
-          initialSettings={operatorSettings}
-          currentTemplate={selectedTemplate}
-          userAccountName={currentUser?.displayName || 'Alex Pratama (Operator)'}
-          outletName={activeOutlet?.name || 'Grand Indonesia - Flagship'}
-          userId={currentUser?.uid || 'usr-demo-01'}
-          onOutletChange={(outlet) => setActiveOutlet(outlet)}
-          onSignOut={handleSignOut}
-          onSaveAndLaunch={(newSettings, newTemplate) => {
-            setOperatorSettings(newSettings);
-            setSelectedTemplate(newTemplate);
-            localStorage.setItem('quickpic_operating_mode', newSettings.operatingMode);
-            setCurrentStep('WELCOME');
-          }}
-          onClose={() => setCurrentStep('WELCOME')}
-        />
       )}
 
       {/* ========================================================================= */}

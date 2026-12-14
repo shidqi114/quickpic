@@ -125,12 +125,7 @@ class MockFirebaseStore {
 
 describe('QuickPic Firebase Authentication & Multi-Outlet Architecture Suite', () => {
 
-  describe('1. Kiosk Initial Screen & Authentication State Flow', () => {
-    it('should initialize terminal state at LOGIN step before authentication', () => {
-      const initialStep = 'LOGIN';
-      assert.strictEqual(initialStep, 'LOGIN');
-    });
-
+  describe('1. Owner Authentication State', () => {
     it('should authenticate operator and persist session locally', () => {
       const store = new MockFirebaseStore();
       const user = store.demoSignIn('staff@quickpic.io', 'Staff Booth Central');
@@ -142,29 +137,13 @@ describe('QuickPic Firebase Authentication & Multi-Outlet Architecture Suite', (
       assert.strictEqual(store.getCachedUser()?.email, 'staff@quickpic.io');
     });
 
-    it('should transition to OPERATOR_SETUP upon successful authentication', () => {
-      const store = new MockFirebaseStore();
-      let step = 'LOGIN';
-      const user = store.demoSignIn();
-      if (user) {
-        step = 'OPERATOR_SETUP';
-      }
-      assert.strictEqual(step, 'OPERATOR_SETUP');
-    });
-
-    it('should clear authentication state and return to LOGIN on sign out', () => {
+    it('should clear authentication state on sign out', () => {
       const store = new MockFirebaseStore();
       store.demoSignIn();
       assert.ok(store.getCachedUser() !== null);
 
       store.signOut();
       assert.strictEqual(store.getCachedUser(), null);
-
-      let step = 'OPERATOR_SETUP';
-      if (!store.getCachedUser()) {
-        step = 'LOGIN';
-      }
-      assert.strictEqual(step, 'LOGIN');
     });
   });
 

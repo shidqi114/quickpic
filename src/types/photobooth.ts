@@ -277,3 +277,13 @@ export interface OutletEvent {
 }
 
 export type WelcomeLanguage = 'en' | 'id';
+
+export type OperatingMode = 'regular' | 'event';
+
+/** What the running kiosk uses: event look plus the booth's synced settings. */
+export interface ExtendedOperatorSettings extends BoothSettings {
+  operatingMode: OperatingMode;
+  activeCaptureModes: CaptureModeType[];
+  delayBetweenShots: number;
+  reviewDurationSeconds: number;
+}
