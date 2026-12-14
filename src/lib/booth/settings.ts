@@ -25,6 +25,8 @@ export interface BoothConfig {
   bundlePrints: number;
   bundlePrice: number;
   playAudio: boolean;
+  /** Days uploaded photos stay online. */
+  retentionDays: number;
 }
 
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
@@ -47,6 +49,7 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   bundlePrints: 0,
   bundlePrice: 0,
   playAudio: true,
+  retentionDays: 7,
 };
 
 export type BoothField = keyof BoothConfig;
@@ -100,6 +103,7 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.extraPrintPrice = clampInt(c.extraPrintPrice, 0, 10_000_000, DEFAULT_BOOTH_CONFIG.extraPrintPrice);
   c.bundlePrints = clampInt(c.bundlePrints, 0, 10, 0);
   c.bundlePrice = clampInt(c.bundlePrice, 0, 10_000_000, 0);
+  c.retentionDays = clampInt(c.retentionDays, 1, 90, DEFAULT_BOOTH_CONFIG.retentionDays);
   if (c.mode !== 'regular') c.mode = 'event';
   if (!/^\d{4,6}$/.test(c.pin)) c.pin = DEFAULT_BOOTH_CONFIG.pin;
   return c;

@@ -15,6 +15,7 @@ const NUMBER_FIELDS: Array<{ key: BoothField; label: string; min: number; max: n
   { key: 'extraPrintPrice', label: 'booth.extraPrint', min: 0, max: 10_000_000, step: 1000 },
   { key: 'bundlePrints', label: 'booth.bundlePrints', min: 0, max: 10 },
   { key: 'bundlePrice', label: 'booth.bundlePrice', min: 0, max: 10_000_000, step: 1000 },
+  { key: 'retentionDays', label: 'booth.retention', min: 1, max: 90 },
 ];
 
 /** Dashboard editor for one booth's synced settings. Only changed fields are written. */

@@ -148,6 +148,14 @@ export interface SocialConsent {
   timestamp: number;
 }
 
+export interface SessionAsset {
+  kind: 'strip' | 'shot' | 'gif' | 'live';
+  /** 0-based shot or clip index. */
+  index?: number;
+  url: string;
+  publicId: string;
+}
+
 export interface PhotoSession {
   id: string;
   createdAt: number;
@@ -165,7 +173,9 @@ export interface PhotoSession {
   consent: SocialConsent;
   storagePath?: string;
   guestDownloadUrl?: string;
-  expiresAt: number;            // 30 days from creation
+  expiresAt: number;            // createdAt + retention days
+  /** Every uploaded file of the session. */
+  assets?: SessionAsset[];
   printStatus: 'not_requested' | 'queued' | 'printed';
 }
 

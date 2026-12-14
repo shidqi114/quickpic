@@ -645,8 +645,11 @@ export async function savePhotoSession(
   let finalImageUrl = session.compositeUrl;
   let cloudinaryUrl: string | undefined = undefined;
 
+  // Sessions that list assets were uploaded by uploadSession; don't upload again here.
+  const managed = Array.isArray(session.assets);
+
   // 1. Try Cloudinary upload for fast CDN delivery
-  if (session.compositeUrl && session.compositeUrl.startsWith('data:')) {
+  if (!managed && session.compositeUrl && session.compositeUrl.startsWith('data:')) {
     try {
       const uploaded = await uploadToCloudinary(
         session.compositeUrl,
@@ -683,7 +686,7 @@ export async function savePhotoSession(
   // Background Cloud Sync to Firebase Firestore & Storage
   const syncTask = async () => {
     try {
-      if (storage && (!cloudinaryUrl || !finalImageUrl.startsWith('http'))) {
+      if (!managed && storage && (!cloudinaryUrl || !finalImageUrl.startsWith('http'))) {
         try {
           const storageRef = ref(storage, `photos/${session.eventId}/${session.id}.jpg`);
           const uploadResult = await uploadString(storageRef, session.compositeUrl, 'data_url');
@@ -695,9 +698,15 @@ export async function savePhotoSession(
 
       if (db && isFirebaseConfigured) {
         const sessionDoc = doc(db, 'photo_sessions', session.id);
+        // Local data/blob URLs stay on the kiosk: they can exceed Firestore's 1 MB document limit.
+        const remote = (u?: string) => (u && /^https?:/.test(u) ? u : '');
         await setDoc(sessionDoc, {
           ...extendedSession,
-          compositeUrl: finalImageUrl,
+          rawPhotos: (extendedSession.rawPhotos || []).map(remote),
+          livePhotos: (extendedSession.livePhotos || [])
+            .filter((l) => remote(l.videoUrl || l.gifUrl))
+            .map((l) => ({ ...l, gifUrl: remote(l.gifUrl), videoUrl: remote(l.videoUrl) })),
+          compositeUrl: remote(finalImageUrl),
           guestDownloadUrl: guestUrl,
           synced: true,
           updatedAt: Date.now(),

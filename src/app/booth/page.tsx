@@ -29,6 +29,7 @@ import { ResultModal } from '@/components/ResultModal';
 import { ProcessingScreen, ProcessingStage } from '@/components/ux/ProcessingScreen';
 import { dueUploads, enqueue, markDone, markFailed, parseQueue, QueuedUpload, UPLOAD_QUEUE_KEY } from '@/lib/booth/uploadQueue';
 import { deleteMedia, getMedia, putMedia } from '@/lib/booth/mediaStore';
+import { uploadSession } from '@/lib/booth/sessionUpload';
 import { HardwareStatusBar } from '@/components/ui/HardwareStatusBar';
 import type { WelcomeLanguage } from '@/components/ux/WelcomeScreen';
 import { StartScreen } from '@/components/ux/StartScreen';
@@ -696,7 +697,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           status: 'settled',
         },
         consent,
-        expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+        expiresAt: Date.now() + boothConfig.retentionDays * 24 * 60 * 60 * 1000,
         printStatus: 'queued',
       };
 
@@ -712,16 +713,13 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       }
 
       setProcessing('upload');
-      const result = await savePhotoSession(session, boothId);
+      const up = await uploadSession({ ...session, assets: [] }, boothId, boothConfig.retentionDays);
       setCurrentSession(session);
       currentSessionIdRef.current = session.id;
 
-      if (result.cloudinaryUrl) {
-        setGuestUrl(withGuestParams(result.guestUrl, result.cloudinaryUrl));
-      } else {
-        // Offline or upload failed: keep the session and retry in the background.
-        await queueUpload(session);
-      }
+      if (up.stripUrl) setGuestUrl(withGuestParams(up.guestUrl, up.stripUrl));
+      // Anything left (offline, a failed shot, the GIF) retries in the background.
+      if (!up.complete) await queueUpload(up.session);
 
       if (operatorSettings.playAudioCues) {
         photoboothAudio.playSuccessChime();
@@ -735,6 +733,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
 
   // Retry queued uploads every 15 s and as soon as the network returns.
   const currentSessionIdRef = useRef<string | null>(null);
+  const retentionRef = useRef(boothConfig.retentionDays);
+  retentionRef.current = boothConfig.retentionDays;
   const retryingRef = useRef(false);
   useEffect(() => {
     const read = () => parseQueue(localStorage.getItem(UPLOAD_QUEUE_KEY));
@@ -749,14 +749,15 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
             write(markDone(read(), item.sessionId));
             continue;
           }
-          const result = await savePhotoSession(session, session.boothId).catch(() => null);
-          if (result?.cloudinaryUrl) {
+          const up = await uploadSession(session, session.boothId, retentionRef.current).catch(() => null);
+          if (up?.stripUrl && currentSessionIdRef.current === item.sessionId) {
+            setGuestUrl(withGuestParams(up.guestUrl, up.stripUrl));
+          }
+          if (up?.complete) {
             write(markDone(read(), item.sessionId));
             await deleteMedia(item.sessionId);
-            if (currentSessionIdRef.current === item.sessionId) {
-              setGuestUrl(withGuestParams(result.guestUrl, result.cloudinaryUrl));
-            }
           } else {
+            if (up) await putMedia(item.sessionId, up.session);
             write(markFailed(read(), item.sessionId, Date.now()));
           }
         }

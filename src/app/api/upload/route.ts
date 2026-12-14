@@ -11,7 +11,14 @@ cloudinary.config({
 
 export async function POST(req: NextRequest) {
   try {
-    const { image, folder = 'quickpic_photobooth', publicId } = await req.json();
+    const {
+      image,
+      folder = 'quickpic_photobooth',
+      publicId,
+      tags,
+      resourceType = 'image',
+    } = await req.json();
+    const isVideo = resourceType === 'video';
 
     if (!image) {
       return NextResponse.json({ error: 'No image data provided', url: null }, { status: 400 });
@@ -30,11 +37,14 @@ export async function POST(req: NextRequest) {
       folder,
       public_id: publicId,
       overwrite: true,
-      resource_type: 'image',
+      resource_type: isVideo ? 'video' : 'image',
+      tags: Array.isArray(tags) ? tags : undefined,
+      // Store at most ~2000 px on the long side.
+      transformation: isVideo ? undefined : [{ width: 2000, height: 2000, crop: 'limit' }],
     });
 
     const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Cloudinary upload timed out after 30 seconds')), 30000)
+      setTimeout(() => reject(new Error('Cloudinary upload timed out')), isVideo ? 90000 : 30000)
     );
 
     const result = (await Promise.race([uploadPromise, timeoutPromise])) as any;
