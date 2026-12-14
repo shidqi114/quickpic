@@ -18,7 +18,12 @@ export interface BoothConfig {
   printCopies: number;
   daemonUrl: string;
   activeEventId: string;
+  mode: 'event' | 'regular';
   price: number;
+  extraPrintPrice: number;
+  /** A second package: this many prints for bundlePrice. 0 turns it off. */
+  bundlePrints: number;
+  bundlePrice: number;
   playAudio: boolean;
 }
 
@@ -36,7 +41,11 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   printCopies: 1,
   daemonUrl: 'http://localhost:8000',
   activeEventId: '',
+  mode: 'event',
   price: 35000,
+  extraPrintPrice: 10000,
+  bundlePrints: 0,
+  bundlePrice: 0,
   playAudio: true,
 };
 
@@ -88,6 +97,10 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.reviewSeconds = clampInt(c.reviewSeconds, 0, 15, DEFAULT_BOOTH_CONFIG.reviewSeconds);
   c.printCopies = clampInt(c.printCopies, 1, 10, 1);
   c.price = clampInt(c.price, 0, 10_000_000, DEFAULT_BOOTH_CONFIG.price);
+  c.extraPrintPrice = clampInt(c.extraPrintPrice, 0, 10_000_000, DEFAULT_BOOTH_CONFIG.extraPrintPrice);
+  c.bundlePrints = clampInt(c.bundlePrints, 0, 10, 0);
+  c.bundlePrice = clampInt(c.bundlePrice, 0, 10_000_000, 0);
+  if (c.mode !== 'regular') c.mode = 'event';
   if (!/^\d{4,6}$/.test(c.pin)) c.pin = DEFAULT_BOOTH_CONFIG.pin;
   return c;
 }

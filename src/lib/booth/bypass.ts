@@ -14,6 +14,7 @@ export interface BypassEntry {
   /** What the guest would have paid, in rupiah. */
   amount: number;
   sessionId?: string;
+  packageId?: string;
   at: number;
 }
 
@@ -25,7 +26,7 @@ export function makeBypassEntry(
   pairing: { boothId: string; ownerId: string; outletId: string },
   kind: BypassKind,
   amount: number,
-  sessionId?: string,
+  ref?: string | { sessionId?: string; packageId?: string },
   at = Date.now()
 ): BypassEntry {
   const e: BypassEntry = {
@@ -36,7 +37,9 @@ export function makeBypassEntry(
     amount: Math.max(0, Math.round(amount)),
     at,
   };
-  if (sessionId) e.sessionId = sessionId;
+  const r = typeof ref === 'string' ? { sessionId: ref } : ref ?? {};
+  if (r.sessionId) e.sessionId = r.sessionId;
+  if (r.packageId) e.packageId = r.packageId;
   return e;
 }
 

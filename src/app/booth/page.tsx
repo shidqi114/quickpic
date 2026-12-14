@@ -44,9 +44,8 @@ import {
   SocialConsent,
   LivePhotoMedia,
   ExtendedOperatorSettings,
-  OperatingMode,
 } from '@/types/photobooth';
-import { FRAME_TEMPLATES, PHOTOBOOTH_PACKAGES } from '@/lib/constants';
+import { FRAME_TEMPLATES } from '@/lib/constants';
 import { renderCustomFrameSlotComposite, FRAME_THEMES } from '@/lib/compositor';
 import { photoboothAudio } from '@/lib/audio';
 import {
@@ -59,6 +58,9 @@ import Link from 'next/link';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
 import { useBoothSettings } from '@/lib/booth/useBoothSettings';
+import { boothPackages, needsPayment } from '@/lib/booth/pricing';
+import { makeBypassEntry } from '@/lib/booth/bypass';
+import { logBypass } from '@/lib/booth/repo';
 import { BoothPairingScreen } from '@/components/ux/BoothPairingScreen';
 import { StaffCorner, StaffPinPad, StaffMenu } from '@/components/ux/StaffAccess';
 import { StaffSessions } from '@/components/ux/StaffSessions';
@@ -123,6 +125,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       printEnabled: boothConfig.printEnabled,
       hardwareDaemonUrl: boothConfig.daemonUrl,
       playAudioCues: boothConfig.playAudio,
+      operatingMode: boothConfig.mode,
       useDslr: boothConfig.preferDslr,
       cameraDeviceId: boothConfig.cameraDeviceId || baseSettings.cameraDeviceId,
     }),
@@ -130,21 +133,13 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   );
 
   // Selected package & payment details
-  const [selectedPackage, setSelectedPackage] = useState<PhotoboothPackage>(PHOTOBOOTH_PACKAGES[0]);
+  const packages = useMemo(() => boothPackages(boothConfig), [boothConfig]);
+  const [selectedPackage, setSelectedPackage] = useState<PhotoboothPackage>(packages[0]);
   const [paymentDetails, setPaymentDetails] = useState<PaymentDetails | null>(null);
   const [extraPrintsCount, setExtraPrintsCount] = useState(0);
 
   // Kiosk Machine Identification (booth_id)
   const boothId = pairing.boothId;
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedMode = localStorage.getItem('quickpic_operating_mode') as OperatingMode | null;
-      if (savedMode) {
-        setOperatorSettings((prev) => ({ ...prev, operatingMode: savedMode }));
-      }
-    }
-  }, []);
 
   // Frame Template & Slot Editor state
   const [selectedTemplate, setSelectedTemplate] = useState<FrameTemplate>(FRAME_TEMPLATES[0]);
@@ -563,13 +558,11 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
 
   // Start Kiosk Experience from Welcome Screen
   const handleStartFromWelcome = () => {
-    if (operatorSettings.operatingMode === 'event') {
-      // Event Mode: zero paywall gatekeeping -> bypass directly to Camera Session
+    if (needsPayment(boothConfig.mode)) {
+      setCurrentStep('PACKAGE_PAYMENT');
+    } else {
       setCurrentStep('CAMERA_SESSION');
       startCaptureSequence();
-    } else {
-      // Regular Mode: open package & payment modal
-      setCurrentStep('PACKAGE_PAYMENT');
     }
   };
 
@@ -797,7 +790,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           title={operatorSettings.customWelcomeHeadline || operatorSettings.eventName}
           subtitle={[operatorSettings.eventDate, operatorSettings.eventHashtag].filter(Boolean).join(' · ')}
           backgroundUrl={operatorSettings.customWelcomeImageUrl}
-          price={operatorSettings.operatingMode === 'regular' ? boothConfig.price : undefined}
+          price={needsPayment(boothConfig.mode) ? boothConfig.price : undefined}
           daemonUrl={operatorSettings.hardwareDaemonUrl || 'http://localhost:8000'}
           preferDslr={operatorSettings.useDslr !== false}
           cameraDeviceId={operatorSettings.cameraDeviceId}
@@ -908,7 +901,14 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       <PackagePaymentModal
         isOpen={currentStep === 'PACKAGE_PAYMENT'}
         language={guestLanguage}
+        packages={packages}
+        extraPrintPrice={boothConfig.extraPrintPrice}
+        pin={boothConfig.pin}
+        onBack={() => setCurrentStep('WELCOME')}
         onPaymentSuccess={(pkg, payment, extraCopies) => {
+          if (payment.status === 'bypassed') {
+            void logBypass(pairing.source, makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id }));
+          }
           setSelectedPackage(pkg);
           setPaymentDetails(payment);
           setExtraPrintsCount(extraCopies);

@@ -31,6 +31,12 @@ const EN = {
   'booth.sessionTimer': 'Session timer (s)',
   'booth.price': 'Price (Rp)',
   'booth.print': 'Print',
+  'booth.mode': 'Mode',
+  'booth.modeEvent': 'Event (free)',
+  'booth.modeRegular': 'Regular (paid)',
+  'booth.extraPrint': 'Extra print (Rp)',
+  'booth.bundlePrints': 'Bundle prints',
+  'booth.bundlePrice': 'Bundle price (Rp)',
 } as const;
 
 export type DashKey = keyof typeof EN;
@@ -63,6 +69,12 @@ const ID: Record<DashKey, string> = {
   'booth.sessionTimer': 'Waktu sesi (dtk)',
   'booth.price': 'Harga (Rp)',
   'booth.print': 'Cetak',
+  'booth.mode': 'Mode',
+  'booth.modeEvent': 'Event (gratis)',
+  'booth.modeRegular': 'Reguler (berbayar)',
+  'booth.extraPrint': 'Cetak tambahan (Rp)',
+  'booth.bundlePrints': 'Cetakan paket',
+  'booth.bundlePrice': 'Harga paket (Rp)',
 };
 
 const DICT = { en: EN as Record<DashKey, string>, id: ID };

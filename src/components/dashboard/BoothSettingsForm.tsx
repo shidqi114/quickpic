@@ -12,6 +12,9 @@ const NUMBER_FIELDS: Array<{ key: BoothField; label: string; min: number; max: n
   { key: 'countdownSeconds', label: 'booth.countdown', min: 1, max: 15 },
   { key: 'sessionSeconds', label: 'booth.sessionTimer', min: 30, max: 900, step: 10 },
   { key: 'price', label: 'booth.price', min: 0, max: 10_000_000, step: 1000 },
+  { key: 'extraPrintPrice', label: 'booth.extraPrint', min: 0, max: 10_000_000, step: 1000 },
+  { key: 'bundlePrints', label: 'booth.bundlePrints', min: 0, max: 10 },
+  { key: 'bundlePrice', label: 'booth.bundlePrice', min: 0, max: 10_000_000, step: 1000 },
 ];
 
 /** Dashboard editor for one booth's synced settings. Only changed fields are written. */
@@ -64,6 +67,17 @@ export function BoothSettingsForm({ booth, onSaved }: { booth: Row; onSaved?: ()
             onChange={(e) => set('pin', e.target.value.replace(/\D/g, ''))}
             className={`h-11 px-3 rounded border bg-paper text-ink text-[16px] tabular-nums ${pinOk ? 'border-paper-control' : 'border-negative'}`}
           />
+        </label>
+        <label className="grid gap-1 text-[14px] text-muted">
+          {t('booth.mode')}
+          <select
+            value={draft.mode}
+            onChange={(e) => set('mode', e.target.value as BoothConfig['mode'])}
+            className="h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]"
+          >
+            <option value="event">{t('booth.modeEvent')}</option>
+            <option value="regular">{t('booth.modeRegular')}</option>
+          </select>
         </label>
         {NUMBER_FIELDS.map((f) => (
           <label key={f.key} className="grid gap-1 text-[14px] text-muted">
