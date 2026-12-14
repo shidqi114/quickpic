@@ -9,6 +9,8 @@ import type { WelcomeLanguage } from '@/types/photobooth';
 export interface CameraSessionPanelProps {
   language?: WelcomeLanguage;
   countdown: number | null;
+  /** The Canon is taking its photo: the viewfinder covers its frozen live view */
+  shutterFiring?: boolean;
   isCapturing: boolean;
   isReviewing: boolean;
   reviewCountdown: number | null;
@@ -92,6 +94,7 @@ const COPY: Record<WelcomeLanguage, {
 export const CameraSessionPanel: React.FC<CameraSessionPanelProps> = ({
   language = 'en',
   countdown,
+  shutterFiring = false,
   isCapturing,
   isReviewing,
   reviewCountdown,
@@ -139,6 +142,7 @@ export const CameraSessionPanel: React.FC<CameraSessionPanelProps> = ({
           <CameraViewfinder
             language={language}
             countdown={countdown}
+            shutterFiring={shutterFiring}
             isCapturing={isCapturing}
             filter={filter}
             mirror={mirror}

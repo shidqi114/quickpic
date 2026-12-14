@@ -157,6 +157,10 @@ export default function PhotoboothKioskPage() {
   // Camera session state
   const [isCapturing, setIsCapturing] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  // True from the moment the Canon is asked for its photo until the photo is
+  // back: its live view freezes for that whole stretch (~0.8 s before "0" to
+  // ~1 s after), so the viewfinder covers it.
+  const [shutterFiring, setShutterFiring] = useState(false);
   const [currentShotIndex, setCurrentShotIndex] = useState(0);
 
   const totalShotsRequired = selectedPackage.shotsCount || selectedTemplate.slotCount || 4;
@@ -233,6 +237,7 @@ export default function PhotoboothKioskPage() {
 
   const clearAllActiveTimers = () => {
     captureTokenRef.current += 1;
+    setShutterFiring(false);
     if (countdownIntervalRef.current) {
       clearInterval(countdownIntervalRef.current);
       countdownIntervalRef.current = null;
@@ -398,13 +403,14 @@ export default function PhotoboothKioskPage() {
 
     // Live view keeps running through the countdown; the Canon is asked for its
     // photo DSLR_SHUTTER_LEAD_MS before 0 so the shutter fires on "0". The
-    // photo itself comes back ~1 s after 0.
-    // Whether the Canon is in use is checked when the shutter is due, not now:
-    // on the first pose the live view is often still loading at this point.
+    // photo itself comes back ~1 s after 0. Whether the Canon is in use is
+    // checked when the shutter is due, not now: on the first pose the live view
+    // is often still loading at this point.
     const pendingDslrPhoto: Promise<string | null> = new Promise((resolve) => {
       dslrShutterTimeoutRef.current = setTimeout(() => {
         dslrShutterTimeoutRef.current = null;
         if (!isDslrStreamActive()) return resolve(null);
+        setShutterFiring(true);
         captureFullSizeDslrPhoto().then(resolve, () => resolve(null));
       }, Math.max(0, count * 1000 - DSLR_SHUTTER_LEAD_MS));
     });
@@ -444,6 +450,7 @@ export default function PhotoboothKioskPage() {
           livePhotoRecorder.stopRecording(),
         ]);
         if (captureTokenRef.current !== captureToken) return; // cancelled meanwhile
+        setShutterFiring(false);
         const newFrame = fullSizeFrame || liveFrame;
 
         const currentPhotos = [...capturedPhotosRef.current];
@@ -835,6 +842,7 @@ export default function PhotoboothKioskPage() {
         <CameraSessionPanel
           language={guestLanguage}
           countdown={countdown}
+          shutterFiring={shutterFiring}
           isCapturing={isCapturing}
           isReviewing={isReviewing}
           reviewCountdown={reviewCountdown}

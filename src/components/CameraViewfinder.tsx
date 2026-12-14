@@ -7,6 +7,7 @@ import type { WelcomeLanguage } from '@/types/photobooth';
 
 const COPY: Record<WelcomeLanguage, {
   ready: string;
+  smile: string;
   unavailable: string;
   unavailableBody: string;
   denied: string;
@@ -23,6 +24,7 @@ const COPY: Record<WelcomeLanguage, {
 }> = {
   en: {
     ready: 'Get ready and smile',
+    smile: 'Smile!',
     unavailable: 'Camera not available',
     unavailableBody: 'Allow camera access in your browser, or use the Canon camera.',
     denied: 'Camera access was denied. Allow QuickPic in System Settings → Privacy & Security → Camera, then try again.',
@@ -39,6 +41,7 @@ const COPY: Record<WelcomeLanguage, {
   },
   id: {
     ready: 'Siap-siap dan senyum',
+    smile: 'Senyum!',
     unavailable: 'Kamera tidak tersedia',
     unavailableBody: 'Izinkan akses kamera di browser, atau gunakan kamera Canon.',
     denied: 'Akses kamera ditolak. Izinkan QuickPic di Pengaturan Sistem → Privasi & Keamanan → Kamera, lalu coba lagi.',
@@ -58,6 +61,8 @@ const COPY: Record<WelcomeLanguage, {
 interface CameraViewfinderProps {
   language?: WelcomeLanguage;
   countdown: number | null;
+  /** The Canon is taking its photo: its live view is frozen, so a cover hides it */
+  shutterFiring?: boolean;
   isCapturing: boolean;
   filter: PhotoFilter;
   mirror: boolean;
@@ -75,6 +80,7 @@ interface CameraViewfinderProps {
 export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
   language = 'en',
   countdown,
+  shutterFiring = false,
   isCapturing,
   filter,
   mirror,
@@ -319,12 +325,25 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
 
       {flash && <div className="absolute inset-0 bg-white z-50 animate-flash pointer-events-none" />}
 
-      {countdown !== null && countdown > 0 && (
+      {countdown !== null && countdown > 0 && !(shutterFiring && useDslrStream) && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/35">
           <div className="bg-stage px-10 pt-4 pb-6 text-white text-[clamp(120px,16vw,240px)] leading-none font-semibold tracking-[-0.04em] tabular-nums select-none">
             {countdown}
           </div>
           <p className="mt-6 text-white text-[clamp(18px,1.6vw,28px)] font-medium bg-stage px-5 py-2">{copy.ready}</p>
+        </div>
+      )}
+
+      {/* The Canon's live view freezes from the shutter (~0.8 s before "0") until
+          the photo is back (~1 s after): a dark cover hides the still frame,
+          saying "Smile!" until "0", when the flash plays over it. */}
+      {shutterFiring && useDslrStream && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60">
+          {countdown !== null && countdown > 0 && (
+            <div className="bg-stage px-10 pt-4 pb-6 text-white text-[clamp(72px,9vw,150px)] leading-none font-semibold tracking-[-0.04em] select-none">
+              {copy.smile}
+            </div>
+          )}
         </div>
       )}
 
