@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    quickpic-canon.exe: the Windows camera driver for the hardware daemon.
+
+    It talks to the Canon through FC.SDK (SharpAstro.Canon.SDK, MIT), which uses Windows'
+    own MTP/WPD driver: no Canon EDSDK, no Zadig/WinUSB driver swap. The daemon starts it
+    and exchanges one JSON line per command over stdin/stdout (see Program.cs).
+
+    Build: dotnet publish -c Release -r win-x64 -o ../dist-canon-helper
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>quickpic-canon</AssemblyName>
+    <RootNamespace>QuickpicCanon</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- One self-contained .exe: the kiosk needs no .NET runtime installed. -->
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpAstro.Canon.SDK" Version="5.0.1721" />
+  </ItemGroup>
+
+</Project>

@@ -1,7 +1,12 @@
 """
-Canon DSLR / Mirrorless Camera Controller (EDSDK / gphoto2 wrapper)
+Canon DSLR / Mirrorless Camera Controller
 Supports setting ISO, Shutter Speed, and White Balance with
 separate profile configurations for Live Preview vs. Flash Capture.
+
+Camera drivers:
+- macOS / Linux: libgphoto2, through python-gphoto2 (or the gphoto2 command).
+- Windows: quickpic-canon.exe (canon-helper/), built on FC.SDK, which uses
+  Windows' own MTP/WPD camera driver: no Canon EDSDK, no Zadig.
 """
 
 import subprocess
@@ -13,8 +18,14 @@ import select
 import sys
 import tempfile
 import threading
-import pty
+import json
+import queue
 from typing import Dict, Any, Optional, Tuple
+
+try:  # posix only: the gphoto2 shell runs on a pseudo-terminal
+    import pty
+except ImportError:
+    pty = None
 
 try:  # python-gphoto2: talks to libgphoto2 directly (pip install --user gphoto2)
     import gphoto2 as gp
@@ -199,15 +210,128 @@ class _ShellSession:
         self._shell.close()
 
 
+def _fcsdk_helper() -> Optional[str]:
+    """Path of quickpic-canon.exe (Windows camera driver), if there is one.
+    The packaged app ships it next to the frozen daemon; in development it is
+    built into hardware-daemon/dist-canon-helper/. QUICKPIC_CANON_HELPER
+    overrides both."""
+    if sys.platform != "win32":
+        return None
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.environ.get("QUICKPIC_CANON_HELPER", ""),
+        os.path.join(os.path.dirname(sys.executable), "quickpic-canon.exe"),
+        os.path.join(here, "dist-canon-helper", "quickpic-canon.exe"),
+    ]
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def _camera_driver() -> Optional[str]:
+    """Which camera driver this machine has: "fcsdk" (Windows helper),
+    "gphoto2" (python-gphoto2 library or gphoto2 command), or None."""
+    if _fcsdk_helper():
+        return "fcsdk"
+    if gp is not None or shutil.which("gphoto2") is not None:
+        return "gphoto2"
+    return None
+
+
 def _gphoto_available() -> bool:
-    """True when the camera can be driven: the bundled python-gphoto2 library
-    (the packaged app ships it) or a gphoto2 command on PATH."""
-    return gp is not None or shutil.which("gphoto2") is not None
+    """True when the camera can be driven (see _camera_driver)."""
+    return _camera_driver() is not None
+
+
+class _FcSdkSession:
+    """Camera session through quickpic-canon.exe (FC.SDK over Windows' WPD
+    driver). One long-lived helper process holds the camera; each call is one
+    JSON line to it and one JSON line back."""
+
+    name = "FC.SDK (Windows WPD)"
+
+    def __init__(self, helper: str):
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        self._proc = subprocess.Popen(
+            [helper, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=None, creationflags=flags)
+        self._lines: "queue.Queue[Optional[bytes]]" = queue.Queue()
+        threading.Thread(target=self._read_lines, daemon=True).start()
+        try:
+            ready = self._receive(30)
+        except Exception:
+            self.close()
+            raise
+        if not ready.get("ok"):
+            self.close()
+            raise RuntimeError(ready.get("error") or "The camera helper could not open the camera")
+        self.model = ready.get("model") or "Canon Camera"
+
+    def _read_lines(self):
+        for line in self._proc.stdout:
+            self._lines.put(line)
+        self._lines.put(None)  # the helper exited
+
+    def _receive(self, timeout: float) -> Dict[str, Any]:
+        try:
+            line = self._lines.get(timeout=timeout)
+        except queue.Empty:
+            # A late answer would be read as the reply to the next command:
+            # end the helper instead, and the session with it.
+            self._proc.kill()
+            raise RuntimeError("The camera helper stopped answering")
+        if line is None:
+            raise RuntimeError("The camera helper exited")
+        return json.loads(line)
+
+    def _call(self, command: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+        try:
+            self._proc.stdin.write((json.dumps(command) + "\n").encode("utf-8"))
+            self._proc.stdin.flush()
+        except OSError:
+            raise RuntimeError("The camera helper exited")
+        return self._receive(timeout)
+
+    def preview(self) -> Optional[bytes]:
+        import base64
+        reply = self._call({"cmd": "preview"}, timeout=8)
+        if not reply.get("ok"):
+            return None
+        data = base64.b64decode(reply.get("jpeg") or "")
+        return data if data[:2] == b"\xff\xd8" else None
+
+    def set_config(self, key: str, value: str) -> bool:
+        return bool(self._call({"cmd": "set", "key": key, "value": value}, timeout=8).get("ok"))
+
+    def trigger(self) -> Optional[str]:
+        reply = self._call({"cmd": "trigger"}, timeout=15)
+        return None if reply.get("ok") else (reply.get("error") or "The shutter did not fire")
+
+    def download(self, wait_ms: int, dest: str) -> bool:
+        reply = self._call({"cmd": "download", "wait_ms": wait_ms, "dest": dest},
+                           timeout=wait_ms / 1000 + 30)
+        return bool(reply.get("saved")) and CanonCameraController._jpeg_complete(dest)
+
+    def close(self):
+        if self._proc.poll() is None:
+            try:
+                self._call({"cmd": "close"}, timeout=10)
+            except Exception:
+                pass
+        try:
+            self._proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self._proc.kill()
 
 
 def _open_session(workdir: str):
-    """Open a camera session: the library when available, else the shell.
-    QUICKPIC_CAMERA_BACKEND=shell forces the shell."""
+    """Open a camera session. Windows: the FC.SDK helper. Elsewhere: the
+    gphoto2 library when available, else the shell
+    (QUICKPIC_CAMERA_BACKEND=shell forces the shell)."""
+    helper = _fcsdk_helper()
+    if helper:
+        return _FcSdkSession(helper)
     if gp is not None and os.environ.get("QUICKPIC_CAMERA_BACKEND") != "shell":
         try:
             return _LibSession()
@@ -240,6 +364,7 @@ class CanonCameraController:
         self.is_connected = False
         self.camera_model = "Canon DSLR"
         self.use_gphoto = _gphoto_available()
+        self.driver = _camera_driver() or "none"
         self._usb_lock = threading.Lock()
         self._capturing = False
         self._last_status: Optional[Dict[str, Any]] = None
@@ -325,6 +450,17 @@ class CanonCameraController:
                     if '"idVendor" = 1193' in block:
                         name = block.split("@")[0].strip() or "Canon Camera"
                         return name
+            elif sys.platform == "win32":
+                # Canon USB vendor id 04A9, whatever driver Windows bound to it
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                res = subprocess.run(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                     "Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'VID_04A9' } "
+                     "| Select-Object -First 1 -ExpandProperty FriendlyName"],
+                    capture_output=True, text=True, timeout=8, creationflags=flags)
+                name = res.stdout.strip()
+                if name:
+                    return name
             elif shutil.which("lsusb"):
                 res = subprocess.run(["lsusb"], capture_output=True, text=True, timeout=3)
                 for line in res.stdout.split("\n"):
@@ -336,7 +472,19 @@ class CanonCameraController:
 
     def _autodetect(self) -> list:
         """Names of the cameras gphoto2 can see on USB. Uses the library when
-        it is there (the packaged app has no gphoto2 command), else the command."""
+        it is there (the packaged app has no gphoto2 command), else the command.
+        On Windows the FC.SDK helper lists the Canon cameras Windows can see."""
+        helper = _fcsdk_helper()
+        if helper:
+            with self._usb_lock:
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                res = subprocess.run([helper, "list"], capture_output=True, timeout=10,
+                                     creationflags=flags)
+            try:
+                cameras = json.loads(res.stdout.decode("utf-8", "replace").strip() or "{}").get("cameras", [])
+            except ValueError:
+                return []
+            return [c.get("name") or "Canon Camera" for c in cameras]
         if gp is not None:
             with self._usb_lock:
                 return [name for name, port in gp.Camera.autodetect() if port.startswith("usb:")]
@@ -427,16 +575,17 @@ class CanonCameraController:
         now = time.time()
         if self._capturing:
             # A shot is in progress and holds the USB bus; the camera is there.
-            return {"connected": True, "model": self.camera_model, "driver": "gphoto2", "capturing": True}
+            return {"connected": True, "model": self.camera_model, "driver": self.driver, "capturing": True}
         if self.liveview_active() or self._shot_job is not None:
             # Frames are arriving right now, so the camera is clearly connected;
             # don't poke the USB bus while live view owns it.
             self.is_connected = True
-            return {"connected": True, "model": self.camera_model, "driver": "gphoto2", "liveview": True}
+            return {"connected": True, "model": self.camera_model, "driver": self.driver, "liveview": True}
         if not force and self._last_status and now - self._last_detect < 3:
             return self._last_status
 
-        self.use_gphoto = _gphoto_available()
+        self.driver = _camera_driver() or "none"
+        self.use_gphoto = self.driver != "none"
         status: Dict[str, Any]
 
         if self.use_gphoto:
@@ -447,27 +596,35 @@ class CanonCameraController:
                 if canon or cameras:
                     self.camera_model = (canon or cameras)[0] or "Canon DSLR"
                     self.is_connected = True
-                    status = {"connected": True, "model": self.camera_model, "driver": "gphoto2"}
+                    status = {"connected": True, "model": self.camera_model, "driver": self.driver}
                     self._cache(status)
                     return status
             except subprocess.TimeoutExpired:
-                print("[Camera] gphoto2 timeout - USB bus may be busy or camera not responding")
+                print(f"[Camera] {self.driver} timeout - USB bus may be busy or camera not responding")
             except Exception as e:
                 print(f"[Camera] Detection error: {e}")
 
         self.is_connected = False
         usb_name = self._canon_on_usb_bus()
         if usb_name:
-            hint = ("Canon camera is plugged in but gphoto2 is not installed. "
-                    "Install it (macOS: 'brew install gphoto2', Linux: 'sudo apt install gphoto2') "
-                    "and restart the daemon.") if not self.use_gphoto else (
-                    "Canon camera is on USB but gphoto2 cannot open it. Turn the camera on, "
-                    "set it to photo (not video/PC-connect) mode and close EOS Utility / Image Capture.")
+            if sys.platform == "win32":
+                hint = ("Canon camera is plugged in but the camera driver (quickpic-canon.exe) "
+                        "is missing. Reinstall QuickPic.") if not self.use_gphoto else (
+                        "Canon camera is on USB but Windows can't open it. Turn the camera on, "
+                        "set it to photo mode, close EOS Utility, and if Zadig was ever used on "
+                        "this camera, restore its driver to 'MTP USB Device' in Device Manager.")
+            elif not self.use_gphoto:
+                hint = ("Canon camera is plugged in but gphoto2 is not installed. "
+                        "Install it (macOS: 'brew install gphoto2', Linux: 'sudo apt install gphoto2') "
+                        "and restart the daemon.")
+            else:
+                hint = ("Canon camera is on USB but gphoto2 cannot open it. Turn the camera on, "
+                        "set it to photo (not video/PC-connect) mode and close EOS Utility / Image Capture.")
             status = {"connected": False, "usb_detected": True, "model": usb_name,
-                      "driver": "gphoto2" if self.use_gphoto else "none", "error": hint}
+                      "driver": self.driver, "error": hint}
         else:
             status = {"connected": False, "usb_detected": False, "model": None,
-                      "driver": "gphoto2" if self.use_gphoto else "none",
+                      "driver": self.driver,
                       "error": "No Canon camera detected on USB. The kiosk will use the webcam."}
         self._cache(status)
         return status
@@ -489,7 +646,7 @@ class CanonCameraController:
 
     def set_camera_hardware_config(self, iso: str, shutter: str, wb: str):
         """Send PTP/EDSDK command to camera hardware"""
-        if self.use_gphoto and self.is_connected:
+        if self.driver == "gphoto2" and self.is_connected:
             try:
                 res = self._gphoto(["--set-config", f"iso={iso}",
                                     "--set-config", f"shutterspeed={shutter}",
@@ -533,6 +690,9 @@ class CanonCameraController:
                 # A session cut off mid-transfer (daemon killed, cable pulled)
                 # can leave the camera answering nothing: a USB reset brings it
                 # back without switching it off and on.
+                if self.driver != "gphoto2":
+                    print(f"[Camera] Could not open a camera session: {e}")
+                    return False
                 print(f"[Camera] Could not open a camera session ({e}), resetting USB")
                 try:
                     subprocess.run(["gphoto2", "--reset"], capture_output=True, timeout=20)
@@ -673,6 +833,8 @@ class CanonCameraController:
         _, frame = self.wait_for_frame(self._frame_seq, timeout=6)
         if frame:
             return frame
+        if self.driver != "gphoto2":
+            return None
         # Fallback: single preview grab (older bodies without movie-mode live view)
         try:
             res = self._gphoto(["--capture-preview", "--stdout"], timeout=4, text=False)
@@ -750,7 +912,8 @@ class CanonCameraController:
         """
         flash_cfg = self.flash_capture_config
         temp_file = save_path is None
-        output_file = save_path or f"/tmp/quickpic_capture_{int(time.time()*1000)}.jpg"
+        output_file = save_path or os.path.join(
+            tempfile.gettempdir(), f"quickpic_capture_{int(time.time()*1000)}.jpg")
         started = time.time()
 
         if not (self.use_gphoto and self.is_connected):
@@ -767,7 +930,10 @@ class CanonCameraController:
                     os.remove(output_file)
                 error = self._shot_in_session(output_file, changes)
                 if error == "no session":
-                    error = self._shot_with_separate_call(output_file, changes)
+                    if self.driver == "gphoto2":
+                        error = self._shot_with_separate_call(output_file, changes)
+                    else:
+                        error = "Could not open the camera"
             except Exception as e:
                 error = str(e)
             finally:

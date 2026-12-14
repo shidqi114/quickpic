@@ -10,6 +10,7 @@ from typing import Dict, Any, Optional
 import psutil
 import time
 import os
+import tempfile
 
 # A desktop app can start us with a short PATH. The camera and printer code calls
 # system tools by name (ioreg, killall, lpstat, lpr), and the gphoto2 command-line
@@ -157,7 +158,7 @@ def get_printer_status():
 @app.post("/printer/print")
 def enqueue_print(req: PrintRequest):
     # If base64 or URL, save locally for spooler
-    temp_path = f"/tmp/print_{int(time.time()*1000)}.jpg"
+    temp_path = os.path.join(tempfile.gettempdir(), f"print_{int(time.time()*1000)}.jpg")
     # Create dummy placeholder if testing
     if not os.path.exists(temp_path):
         with open(temp_path, "wb") as f:

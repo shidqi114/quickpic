@@ -12,7 +12,7 @@
     "lint": "eslint",
     "electron:dev": "concurrently -k \"next dev\" \"wait-on tcp:3000 && electron .\"",
     "electron:dist": "next build && electron-builder --publish never",
-    "electron:dist:win": "next build && electron-builder --win --publish never",
+    "electron:dist:win": "powershell -NoProfile -ExecutionPolicy Bypass -File hardware-daemon/build-daemon.ps1 && next build && electron-builder --win --publish never",
     "electron:dist:mac": "bash hardware-daemon/build-daemon.sh && next build && electron-builder --mac --publish never"
   },
   "dependencies": {
@@ -81,7 +81,13 @@
           ]
         }
       ],
-      "requestedExecutionLevel": "asInvoker"
+      "requestedExecutionLevel": "asInvoker",
+      "extraResources": [
+        {
+          "from": "hardware-daemon/dist-daemon/quickpic-daemon",
+          "to": "hardware-daemon-bin"
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -99,6 +105,9 @@
       "!hardware-daemon/.build-venv/**",
       "!hardware-daemon/build/**",
       "!hardware-daemon/dist-daemon/**",
+      "!hardware-daemon/canon-helper/obj/**",
+      "!hardware-daemon/canon-helper/bin/**",
+      "!hardware-daemon/dist-canon-helper/**",
       "public/**/*",
       "package.json"
     ],

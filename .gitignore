@@ -41,3 +41,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Windows Canon helper build output
+hardware-daemon/canon-helper/bin/
+hardware-daemon/canon-helper/obj/
+hardware-daemon/dist-canon-helper/

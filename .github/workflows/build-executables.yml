@@ -44,6 +44,18 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      # build-daemon.ps1 freezes the hardware daemon (Python) and builds the
+      # Canon driver quickpic-canon.exe (.NET 10, FC.SDK) that the app ships with.
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
       - name: Build Windows Executable (.exe)
         run: npm run electron:dist:win
 

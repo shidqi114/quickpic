@@ -15,9 +15,9 @@ Controls Canon DSLR/Mirrorless cameras and monitors DNP Dye-Sublimation printers
 Download and run the GUI installer for your platform:
 
 **Windows:**
-- Download: `QuickPic-Hardware-Daemon-Installer.exe` from GitHub Releases
-- Double-click to run
-- Follow the wizard (all dependencies installed automatically)
+- Install the QuickPic Photobooth app (.exe). The daemon and its Canon driver
+  (`quickpic-canon.exe`, built on FC.SDK) are built into it; nothing else to
+  install, and no Zadig: the camera stays on Windows' own MTP driver.
 
 **macOS:**
 - Install the QuickPic Photobooth app (.dmg). The daemon is built into it and
@@ -43,11 +43,14 @@ python3 app.py
 To build the standalone daemon the app ships with: `bash build-daemon.sh`.
 
 **Windows:**
-```cmd
+```powershell
 cd hardware-daemon
-install-windows.bat
-start-daemon.bat
+pip install -r requirements.txt
+dotnet publish canon-helper\QuickpicCanon.csproj -c Release -r win-x64 -o dist-canon-helper
+python app.py
 ```
+The daemon finds `dist-canon-helper\quickpic-canon.exe` on its own. To build the
+standalone daemon the app ships with: `powershell -ExecutionPolicy Bypass -File build-daemon.ps1`.
 
 ### Manual Installation
 
@@ -63,8 +66,7 @@ sudo usermod -a -G dialout,plugdev $USER
 brew install gphoto2
 # CUPS is pre-installed on macOS
 
-# Windows
-# Download and install from: https://sourceforge.net/projects/gphoto/files/
+# Windows: no gphoto2; the camera goes through quickpic-canon.exe (see above)
 
 # Then install Python dependencies
 pip install -r requirements.txt

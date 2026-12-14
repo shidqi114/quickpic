@@ -1,8 +1,28 @@
 # Building GUI Installers for QuickPic Hardware Daemon
 
-This guide explains how to build the Windows (.exe) daemon installer, and how the macOS app bundles the daemon.
+This guide explains how the QuickPic Photobooth app bundles the daemon on Windows
+and macOS. The standalone NSIS daemon installer further down is the old,
+gphoto2-based Windows route; the app no longer needs it.
 
-## Windows Installer (.exe)
+## Windows: built into the QuickPic Photobooth app
+
+`npm run electron:dist:win` first runs `hardware-daemon/build-daemon.ps1`, which:
+
+1. freezes the daemon with PyInstaller into `hardware-daemon/dist-daemon/quickpic-daemon/`;
+2. builds `canon-helper/` (C#, [FC.SDK](https://github.com/SharpAstro/FC.SDK)) into one
+   self-contained `quickpic-canon.exe` and puts it next to `quickpic-daemon.exe`.
+
+electron-builder copies that folder into the app (`resources/hardware-daemon-bin`),
+and the app starts the daemon on launch. The daemon drives the Canon through
+`quickpic-canon.exe`, which talks to the camera over Windows' own MTP/WPD driver.
+The kiosk needs no Python, .NET, Canon EDSDK or gphoto2, and **no Zadig**: leave
+the camera on Windows' default "MTP USB Device" driver. (A camera that was once
+switched to WinUSB with Zadig must be switched back in Device Manager.)
+
+Build on Windows with Python 3.10+ and the .NET 10 SDK (CI installs both). The
+installer is unsigned, so Windows SmartScreen asks to confirm on first run.
+
+## Windows: standalone daemon installer (legacy, gphoto2)
 
 ### Prerequisites
 - [NSIS (Nullsoft Scriptable Install System)](https://nsis.sourceforge.io/) - Free, open-source
