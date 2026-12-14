@@ -31,6 +31,7 @@ import type { WelcomeLanguage } from '@/components/ux/WelcomeScreen';
 import { StartScreen } from '@/components/ux/StartScreen';
 import { CameraSessionPanel } from '@/components/ux/CameraSessionPanel';
 import { PhotoPickSlots } from '@/components/ux/PhotoPickSlots';
+import { FramePicker } from '@/components/ux/FramePicker';
 import { SplitFrameEditor } from '@/components/ux/SplitFrameEditor';
 import { StickerItem } from '@/components/ui/StickerCanvasLayer';
 import {
@@ -73,6 +74,7 @@ export type KioskStep =
   | 'WELCOME'
   | 'PACKAGE_PAYMENT'
   | 'CAMERA_SESSION'
+  | 'FRAME_PICK'
   | 'PHOTO_PICK_SLOTS'
   | 'SPLIT_FRAME_EDITOR'
   | 'CONSENT_MODAL'
@@ -106,7 +108,7 @@ export default function BoothPage() {
 }
 
 const IDLE_STEPS: KioskStep[] = ['WELCOME'];
-const CLOCK_STEPS: KioskStep[] = ['CAMERA_SESSION', 'PHOTO_PICK_SLOTS', 'SPLIT_FRAME_EDITOR', 'CONSENT_MODAL'];
+const CLOCK_STEPS: KioskStep[] = ['CAMERA_SESSION', 'FRAME_PICK', 'PHOTO_PICK_SLOTS', 'SPLIT_FRAME_EDITOR', 'CONSENT_MODAL'];
 
 function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: BoothDoc | null }) {
   const [currentStep, setCurrentStep] = useState<KioskStep>('WELCOME');
@@ -780,8 +782,10 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       clearAllActiveTimers();
       handleResetKiosk();
       setCurrentStep('WELCOME');
-    } else if (currentStep === 'PHOTO_PICK_SLOTS') {
+    } else if (currentStep === 'FRAME_PICK') {
       setCurrentStep('CAMERA_SESSION');
+    } else if (currentStep === 'PHOTO_PICK_SLOTS') {
+      setCurrentStep('FRAME_PICK');
     } else if (currentStep === 'SPLIT_FRAME_EDITOR') {
       setCurrentStep('PHOTO_PICK_SLOTS');
     } else if (currentStep === 'CONSENT_MODAL') {
@@ -865,11 +869,11 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           onTakeNext={() => triggerUniversalCapture()}
           onTakeSlot={(idx) => triggerUniversalCapture(idx)}
           onRemovePhoto={handleRemovePhoto}
-          onProceed={() => setCurrentStep('PHOTO_PICK_SLOTS')}
+          onProceed={() => setCurrentStep('FRAME_PICK')}
           onContinueReview={() => {
             clearAllActiveTimers();
             setIsReviewing(false);
-            setCurrentStep('PHOTO_PICK_SLOTS');
+            setCurrentStep('FRAME_PICK');
           }}
         />
       )}
@@ -877,6 +881,26 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       {/* ========================================================================= */}
       {/* 4. POST-CAPTURE STEP 1: PHOTO PICK SLOTS */}
       {/* ========================================================================= */}
+      {currentStep === 'FRAME_PICK' && (
+        <FramePicker
+          language={guestLanguage}
+          frames={FRAME_TEMPLATES}
+          selectedId={selectedTemplate.id}
+          capturedPhotos={capturedPhotos}
+          eventName={operatorSettings.eventName}
+          eventDate={operatorSettings.eventDate}
+          onPick={(frame) => {
+            setSelectedTemplate(frame);
+            setSlotAdjustments(
+              fillSlotDefaults(frame.slots.map((sl) => sl.id), capturedPhotos) as Record<string, SlotAdjustment>
+            );
+            setStickersBySlot({});
+            setCurrentStep('PHOTO_PICK_SLOTS');
+          }}
+          onBackToCamera={() => setCurrentStep('CAMERA_SESSION')}
+        />
+      )}
+
       {currentStep === 'PHOTO_PICK_SLOTS' && (
         <PhotoPickSlots
           language={guestLanguage}
@@ -889,7 +913,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           eventName={operatorSettings.eventName}
           eventDate={operatorSettings.eventDate}
           onProceedToEditor={() => setCurrentStep('SPLIT_FRAME_EDITOR')}
-          onBackToCamera={() => setCurrentStep('CAMERA_SESSION')}
+          onBackToCamera={() => setCurrentStep('FRAME_PICK')}
         />
       )}
 
