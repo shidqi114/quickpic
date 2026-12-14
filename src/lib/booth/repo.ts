@@ -10,6 +10,7 @@ import {
   type PairingCodeDoc,
 } from './pairing';
 import { mergeFields, type FieldMap } from './settings';
+import { newBypassId, type BypassEntry } from './bypass';
 
 export type { BoothDoc, LocalPairing } from './pairing';
 
@@ -152,4 +153,28 @@ export function writeCachedFields(id: string, fields: FieldMap) {
 
 export function replaceCachedFields(id: string, fields: FieldMap) {
   localStorage.setItem(fieldsKey(id), JSON.stringify(fields));
+}
+
+/** Writes one bypass log entry; falls back to the local store when the cloud write fails. */
+export async function logBypass(kind: DocStore['kind'], entry: BypassEntry, id = newBypassId(entry.at)) {
+  try {
+    await storeOf(kind).set(`bypassLog/${id}`, { ...entry });
+  } catch {
+    await localStore().set(`bypassLog/${id}`, { ...entry });
+  }
+  return id;
+}
+
+export async function listBypassLog(ownerId: string) {
+  const out = new Map<string, BypassEntry & { id: string }>();
+  const cloud = storeOf('firestore');
+  if (cloud.kind === 'firestore') {
+    try {
+      for (const e of await cloud.list<BypassEntry>('bypassLog', [['ownerId', ownerId]])) out.set(e.id, e);
+    } catch (err) {
+      console.warn('Bypass log read failed', err);
+    }
+  }
+  for (const e of await localStore().list<BypassEntry>('bypassLog', [['ownerId', ownerId]])) if (!out.has(e.id)) out.set(e.id, e);
+  return [...out.values()].sort((a, b) => b.at - a.at);
 }

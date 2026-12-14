@@ -822,7 +822,9 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           onClose={() => setStaff(null)}
         />
       )}
-      {staff === 'sessions' && <StaffSessions onBack={() => setStaff('menu')} />}
+      {staff === 'sessions' && (
+        <StaffSessions pairing={pairing} pin={boothConfig.pin} copies={boothConfig.printCopies} onBack={() => setStaff('menu')} />
+      )}
       {staff === 'settings' && (
         <StaffSettings config={boothConfig} update={boothSettings.update} kioskId={pairing.boothId} onBack={() => setStaff('menu')} />
       )}

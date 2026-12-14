@@ -1,8 +1,16 @@
 'use client';
 
-import React, { useMemo } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import { getLocalSessions } from '@/lib/firebase';
+import React, { useMemo, useState } from 'react';
+import { ArrowLeft, Printer, Loader2 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { getLocalSessions, type ExtendedPhotoSession } from '@/lib/firebase';
+import { guestGalleryUrl } from '@/lib/routes';
+import { sendDnpPrintJob } from '@/lib/hardware/daemon-client';
+import { logBypass, type LocalPairing } from '@/lib/booth/repo';
+import { makeBypassEntry } from '@/lib/booth/bypass';
+import { StaffPinPad } from './StaffAccess';
+
+export const REPRINT_PRICE = 10000;
 
 const startOfToday = () => {
   const d = new Date();
@@ -10,39 +18,125 @@ const startOfToday = () => {
   return d.getTime();
 };
 
-/** Today's sessions on this booth. */
-export function StaffSessions({ onBack }: { onBack: () => void }) {
+const rupiah = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
+const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const galleryUrl = (s: ExtendedPhotoSession) => s.guestDownloadUrl || guestGalleryUrl(s.id, s.compositeUrl);
+
+interface StaffSessionsProps {
+  pairing: LocalPairing;
+  pin: string;
+  copies: number;
+  onBack: () => void;
+}
+
+type Reprint = null | 'choose' | 'qris' | 'pin' | 'printing' | 'done';
+
+const panelBtn = 'h-[64px] rounded text-[20px] font-semibold cursor-pointer flex items-center justify-center gap-3';
+
+/** Today's sessions on this booth with the guest QR and reprint. */
+export function StaffSessions({ pairing, pin, copies, onBack }: StaffSessionsProps) {
   const sessions = useMemo(() => {
     const from = startOfToday();
     return Object.values(getLocalSessions())
       .filter((s) => s.createdAt >= from)
       .sort((a, b) => b.createdAt - a.createdAt);
   }, []);
+  const [open, setOpen] = useState<ExtendedPhotoSession | null>(null);
+  const [reprint, setReprint] = useState<Reprint>(null);
+  const [msg, setMsg] = useState('');
+
+  const print = async (s: ExtendedPhotoSession, manual: boolean) => {
+    setReprint('printing');
+    if (manual) await logBypass(pairing.source, makeBypassEntry(pairing, 'reprint', REPRINT_PRICE, s.id));
+    const res = await sendDnpPrintJob({ kioskId: pairing.boothId, imageBase64OrUrl: s.compositeUrl, copies, layout: s.layout });
+    setMsg(res.success ? (res.jobId?.startsWith('sim-') ? 'Printed (simulated)' : 'Printing') : res.error || 'Print failed');
+    setReprint('done');
+  };
+
+  const close = () => {
+    setOpen(null);
+    setReprint(null);
+    setMsg('');
+  };
+
+  if (open && reprint === 'pin') {
+    return <StaffPinPad pin={pin} onSuccess={() => void print(open, true)} onCancel={() => setReprint('choose')} />;
+  }
 
   return (
     <div className="fixed inset-0 z-[100] bg-stage text-stage-ink font-display flex flex-col select-none">
       <div className="flex items-center gap-4 p-6 border-b border-stage-line">
-        <button type="button" onClick={onBack} aria-label="Back" className="w-12 h-12 rounded border border-stage-line flex items-center justify-center cursor-pointer hover:bg-stage-2">
+        <button type="button" onClick={open ? close : onBack} aria-label="Back" className="w-12 h-12 rounded border border-stage-line flex items-center justify-center cursor-pointer hover:bg-stage-2">
           <ArrowLeft className="w-6 h-6" />
         </button>
-        <h2 className="text-[28px] font-semibold">Today</h2>
-        <span className="text-stage-muted text-[18px]">{sessions.length}</span>
+        <h2 className="text-[28px] font-semibold">{open ? time(open.createdAt) : 'Today'}</h2>
+        {!open && <span className="text-stage-muted text-[18px]">{sessions.length}</span>}
       </div>
-      {sessions.length === 0 ? (
+
+      {open ? (
+        <div className="flex-1 overflow-y-auto p-6 flex flex-col md:flex-row gap-8 items-center md:items-start justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={open.compositeUrl} alt="" className="max-h-[70vh] w-auto rounded border border-stage-line bg-stage-3" />
+          <div className="w-full max-w-sm grid gap-4">
+            {reprint === 'qris' ? (
+              <>
+                <div className="bg-white p-5 rounded mx-auto">
+                  <QRCodeSVG value={`QRIS|${pairing.boothId}|${open.id}|${REPRINT_PRICE}`} size={220} level="M" />
+                </div>
+                <p className="text-center text-[24px] font-semibold">{rupiah(REPRINT_PRICE)}</p>
+                <button type="button" onClick={() => void print(open, false)} className={`${panelBtn} bg-accent hover:bg-accent-press text-white`}>
+                  Paid
+                </button>
+                <button type="button" onClick={() => setReprint('choose')} className={`${panelBtn} bg-stage-2 border border-stage-line`}>
+                  Cancel
+                </button>
+              </>
+            ) : reprint === 'choose' ? (
+              <>
+                <button type="button" onClick={() => setReprint('qris')} className={`${panelBtn} bg-accent hover:bg-accent-press text-white`}>
+                  QRIS · {rupiah(REPRINT_PRICE)}
+                </button>
+                <button type="button" onClick={() => setReprint('pin')} className={`${panelBtn} bg-stage-2 border border-stage-line hover:bg-stage-3`}>
+                  Staff PIN
+                </button>
+                <button type="button" onClick={() => setReprint(null)} className={`${panelBtn} bg-transparent text-stage-muted`}>
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="bg-white p-5 rounded mx-auto">
+                  <QRCodeSVG value={galleryUrl(open)} size={220} level="M" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setMsg(''); setReprint('choose'); }}
+                  disabled={reprint === 'printing'}
+                  className={`${panelBtn} bg-accent hover:bg-accent-press text-white disabled:opacity-60`}
+                >
+                  {reprint === 'printing' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Printer className="w-5 h-5" />}
+                  Reprint
+                </button>
+                {msg && <p className="text-center text-stage-muted text-[16px]">{msg}</p>}
+              </>
+            )}
+          </div>
+        </div>
+      ) : sessions.length === 0 ? (
         <p className="m-auto text-stage-muted text-[20px]">No sessions yet</p>
       ) : (
         <ul className="flex-1 overflow-y-auto p-6 grid grid-cols-2 md:grid-cols-4 gap-4 content-start">
           {sessions.map((s) => (
-            <li key={s.id} className="rounded border border-stage-line bg-stage-2 overflow-hidden">
-              {s.compositeUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={s.compositeUrl} alt="" className="w-full aspect-[2/3] object-cover bg-stage-3" />
-              ) : (
-                <div className="w-full aspect-[2/3] bg-stage-3" />
-              )}
-              <div className="px-3 py-2 text-[16px] text-stage-muted">
-                {new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </div>
+            <li key={s.id}>
+              <button type="button" onClick={() => setOpen(s)} className="w-full rounded border border-stage-line bg-stage-2 overflow-hidden cursor-pointer hover:border-stage-muted text-left">
+                {s.compositeUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={s.compositeUrl} alt="" className="w-full aspect-[2/3] object-cover bg-stage-3" />
+                ) : (
+                  <div className="w-full aspect-[2/3] bg-stage-3" />
+                )}
+                <div className="px-3 py-2 text-[16px] text-stage-muted">{time(s.createdAt)}</div>
+              </button>
             </li>
           ))}
         </ul>
