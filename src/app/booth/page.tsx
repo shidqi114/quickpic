@@ -51,6 +51,7 @@ import {
   ExtendedOperatorSettings,
 } from '@/types/photobooth';
 import { FRAME_TEMPLATES } from '@/lib/constants';
+import { framesFor } from '@/lib/booth/eventLook';
 import { renderCustomFrameSlotComposite, FRAME_THEMES } from '@/lib/compositor';
 import { photoboothAudio } from '@/lib/audio';
 import {
@@ -864,9 +865,11 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       {/* ========================================================================= */}
       {currentStep === 'WELCOME' && (
         <StartScreen
-          title={operatorSettings.customWelcomeHeadline || operatorSettings.eventName}
-          subtitle={[operatorSettings.eventDate, operatorSettings.eventHashtag].filter(Boolean).join(' · ')}
-          backgroundUrl={operatorSettings.customWelcomeImageUrl}
+          title={boothConfig.eventTitle || operatorSettings.customWelcomeHeadline || operatorSettings.eventName}
+          subtitle={boothConfig.eventTitle ? boothConfig.eventSubtitle : [operatorSettings.eventDate, operatorSettings.eventHashtag].filter(Boolean).join(' · ')}
+          logoUrl={boothConfig.logoUrl || undefined}
+          startLabel={boothConfig.startLabel || undefined}
+          backgroundUrl={boothConfig.backgroundUrl || operatorSettings.customWelcomeImageUrl}
           price={needsPayment(boothConfig.mode) ? boothConfig.price : undefined}
           daemonUrl={operatorSettings.hardwareDaemonUrl || 'http://localhost:8000'}
           preferDslr={operatorSettings.useDslr !== false}
@@ -923,10 +926,10 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       {currentStep === 'FRAME_PICK' && (
         <FramePicker
           language={guestLanguage}
-          frames={FRAME_TEMPLATES}
+          frames={framesFor(FRAME_TEMPLATES, boothConfig.frameIds)}
           selectedId={selectedTemplate.id}
           capturedPhotos={capturedPhotos}
-          eventName={operatorSettings.eventName}
+          eventName={boothConfig.eventTitle || operatorSettings.eventName}
           eventDate={operatorSettings.eventDate}
           onPick={(frame) => {
             setSelectedTemplate(frame);

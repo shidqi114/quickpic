@@ -27,6 +27,14 @@ export interface BoothConfig {
   playAudio: boolean;
   /** Days uploaded photos stay online. */
   retentionDays: number;
+  /** Active event look, copied from the event when it is picked. */
+  eventTitle: string;
+  eventSubtitle: string;
+  logoUrl: string;
+  startLabel: string;
+  backgroundUrl: string;
+  /** Frames guests can pick; empty means all. */
+  frameIds: string[];
 }
 
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
@@ -50,6 +58,12 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   bundlePrice: 0,
   playAudio: true,
   retentionDays: 7,
+  eventTitle: '',
+  eventSubtitle: '',
+  logoUrl: '',
+  startLabel: '',
+  backgroundUrl: '',
+  frameIds: [],
 };
 
 export type BoothField = keyof BoothConfig;
@@ -91,7 +105,11 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   const c: BoothConfig = { ...DEFAULT_BOOTH_CONFIG };
   for (const key of Object.keys(DEFAULT_BOOTH_CONFIG) as BoothField[]) {
     const s = map[key];
-    if (s && typeof s.v === typeof DEFAULT_BOOTH_CONFIG[key]) (c as unknown as Record<string, unknown>)[key] = s.v;
+    if (!s) continue;
+    const def = DEFAULT_BOOTH_CONFIG[key];
+    if (Array.isArray(def)) {
+      if (Array.isArray(s.v)) (c as unknown as Record<string, unknown>)[key] = s.v.filter((x) => typeof x === 'string');
+    } else if (typeof s.v === typeof def) (c as unknown as Record<string, unknown>)[key] = s.v;
   }
   c.shotMax = clampInt(c.shotMax, 1, 12, DEFAULT_BOOTH_CONFIG.shotMax);
   c.shotCount = clampInt(c.shotCount, 1, c.shotMax, Math.min(DEFAULT_BOOTH_CONFIG.shotCount, c.shotMax));

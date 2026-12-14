@@ -553,6 +553,28 @@ export async function createOutletEvent(
   return newEvent;
 }
 
+/** Write an event as given (create or replace). Undefined fields are dropped. */
+export async function saveOutletEvent(event: OutletEvent): Promise<OutletEvent> {
+  const clean = Object.fromEntries(Object.entries({ ...event, updatedAt: Date.now() }).filter(([, v]) => v !== undefined)) as unknown as OutletEvent;
+  if (db && isFirebaseConfigured) {
+    try {
+      await setDoc(doc(db, 'users', clean.userId, 'outlets', clean.outletId, 'events', clean.id), clean);
+    } catch (err) {
+      console.warn('Firestore save event failed, caching locally:', err);
+    }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const cacheKey = `${EVENTS_PREFIX}${clean.userId}_${clean.outletId}`;
+      const existing = (await getOutletEvents(clean.userId, clean.outletId)).filter((e) => e.outletId === clean.outletId && e.id !== clean.id);
+      localStorage.setItem(cacheKey, JSON.stringify([clean, ...existing]));
+    } catch (err) {
+      console.error('LocalStorage write failed:', err);
+    }
+  }
+  return clean;
+}
+
 /**
  * Delete an event under users/{userId}/outlets/{outletId}/events/{eventId}.
  */

@@ -278,6 +278,14 @@ export interface OutletEvent {
   welcomeTheme?: WelcomeScreenTheme;
   customWelcomeImageUrl?: string;
   customWelcomeHeadline?: string;
+  /** Start screen look, copied to booths that run this event. */
+  title?: string;
+  subtitle?: string;
+  logoUrl?: string;
+  startLabel?: string;
+  backgroundUrl?: string;
+  /** Frames guests can pick; empty means all. */
+  frameIds?: string[];
   createdAt: number;
   updatedAt?: number;
 }

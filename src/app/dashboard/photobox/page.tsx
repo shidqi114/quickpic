@@ -5,11 +5,15 @@ import { Plus, Trash2, Unlink, KeyRound, Settings2 } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { BoothSettingsForm } from '@/components/dashboard/BoothSettingsForm';
 import { KioskPairingModal } from '@/components/ui/KioskPairingModal';
-import { getUserOutlets, type Outlet } from '@/lib/firebase';
+import { deleteOutletEvent, getOutletEvents, getUserOutlets, saveOutletEvent, type Outlet } from '@/lib/firebase';
+import { EventList } from '@/components/dashboard/EventEditor';
+import { eventLookFields } from '@/lib/booth/eventLook';
+import { toConfig } from '@/lib/booth/settings';
+import type { OutletEvent } from '@/types/photobooth';
 import { currentOwnerId } from '@/lib/owner';
 import { useDashT } from '@/lib/dashStrings';
 import { boothStatus, type BoothDoc } from '@/lib/booth/pairing';
-import { createBooth, deleteBooth, listBooths, regenerateCode, unpairBooth } from '@/lib/booth/repo';
+import { createBooth, deleteBooth, listBooths, pushBoothFields, regenerateCode, unpairBooth } from '@/lib/booth/repo';
 
 type BoothRow = BoothDoc & { id: string; kind: 'firestore' | 'local' };
 
@@ -29,10 +33,13 @@ export default function PhotoboxPage() {
   const [codeView, setCodeView] = useState<CodeView | null>(null);
   const [busy, setBusy] = useState(false);
   const [openSettings, setOpenSettings] = useState<string | null>(null);
+  const [events, setEvents] = useState<Record<string, OutletEvent[]>>({});
 
   const load = useCallback(async (uid: string) => {
     const [o, b] = await Promise.all([getUserOutlets(uid), listBooths(uid)]);
     setOutlets(o);
+    const lists = await Promise.all(o.map((x) => getOutletEvents(uid, x.id)));
+    setEvents(Object.fromEntries(o.map((x, i) => [x.id, lists[i].filter((e) => e.outletId === x.id)])));
     setBooths(b);
   }, []);
 
@@ -72,6 +79,41 @@ export default function PhotoboxPage() {
     await deleteBooth(b.id, b.kind);
     await load(ownerId);
   };
+
+  const boothsOn = (eventId: string) => booths.filter((b) => toConfig(b.fields).activeEventId === eventId);
+
+  /** Saves the event and sends its new look to every booth running it. */
+  const saveEvent = async (ev: OutletEvent) => {
+    const saved = await saveOutletEvent(ev);
+    const at = Date.now();
+    await Promise.all(boothsOn(saved.id).map((b) => pushBoothFields(b.id, b.kind, eventLookFields(saved, at))));
+    await load(ownerId);
+  };
+
+  const removeEvent = async (ev: OutletEvent) => {
+    await deleteOutletEvent(ownerId, ev.outletId, ev.id);
+    const at = Date.now();
+    await Promise.all(
+      boothsOn(ev.id).map((b) => {
+        const look = eventLookFields({ id: '', name: '' }, at);
+        delete look.mode;
+        return pushBoothFields(b.id, b.kind, look);
+      })
+    );
+    await load(ownerId);
+  };
+
+  const blankEvent = (outlet: Outlet) => (): OutletEvent => ({
+    id: `ev-${Date.now()}`,
+    outletId: outlet.id,
+    userId: ownerId,
+    name: '',
+    date: '',
+    hashtag: '',
+    operatingMode: 'event',
+    frameIds: [],
+    createdAt: Date.now(),
+  });
 
   const statusLabel = (b: BoothRow) => {
     const s = boothStatus(b);
@@ -156,12 +198,20 @@ export default function PhotoboxPage() {
                           </button>
                         </div>
                       </div>
-                      {openSettings === b.id && <BoothSettingsForm key={b.id} booth={b} onSaved={() => void load(ownerId)} />}
+                      {openSettings === b.id && <BoothSettingsForm key={b.id} booth={b} events={events[outlet.id] ?? []} onSaved={() => void load(ownerId)} />}
                       </li>
                     );
                   })}
                 </ul>
               )}
+
+              <EventList
+                events={events[outlet.id] ?? []}
+                blank={blankEvent(outlet)}
+                usage={(id) => boothsOn(id).length}
+                onSave={saveEvent}
+                onDelete={removeEvent}
+              />
             </section>
           );
         })}
