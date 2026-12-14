@@ -39,6 +39,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import Link from 'next/link';
+import { boothHref, dashboardHref, galleryHref } from '@/lib/routes';
 import { useOperatorT } from '@/lib/operatorStrings';
 
 // Seed default fleet booths for offline and development resilience
@@ -438,7 +439,7 @@ export default function AdminDashboardPage() {
 
         <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-paper-line">
           <div className="flex items-start gap-4">
-            <Link href="/" title={t('admin.backToBooth')} aria-label={t('admin.backToBooth')} className="w-11 h-11 rounded border border-paper-control flex items-center justify-center text-ink hover:bg-paper-surface shrink-0">
+            <Link href={boothHref()} title={t('admin.backToBooth')} aria-label={t('admin.backToBooth')} className="w-11 h-11 rounded border border-paper-control flex items-center justify-center text-ink hover:bg-paper-surface shrink-0">
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div>
@@ -497,19 +498,19 @@ export default function AdminDashboardPage() {
         </section>
 
         <nav aria-label="Tools" className="grid grid-cols-2 sm:grid-cols-4 border-y border-paper-line divide-x divide-paper-line">
-          <Link href="/admin/devices" className="p-5 flex flex-col gap-1 no-underline hover:bg-paper-surface">
+          <Link href={dashboardHref("/devices")} className="p-5 flex flex-col gap-1 no-underline hover:bg-paper-surface">
             <span className="text-[16px] font-medium">{t('admin.tool.hardware')}</span>
             <span className="text-[14px] text-muted">{t('admin.tool.hardwareSub')}</span>
           </Link>
-          <Link href="/admin/vouchers" className="p-5 flex flex-col gap-1 no-underline hover:bg-paper-surface">
+          <Link href={dashboardHref("/vouchers")} className="p-5 flex flex-col gap-1 no-underline hover:bg-paper-surface">
             <span className="text-[16px] font-medium">{t('admin.tool.vouchers')}</span>
             <span className="text-[14px] text-muted">{t('admin.tool.vouchersSub')}</span>
           </Link>
-          <Link href="/admin/pos" className="p-5 flex flex-col gap-1 no-underline hover:bg-paper-surface">
+          <Link href={dashboardHref("/pos")} className="p-5 flex flex-col gap-1 no-underline hover:bg-paper-surface">
             <span className="text-[16px] font-medium">{t('admin.tool.shop')}</span>
             <span className="text-[14px] text-muted">{t('admin.tool.shopSub')}</span>
           </Link>
-          <Link href="/live" target="_blank" className="p-5 flex flex-col gap-1 no-underline hover:bg-paper-surface">
+          <Link href={dashboardHref("/live")} target="_blank" className="p-5 flex flex-col gap-1 no-underline hover:bg-paper-surface">
             <span className="text-[16px] font-medium">{t('admin.tool.venue')}</span>
             <span className="text-[14px] text-muted">{t('admin.tool.venueSub')}</span>
           </Link>
@@ -643,7 +644,7 @@ export default function AdminDashboardPage() {
                     <button type="button" onClick={() => handleDownloadImage(s.compositeUrl, s.id)} aria-label={t('admin.downloadStripId', { id: s.id })} title={t('admin.downloadStrip')} className="w-10 h-10 rounded border border-paper-control flex items-center justify-center hover:bg-paper-surface cursor-pointer">
                       <Download className="w-4 h-4" />
                     </button>
-                    <Link href={`/gallery/${s.id}`} target="_blank" aria-label={t('admin.openGalleryId', { id: s.id })} title={t('admin.openGallery')}className="w-10 h-10 rounded border border-paper-control flex items-center justify-center hover:bg-paper-surface">
+                    <Link href={galleryHref(s.id)} target="_blank" aria-label={t('admin.openGalleryId', { id: s.id })} title={t('admin.openGallery')}className="w-10 h-10 rounded border border-paper-control flex items-center justify-center hover:bg-paper-surface">
                       <ExternalLink className="w-4 h-4" />
                     </Link>
                   </div>

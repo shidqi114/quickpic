@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { PhotoSession } from '@/types/photobooth';
 import { uploadToCloudinary } from '@/lib/cloudinary';
+import { guestGalleryUrl } from '@/lib/routes';
 
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -183,10 +184,7 @@ export const PUBLIC_GALLERY_BASE_URL =
   'https://quickpic-olive.vercel.app';
 
 export function resolveGuestGalleryUrl(sessionId: string, cloudinaryUrl?: string): string {
-  const base = PUBLIC_GALLERY_BASE_URL.replace(/\/+$/, '');
-  return cloudinaryUrl
-    ? `${base}/gallery/${sessionId}?img=${encodeURIComponent(cloudinaryUrl)}`
-    : `${base}/gallery/${sessionId}`;
+  return guestGalleryUrl(sessionId, cloudinaryUrl, PUBLIC_GALLERY_BASE_URL);
 }
 
 /**
@@ -226,9 +224,7 @@ export async function savePhotoSession(
   }
 
   // 2. Resolve public guest gallery URL (externally reachable by guest mobile phones scanning QR)
-  const guestUrl = cloudinaryUrl
-    ? `${PUBLIC_GALLERY_BASE_URL.replace(/\/+$/, '')}/gallery/${session.id}?img=${encodeURIComponent(cloudinaryUrl)}`
-    : `${PUBLIC_GALLERY_BASE_URL.replace(/\/+$/, '')}/gallery/${session.id}`;
+  const guestUrl = guestGalleryUrl(session.id, cloudinaryUrl, PUBLIC_GALLERY_BASE_URL);
 
   const extendedSession: ExtendedPhotoSession = {
     ...session,

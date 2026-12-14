@@ -6,6 +6,7 @@ import { INITIAL_VOUCHERS } from '@/lib/constants';
 import { useOperatorT } from '@/lib/operatorStrings';
 import { Plus, ArrowLeft, Trash2 } from 'lucide-react';
 import Link from 'next/link';
+import { dashboardHref } from '@/lib/routes';
 
 export default function VoucherManagerPage() {
   const { t } = useOperatorT();
@@ -56,7 +57,7 @@ export default function VoucherManagerPage() {
       <div className="max-w-5xl mx-auto px-5 md:px-10 py-8 flex flex-col gap-8">
         <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-paper-line">
           <div className="flex items-start gap-4">
-            <Link href="/admin" aria-label={t('vouchers.back')} className="w-11 h-11 rounded border border-paper-control flex items-center justify-center hover:bg-paper-surface shrink-0">
+            <Link href={dashboardHref()} aria-label={t('vouchers.back')} className="w-11 h-11 rounded border border-paper-control flex items-center justify-center hover:bg-paper-surface shrink-0">
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div>

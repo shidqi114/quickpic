@@ -5,6 +5,7 @@ import { getRecentSessions } from '@/lib/firebase';
 import { PhotoSession } from '@/types/photobooth';
 import { ArrowLeft, RefreshCw, Maximize, Play, Pause } from 'lucide-react';
 import Link from 'next/link';
+import { dashboardHref } from '@/lib/routes';
 
 export default function LiveSlideshowPage() {
   const [sessions, setSessions] = useState<PhotoSession[]>([]);
@@ -52,7 +53,7 @@ export default function LiveSlideshowPage() {
   return (
     <main className="min-h-screen bg-stage text-stage-ink font-display flex flex-col select-none overflow-hidden">
       <header className="flex items-center justify-between gap-4 px-6 md:px-10 py-6">
-        <Link href="/" className="flex items-center gap-2 h-11 px-4 rounded border border-stage-muted/50 text-[16px] text-stage-ink no-underline hover:bg-white/10">
+        <Link href={dashboardHref()} className="flex items-center gap-2 h-11 px-4 rounded border border-stage-muted/50 text-[16px] text-stage-ink no-underline hover:bg-white/10">
           <ArrowLeft className="w-4 h-4" /> Back to booth
         </Link>
 

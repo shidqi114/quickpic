@@ -57,7 +57,7 @@ users/{userId} (Vendor Owner Account)
 
 ## 🔄 4. Kiosk State Machine Flow
 
-The kiosk interface in [`src/app/page.tsx`](file:///Users/fikruhelmi/.gemini/antigravity/worktrees/Quickpic/daily_task_reporting/src/app/page.tsx) operates as a strict state machine:
+The kiosk interface in [`src/app/booth/page.tsx`](file:///Users/fikruhelmi/.gemini/antigravity/worktrees/Quickpic/daily_task_reporting/src/app/page.tsx) operates as a strict state machine:
 
 ```mermaid
 flowchart TD
@@ -81,7 +81,7 @@ flowchart TD
 3. **Uneven Split-Screen Editor ([`SplitScreenFrameEditor.tsx`](file:///Users/fikruhelmi/.gemini/antigravity/worktrees/Quickpic/daily_task_reporting/src/components/ui/SplitScreenFrameEditor.tsx)):**
    - Left 35%: Full strip preview with highlight around the active editing slot.
    - Right 65%: Workspace with photo filters and Canva-style sticker engine ([`StickerCanvasLayer.tsx`](file:///Users/fikruhelmi/.gemini/antigravity/worktrees/Quickpic/daily_task_reporting/src/components/ui/StickerCanvasLayer.tsx)) featuring rotation stem handles, 4-corner scale controls, duplicate, and delete buttons.
-4. **Cloudinary QR Sharing:** Composited strip images upload to Cloudinary, resolving an externally reachable URL (`/gallery/[id]?img=...`) for instant guest smartphone downloads.
+4. **Cloudinary QR Sharing:** Composited strip images upload to Cloudinary, resolving an externally reachable URL (`/g/[id]?img=...`) for instant guest smartphone downloads.
 
 ---
 
@@ -95,9 +95,10 @@ flowchart TD
 ├── next.config.ts             # Next.js configuration
 ├── src/
 │   ├── app/
-│   │   ├── page.tsx           # Main photobooth kiosk state machine & coordinator
-│   │   ├── admin/             # Vendor fleet management & telemetry dashboard
-│   │   ├── gallery/[id]/      # Mobile guest photo strip retrieval & download page
+│   │   ├── page.tsx           # Redirects: Electron → /booth, browsers → /dashboard
+│   │   ├── booth/page.tsx     # Main photobooth kiosk state machine & coordinator
+│   │   ├── dashboard/         # Owner dashboard (fleet, vouchers, devices, pos, live)
+│   │   ├── g/[id]/            # Mobile guest photo strip retrieval & download page
 │   │   └── api/
 │   │       ├── upload/        # High-speed Cloudinary image upload route
 │   │       ├── hardware/      # DNP print dispatch & status route
@@ -116,6 +117,7 @@ flowchart TD
 │   │   ├── firebase.ts        # Firebase Auth, Cloud Firestore multi-outlet/event API & cache
 │   │   ├── cloudinary.ts      # Cloudinary CDN client & guest URL resolution
 │   │   ├── slotDetector.ts    # AI & canvas template slot auto-detection algorithm
+│   │   ├── routes.ts          # Paths and base URLs for /booth, /dashboard, /g/[id]
 │   │   ├── compositor.ts      # Canvas-based photo strip compositor & sticker renderer
 │   │   ├── constants.ts       # Preset frame templates & sticker catalogs
 │   │   └── hardware/

@@ -1,3 +1,4 @@
+import { guestGalleryUrl } from '@/lib/routes';
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import {
   getFirestore,
@@ -633,11 +634,7 @@ export function saveLocalSession(session: ExtendedPhotoSession): void {
   }
 }
 
-export const PUBLIC_GALLERY_ORIGIN = (
-  process.env.NEXT_PUBLIC_PUBLIC_GALLERY_URL ||
-  process.env.NEXT_PUBLIC_APP_URL ||
-  'https://quickpic-olive.vercel.app'
-).replace(/\/+$/, '');
+export { PUBLIC_GALLERY_ORIGIN } from '@/lib/routes';
 
 export async function savePhotoSession(
   session: ExtendedPhotoSession,
@@ -670,9 +667,7 @@ export async function savePhotoSession(
     cloudinaryUrl = session.compositeUrl;
   }
 
-  const guestUrl = cloudinaryUrl
-    ? `${PUBLIC_GALLERY_ORIGIN}/gallery/${session.id}?img=${encodeURIComponent(cloudinaryUrl)}`
-    : `${PUBLIC_GALLERY_ORIGIN}/gallery/${session.id}`;
+  const guestUrl = guestGalleryUrl(session.id, cloudinaryUrl);
 
   const extendedSession: ExtendedPhotoSession = {
     ...session,

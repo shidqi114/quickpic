@@ -75,7 +75,7 @@ export function middleware(request: NextRequest) {
   );
 
   // Prevent caching of sensitive API or Admin endpoints
-  if (pathname.startsWith('/api') || pathname.startsWith('/admin')) {
+  if (pathname.startsWith('/api') || pathname.startsWith('/dashboard')) {
     response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     response.headers.set('Pragma', 'no-cache');
     response.headers.set('Expires', '0');

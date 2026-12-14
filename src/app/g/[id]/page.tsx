@@ -6,6 +6,7 @@ import { getPhotoSession as getSupabasePhotoSession, getLocalSessions as getSupa
 import { getPhotoSession as getFirebasePhotoSession } from '@/lib/firebase';
 import { PhotoSession, WelcomeLanguage } from '@/types/photobooth';
 import Link from 'next/link';
+import { boothHref } from '@/lib/routes';
 import confetti from 'canvas-confetti';
 
 const COPY: Record<WelcomeLanguage, {
@@ -296,7 +297,7 @@ export default function GuestGalleryPage() {
           >
             {retrying ? copy.retrying : copy.retry}
           </button>
-          <Link href="/" className="h-14 rounded border border-paper-control text-[18px] flex items-center justify-center no-underline">
+          <Link href={boothHref()} className="h-14 rounded border border-paper-control text-[18px] flex items-center justify-center no-underline">
             {copy.back}
           </Link>
         </div>
@@ -313,7 +314,7 @@ export default function GuestGalleryPage() {
     <main className="min-h-screen bg-paper text-ink font-display select-none">
       <div className="max-w-md mx-auto px-5 py-6 flex flex-col gap-6 min-h-screen">
         <header className="flex items-center justify-between">
-          <Link href="/" className="text-[16px] text-muted no-underline">{copy.back}</Link>
+          <Link href={boothHref()} className="text-[16px] text-muted no-underline">{copy.back}</Link>
           <span className="text-[16px] font-semibold tracking-tight">{copy.footer}</span>
         </header>
 

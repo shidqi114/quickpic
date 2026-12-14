@@ -376,6 +376,17 @@ function renderSetupPage(errorMessage = null) {
   `;
 }
 
+// The kiosk lives at /booth; a bare origin (dev server or saved URL) opens it there.
+function boothUrl(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/' || parsed.pathname === '') parsed.pathname = '/booth';
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 async function loadPhotobooth() {
   if (!mainWindow) return;
 
@@ -385,14 +396,14 @@ async function loadPhotobooth() {
     ? await checkUrlRunning('http://localhost:3000')
     : await waitForLocalDevServer('http://localhost:3000');
   if (isLocalDevRunning) {
-    console.log('[Electron] Loading local Next.js dev server on http://localhost:3000');
-    mainWindow.loadURL('http://localhost:3000');
+    console.log('[Electron] Loading local Next.js dev server on http://localhost:3000/booth');
+    mainWindow.loadURL(boothUrl('http://localhost:3000'));
     return;
   }
 
   // 2. Default to production Vercel URL
   const DEFAULT_PRODUCTION_URL = 'https://quickpic-olive.vercel.app';
-  const targetUrl = process.env.APP_URL || getSavedAppUrl() || DEFAULT_PRODUCTION_URL;
+  const targetUrl = boothUrl(process.env.APP_URL || getSavedAppUrl() || DEFAULT_PRODUCTION_URL);
 
   console.log(`[Electron] Loading photobooth at ${targetUrl}`);
   mainWindow.loadURL(targetUrl).catch((err) => {
