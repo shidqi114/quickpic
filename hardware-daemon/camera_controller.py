@@ -22,6 +22,17 @@ class CanonCameraController:
         self._last_detect = 0.0
         self._last_ptp_release = 0.0
 
+        # Continuous live view: one long-running `gphoto2 --capture-movie --stdout`
+        # process keeps the camera session open and streams MJPEG (~15-20 fps on an
+        # EOS R100) instead of reconnecting for every single frame (~1 fps).
+        self._live_proc: Optional[subprocess.Popen] = None
+        self._live_lock = threading.Lock()
+        self._frame_cond = threading.Condition()
+        self._latest_frame: Optional[bytes] = None
+        self._frame_seq = 0
+        self._last_frame_time = 0.0
+        self._last_client_time = 0.0
+
         # Camera Configuration Profiles
         self.liveview_config = {
             "iso": "1600",
@@ -79,6 +90,9 @@ class CanonCameraController:
         return None
 
     def _gphoto(self, args, timeout, text=True):
+        # Any command other than auto-detect needs the camera to itself
+        if args and args[0] != "--auto-detect":
+            self.stop_liveview()
         with self._usb_lock:
             return subprocess.run(["gphoto2", *args], capture_output=True, text=text, timeout=timeout)
 
@@ -86,6 +100,10 @@ class CanonCameraController:
         """Detect connected Canon camera via USB. Results are cached for a few
         seconds so frequent UI polling does not hammer the USB bus."""
         now = time.time()
+        if self.liveview_active():
+            # Frames are arriving right now, so the camera is clearly connected;
+            # don't poke the USB bus while live view owns it.
+            return {"connected": True, "model": self.camera_model, "driver": "gphoto2", "liveview": True}
         if not force and self._last_status and now - self._last_detect < 3:
             return self._last_status
 
@@ -156,15 +174,122 @@ class CanonCameraController:
         cfg = self.liveview_config
         self.set_camera_hardware_config(cfg["iso"], cfg["shutter_speed"], cfg["white_balance"])
 
-    def get_preview_frame(self) -> Optional[bytes]:
-        """Capture single live preview frame from camera sensor"""
-        if self.use_gphoto and self.is_connected:
+    # ------------------------------------------------------------------
+    # Continuous live view
+    # ------------------------------------------------------------------
+    def liveview_active(self) -> bool:
+        return (self._live_proc is not None and self._live_proc.poll() is None
+                and time.time() - self._last_frame_time < 3)
+
+    def start_liveview(self) -> bool:
+        """Start the long-running live view process if it isn't running."""
+        if not self.use_gphoto:
+            return False
+        with self._live_lock:
+            if self._live_proc is not None and self._live_proc.poll() is None:
+                return True
+            self._release_ptp_lock()
+            with self._usb_lock:
+                try:
+                    proc = subprocess.Popen(
+                        ["gphoto2", "--capture-movie", "--stdout"],
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+                except Exception as e:
+                    print(f"[Camera] Could not start live view: {e}")
+                    return False
+            self._live_proc = proc
+            self._last_client_time = time.time()
+            threading.Thread(target=self._read_liveview, args=(proc,), daemon=True).start()
+            print("[Camera] Live view started")
+            return True
+
+    def stop_liveview(self):
+        with self._live_lock:
+            proc = self._live_proc
+            self._live_proc = None
+        if proc is None:
+            return
+        if proc.poll() is None:
+            proc.terminate()  # gphoto2 ends the movie capture cleanly on SIGTERM
             try:
-                res = self._gphoto(["--capture-preview", "--stdout"], timeout=4, text=False)
-                if res.returncode == 0 and len(res.stdout) > 100:
-                    return res.stdout
-            except Exception:
-                pass
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2)
+        self._last_frame_time = 0.0
+        print("[Camera] Live view stopped")
+
+    def _read_liveview(self, proc: subprocess.Popen):
+        """Split gphoto2's MJPEG output into JPEG frames and publish the latest one."""
+        buf = bytearray()
+        stdout = proc.stdout
+        while stdout is not None:
+            chunk = stdout.read(256 * 1024)
+            if not chunk:
+                break  # process exited (stopped, or camera unplugged / switched off)
+            buf += chunk
+            while True:
+                start = buf.find(b"\xff\xd8")
+                if start < 0:
+                    buf.clear()
+                    break
+                end = buf.find(b"\xff\xd9", start + 2)
+                if end < 0:
+                    if start > 0:
+                        del buf[:start]
+                    break
+                frame = bytes(buf[start:end + 2])
+                del buf[:end + 2]
+                with self._frame_cond:
+                    self._latest_frame = frame
+                    self._frame_seq += 1
+                    self._last_frame_time = time.time()
+                    self._frame_cond.notify_all()
+            # Release the camera when nobody has watched for a while (saves battery,
+            # lets the sensor cool and frees USB for status checks).
+            if time.time() - self._last_client_time > 15:
+                print("[Camera] Live view idle, releasing camera")
+                threading.Thread(target=self.stop_liveview, daemon=True).start()
+                break
+        if self._live_proc is proc:
+            with self._live_lock:
+                if self._live_proc is proc:
+                    self._live_proc = None
+        with self._frame_cond:
+            self._frame_cond.notify_all()
+
+    def wait_for_frame(self, after_seq: int, timeout: float = 5.0):
+        """Block until a frame newer than after_seq arrives. Returns (seq, frame) or (after_seq, None)."""
+        self._last_client_time = time.time()
+        if not (self._live_proc is not None and self._live_proc.poll() is None):
+            if not self.start_liveview():
+                return after_seq, None
+        deadline = time.time() + timeout
+        with self._frame_cond:
+            while self._frame_seq <= after_seq:
+                remaining = deadline - time.time()
+                if remaining <= 0 or self._live_proc is None:
+                    return after_seq, None
+                self._frame_cond.wait(remaining)
+            return self._frame_seq, self._latest_frame
+
+    def get_preview_frame(self) -> Optional[bytes]:
+        """Latest live view frame (starts live view on first use)."""
+        if not self.use_gphoto:
+            return None
+        if self.liveview_active() and self._latest_frame:
+            self._last_client_time = time.time()
+            return self._latest_frame
+        _, frame = self.wait_for_frame(self._frame_seq, timeout=6)
+        if frame:
+            return frame
+        # Fallback: single preview grab (older bodies without movie-mode live view)
+        try:
+            res = self._gphoto(["--capture-preview", "--stdout"], timeout=4, text=False)
+            if res.returncode == 0 and len(res.stdout) > 100:
+                return res.stdout
+        except Exception:
+            pass
         return None
 
     def trigger_flash_capture(self, save_path: Optional[str] = None) -> Dict[str, Any]:

@@ -101,16 +101,18 @@ def stream_camera():
         raise HTTPException(status_code=503, detail="No Canon camera connected")
 
     def frame_generator():
+        # Push each new frame from the shared continuous live view as soon as it arrives
+        seq = 0
         misses = 0
-        while misses < 50:  # give up after ~50 consecutive empty frames (camera unplugged)
-            frame = canon_camera.get_preview_frame()
+        while misses < 3:  # ~15 s without frames: camera unplugged / switched off
+            seq, frame = canon_camera.wait_for_frame(seq, timeout=5)
             if frame:
                 misses = 0
                 yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+                       b'Content-Type: image/jpeg\r\n'
+                       b'Content-Length: ' + str(len(frame)).encode() + b'\r\n\r\n' + frame + b'\r\n')
             else:
                 misses += 1
-            time.sleep(0.04) # ~25 FPS
     return StreamingResponse(frame_generator(), media_type="multipart/x-mixed-replace; boundary=frame")
 
 @app.get("/camera/preview")
