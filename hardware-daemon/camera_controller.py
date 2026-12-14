@@ -44,12 +44,23 @@ class CanonCameraController:
             "aperture": "f/4.0"
         }
 
+        # Settings for the real shot. The defaults suit a booth lit by continuous
+        # light: auto ISO keeps the exposure short (ISO 100 without a strobe meant
+        # 0.4 s, blurry shots) and the shutter speed is left to the mode dial (Av
+        # and P reject it, which used to cost a failed USB call per shot). With a
+        # studio strobe, set iso / shutter_speed / white_balance through
+        # /camera/settings. drive_mode "Single" turns off the camera's self-timer:
+        # with "Timer 2 sec" on, every shot fired 2 s late.
         self.flash_capture_config = {
-            "iso": "100",
-            "shutter_speed": "1/125",  # Studio strobe sync speed
-            "white_balance": "Flash",
-            "aperture": "f/8.0"
+            "iso": "Auto",
+            "shutter_speed": "",
+            "white_balance": "Auto",
+            "aperture": "f/8.0",
+            "drive_mode": "Single",
         }
+        # Settings the camera refused (e.g. shutter speed in Av); not sent again
+        # until the profile changes, so a refusal costs one retry, not one per shot.
+        self._rejected_config: Dict[str, str] = {}
 
         self.detect_camera()
 
@@ -100,6 +111,75 @@ class CanonCameraController:
             if args and args[0] != "--auto-detect":
                 self.stop_liveview()
             return subprocess.run(["gphoto2", *args], capture_output=True, text=text, timeout=timeout)
+
+    @staticmethod
+    def _jpeg_complete(path: str) -> bool:
+        try:
+            if os.path.getsize(path) < 1024:
+                return False
+            with open(path, "rb") as f:
+                f.seek(-2, os.SEEK_END)
+                return f.read(2) == b"\xff\xd9"
+        except OSError:
+            return False
+
+    def _gphoto_shot(self, args, output_file: str, timeout: float):
+        """Run a capture command and return as soon as the photo is on disk.
+
+        After saving the photo, gphoto2 still deletes it from the camera's RAM
+        and closes the session, ~3 s on an EOS R100. That tail runs in the
+        background, still holding the USB lock, so live view resumes after it.
+        Returns (photo_saved, gphoto2 output).
+        """
+        self._usb_lock.acquire()
+        handed_off = False
+        self._capturing = True
+        try:
+            self.stop_liveview()
+            proc = subprocess.Popen(["gphoto2", *args], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True)
+            output = []
+            saving = threading.Event()
+
+            def read_output():
+                for line in proc.stdout:
+                    output.append(line)
+                    if "Saving file as" in line:
+                        saving.set()
+            reader = threading.Thread(target=read_output, daemon=True)
+            reader.start()
+
+            deadline = time.time() + timeout
+            while True:
+                if saving.is_set() and self._jpeg_complete(output_file):
+                    break
+                if proc.poll() is not None:
+                    reader.join(1)
+                    break
+                if time.time() > deadline:
+                    proc.kill()
+                    proc.wait()
+                    raise subprocess.TimeoutExpired(proc.args, timeout)
+                time.sleep(0.02)
+
+            if proc.poll() is None:
+                def finish():
+                    try:
+                        proc.wait(timeout=max(5.0, deadline - time.time()))
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+                    finally:
+                        self._capturing = False
+                        self._usb_lock.release()
+                threading.Thread(target=finish, daemon=True).start()
+                handed_off = True
+                return True, "".join(output)
+            return (proc.returncode == 0 and self._jpeg_complete(output_file)), "".join(output)
+        finally:
+            if not handed_off:
+                self._capturing = False
+                self._usb_lock.release()
 
     def detect_camera(self, force: bool = False) -> Dict[str, Any]:
         """Detect connected Canon camera via USB. Results are cached for a few
@@ -160,9 +240,10 @@ class CanonCameraController:
     def update_settings(self, profile: str, settings: Dict[str, str]) -> Dict[str, Any]:
         """Update Liveview or Flash Capture camera settings"""
         target = self.liveview_config if profile == "liveview" else self.flash_capture_config
-        for key in ["iso", "shutter_speed", "white_balance", "aperture"]:
+        for key in ["iso", "shutter_speed", "white_balance", "aperture", "drive_mode"]:
             if key in settings:
                 target[key] = settings[key]
+        self._rejected_config.clear()
 
         print(f"[Camera] Updated {profile} profile: {target}")
         return {"status": "success", "profile": profile, "settings": target}
@@ -311,9 +392,11 @@ class CanonCameraController:
             "iso": cfg.get("iso"),
             "shutterspeed": cfg.get("shutter_speed"),
             "whitebalance": cfg.get("white_balance"),
+            "drivemode": cfg.get("drive_mode"),
         }
         return {k: v for k, v in wanted.items()
-                if v and self._applied_config.get(k) != v}
+                if v and self._applied_config.get(k) != v
+                and self._rejected_config.get(k) != v}
 
     def trigger_flash_capture(self, save_path: Optional[str] = None) -> Dict[str, Any]:
         """
@@ -323,8 +406,8 @@ class CanonCameraController:
         already has, and they go in the same gphoto2 call as the shot (one USB
         session instead of three). Settings are not switched back afterwards: live
         view runs in movie mode and exposes on its own, so the next shot doesn't
-        have to pay for changing them again. About 5 s on an EOS R100, most of
-        which is the camera focusing.
+        have to pay for changing them again. On an EOS R100 the shutter fires
+        about 1 s after the call starts and the photo is back ~2 s after it.
         """
         flash_cfg = self.flash_capture_config
         temp_file = save_path is None
@@ -343,25 +426,23 @@ class CanonCameraController:
                      f"--filename={output_file}"]
 
         error = None
-        self._capturing = True
         try:
-            res = self._gphoto(set_args + shot_args, timeout=25)
-            if res.returncode == 0 and os.path.exists(output_file):
+            saved, out = self._gphoto_shot(set_args + shot_args, output_file, timeout=25)
+            if saved:
                 self._applied_config.update(changes)
             else:
                 # A setting the current mode dial rejects (e.g. shutter speed in
                 # Av) aborts the whole call; retry the shot without settings.
                 if set_args:
-                    print(f"[Camera] Settings rejected, shooting as-is: {res.stderr.strip()[-200:]}")
-                    res = self._gphoto(shot_args, timeout=25)
-                if res.returncode != 0:
-                    error = (res.stderr or "").strip()[-300:] or "Capture failed"
+                    print(f"[Camera] Settings rejected, shooting as-is: {out.strip()[-200:]}")
+                    self._rejected_config.update(changes)
+                    saved, out = self._gphoto_shot(shot_args, output_file, timeout=25)
+                if not saved:
+                    error = out.strip()[-300:] or "Capture failed"
         except subprocess.TimeoutExpired:
             error = "Camera did not respond in time"
         except Exception as e:
             error = str(e)
-        finally:
-            self._capturing = False
 
         image_base64 = None
         if os.path.exists(output_file):

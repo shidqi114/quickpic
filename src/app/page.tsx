@@ -189,6 +189,7 @@ export default function PhotoboothKioskPage() {
   // Active timers & sequence control
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const sequenceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const dslrShutterTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isAutoSequenceRef = useRef<boolean>(false);
   // Bumped whenever a capture starts or timers are cleared, so a slow Canon shot
   // that finishes after the guest cancelled or retook doesn't land in a slot.
@@ -239,6 +240,10 @@ export default function PhotoboothKioskPage() {
     if (sequenceTimeoutRef.current) {
       clearTimeout(sequenceTimeoutRef.current);
       sequenceTimeoutRef.current = null;
+    }
+    if (dslrShutterTimeoutRef.current) {
+      clearTimeout(dslrShutterTimeoutRef.current);
+      dslrShutterTimeoutRef.current = null;
     }
     if (reviewIntervalRef.current) {
       clearInterval(reviewIntervalRef.current);
@@ -300,6 +305,11 @@ export default function PhotoboothKioskPage() {
   // Longest side of a full-size Canon photo kept for the strip. 2400 px covers a
   // 4x6" print slot at 300 dpi while keeping each photo around 1 MB in memory.
   const DSLR_PHOTO_MAX_EDGE = 2400;
+
+  // The Canon's shutter fires about 1 s after the daemon is asked for a photo
+  // (live view stops, the camera focuses, then releases), so the request goes
+  // out this long before the countdown reaches 0 and the shot lands on "0".
+  const DSLR_SHUTTER_LEAD_MS = 1000;
 
   const isDslrStreamActive = (): boolean => {
     const dslrImg = document.getElementById('dslr-liveview-stream') as HTMLImageElement | null;
@@ -385,12 +395,18 @@ export default function PhotoboothKioskPage() {
     let count = operatorSettings.countdownSeconds || 3;
     setCountdown(count);
 
-    // The Canon needs ~5 s to focus, shoot and download, so its shutter is
-    // triggered as the countdown starts and the result is awaited at 0. Live
-    // view pauses meanwhile (the camera can't stream while it shoots).
-    const pendingDslrPhoto: Promise<string | null> = isDslrStreamActive()
-      ? captureFullSizeDslrPhoto()
-      : Promise.resolve(null);
+    // Live view keeps running through the countdown; the Canon is asked for its
+    // photo DSLR_SHUTTER_LEAD_MS before 0 so the shutter fires on "0". The
+    // photo itself comes back ~1 s later and is awaited at 0.
+    let pendingDslrPhoto: Promise<string | null> = Promise.resolve(null);
+    if (isDslrStreamActive()) {
+      pendingDslrPhoto = new Promise((resolve) => {
+        dslrShutterTimeoutRef.current = setTimeout(() => {
+          dslrShutterTimeoutRef.current = null;
+          captureFullSizeDslrPhoto().then(resolve, () => resolve(null));
+        }, Math.max(0, count * 1000 - DSLR_SHUTTER_LEAD_MS));
+      });
+    }
 
     const video = document.querySelector('video') as HTMLVideoElement | null;
     if (video && video.srcObject) {
@@ -420,7 +436,7 @@ export default function PhotoboothKioskPage() {
         }
 
         // The live-view frame is grabbed at the shutter sound and kept as the
-        // fallback if the Canon photo started with the countdown fails.
+        // fallback if the Canon photo fails.
         const liveFrame = captureFrameFromVideo();
         const [fullSizeFrame, liveUrl] = await Promise.all([
           pendingDslrPhoto,
