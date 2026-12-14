@@ -13,7 +13,7 @@
     "electron:dev": "concurrently -k \"next dev\" \"wait-on tcp:3000 && electron .\"",
     "electron:dist": "next build && electron-builder --publish never",
     "electron:dist:win": "next build && electron-builder --win --publish never",
-    "electron:dist:mac": "next build && electron-builder --mac --publish never"
+    "electron:dist:mac": "bash hardware-daemon/build-daemon.sh && next build && electron-builder --mac --publish never"
   },
   "dependencies": {
     "@supabase/server": "^1.9.0",
@@ -58,7 +58,13 @@
       "extendInfo": {
         "NSCameraUsageDescription": "QuickPic uses the camera to take photobooth pictures.",
         "NSMicrophoneUsageDescription": "QuickPic may record short live-photo clips with sound."
-      }
+      },
+      "extraResources": [
+        {
+          "from": "hardware-daemon/dist-daemon/quickpic-daemon",
+          "to": "hardware-daemon-bin"
+        }
+      ]
     },
     "win": {
       "target": [
@@ -90,6 +96,9 @@
     "files": [
       "electron/**/*",
       "hardware-daemon/**/*",
+      "!hardware-daemon/.build-venv/**",
+      "!hardware-daemon/build/**",
+      "!hardware-daemon/dist-daemon/**",
       "public/**/*",
       "package.json"
     ],

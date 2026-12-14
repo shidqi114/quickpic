@@ -1,6 +1,6 @@
 # Building GUI Installers for QuickPic Hardware Daemon
 
-This guide explains how to build professional GUI installers for Windows (.exe) and macOS (.dmg).
+This guide explains how to build the Windows (.exe) daemon installer, and how the macOS app bundles the daemon.
 
 ## Windows Installer (.exe)
 
@@ -48,53 +48,19 @@ Edit `installer-windows.nsi` to:
 
 ---
 
-## macOS Installer (.dmg)
+## macOS: built into the QuickPic Photobooth app
 
-### Prerequisites
-- macOS machine (for building the installer)
-- Xcode Command Line Tools: `xcode-select --install`
-- Homebrew: `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`
+macOS no longer has a separate daemon installer. `npm run electron:dist:mac`
+first runs `hardware-daemon/build-daemon.sh`, which freezes the daemon with
+PyInstaller into `hardware-daemon/dist-daemon/quickpic-daemon/` (Python,
+python-gphoto2, libgphoto2 and its camera drivers included). electron-builder
+copies that folder into the app (`Contents/Resources/hardware-daemon-bin`), and
+the app starts it on launch and stops it on quit. The kiosk needs no Python,
+Homebrew or gphoto2.
 
-### Build Steps
-
-1. **Install create-dmg tool:**
-   ```bash
-   brew install create-dmg
-   ```
-
-2. **Build the installer:**
-   ```bash
-   cd hardware-daemon
-   chmod +x create-macos-dmg.sh
-   ./create-macos-dmg.sh
-   ```
-
-3. **Output:**
-   - Creates: `QuickPic-Hardware-Daemon-Installer.dmg`
-   - Size: ~30-50 MB
-
-4. **Distribution:**
-   - Upload `.dmg` to GitHub Releases
-   - Users download and double-click the .dmg
-   - Drag app to Applications folder
-   - Launch from Applications
-
-### What the macOS Installer Does
-
-✅ Creates an app bundle (.app)  
-✅ Auto-detects and installs Python if needed  
-✅ Creates Python virtual environment  
-✅ Installs all Python dependencies  
-✅ Provides easy drag-drop installation  
-✅ Includes built-in launcher script  
-
-### Customization
-
-Edit `create-macos-dmg.sh` to:
-- Change app name (line 16: `APP_DIR`)
-- Modify DMG appearance (line 70+: `create-dmg` options)
-- Update Info.plist version and identifiers
-- Add custom background image
+Build on a Mac with Python 3.10+ (not the Xcode `/usr/bin/python3`; set
+`PYTHON=/path/to/python3` to choose one). The output runs on the build Mac's
+architecture (Apple Silicon → arm64).
 
 ---
 
@@ -126,19 +92,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: hardware-daemon/*.exe
-
-  build-macos-installer:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build macOS DMG
-        run: |
-          cd hardware-daemon
-          ./create-macos-dmg.sh
-      - name: Upload to Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: hardware-daemon/*.dmg
 ```
 
 Then tag releases with `daemon-v2.0.0` to automatically build installers.
@@ -152,10 +105,7 @@ Then tag releases with `daemon-v2.0.0` to automatically build installers.
    # Windows: Open Git Bash and run
    cd hardware-daemon
    makensis installer-windows.nsi
-   
-   # macOS: Run
-   cd hardware-daemon
-   ./create-macos-dmg.sh
+
    ```
 
 2. **Create GitHub Release:**
@@ -184,10 +134,9 @@ Then tag releases with `daemon-v2.0.0` to automatically build installers.
 - **"gphoto2 not found"**: Guide user to sourceforge
 - **Installation fails**: Check NSIS log in install directory
 
-### macOS (.dmg) issues:
-- **"Python not found"**: Script prompts to install via Homebrew
-- **Permissions denied**: Ensure `create-macos-dmg.sh` is executable
-- **DMG won't create**: Verify `create-dmg` is installed
+### macOS app issues:
+- **Camera not found in the packaged app**: check that `Contents/Resources/hardware-daemon-bin/quickpic-daemon` exists, and that EOS Utility / Image Capture are closed
+- **build-daemon.sh fails**: install Python 3.10+ and rerun, or set `PYTHON=`
 
 ---
 
@@ -195,7 +144,7 @@ Then tag releases with `daemon-v2.0.0` to automatically build installers.
 
 Typical installer sizes:
 - **Windows .exe**: 80-150 MB (includes Python runtime option)
-- **macOS .dmg**: 40-80 MB (lightweight, downloads Python on first run)
+- **macOS app .dmg**: ~260 MB (app + bundled daemon, ~45 MB of it the daemon)
 
 To reduce size:
 - Use lightweight Python (Miniconda instead of full Python)

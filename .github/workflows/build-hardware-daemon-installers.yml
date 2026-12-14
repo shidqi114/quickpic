@@ -78,39 +78,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  build-macos-installer:
-    name: Build macOS Installer (.dmg)
-    runs-on: macos-latest
-    continue-on-error: true
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Homebrew & Tools
-        run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install create-dmg || true
-
-      - name: Build macOS DMG
-        run: |
-          cd hardware-daemon
-          chmod +x create-macos-dmg.sh
-          ./create-macos-dmg.sh
-
-      - name: Verify Build
-        run: |
-          ls -lh hardware-daemon/*.dmg
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-installer
-          path: hardware-daemon/*.dmg
-          if-no-files-found: warn
-          retention-days: 7
-
   publish-release:
     name: Publish Release
-    needs: [build-windows-installer, build-macos-installer]
+    needs: [build-windows-installer]
     if: always() && !cancelled() && needs.build-windows-installer.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -167,9 +137,7 @@ jobs:
             - Follow the setup wizard
 
             **macOS Users:**
-            - Download: `QuickPic-Hardware-Daemon-Installer.dmg` (if available)
-            - Double-click to open
-            - Drag app to Applications folder
+            - Install the QuickPic Photobooth app (.dmg); the hardware daemon is built in
 
             ### What's Included
             ✅ Automatic dependency verification (gphoto2, CUPS, Python packages)

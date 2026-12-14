@@ -199,6 +199,12 @@ class _ShellSession:
         self._shell.close()
 
 
+def _gphoto_available() -> bool:
+    """True when the camera can be driven: the bundled python-gphoto2 library
+    (the packaged app ships it) or a gphoto2 command on PATH."""
+    return gp is not None or shutil.which("gphoto2") is not None
+
+
 def _open_session(workdir: str):
     """Open a camera session: the library when available, else the shell.
     QUICKPIC_CAMERA_BACKEND=shell forces the shell."""
@@ -233,7 +239,7 @@ class CanonCameraController:
     def __init__(self):
         self.is_connected = False
         self.camera_model = "Canon DSLR"
-        self.use_gphoto = shutil.which("gphoto2") is not None
+        self.use_gphoto = _gphoto_available()
         self._usb_lock = threading.Lock()
         self._capturing = False
         self._last_status: Optional[Dict[str, Any]] = None
@@ -328,6 +334,15 @@ class CanonCameraController:
             pass
         return None
 
+    def _autodetect(self) -> list:
+        """Names of the cameras gphoto2 can see on USB. Uses the library when
+        it is there (the packaged app has no gphoto2 command), else the command."""
+        if gp is not None:
+            with self._usb_lock:
+                return [name for name, port in gp.Camera.autodetect() if port.startswith("usb:")]
+        res = self._gphoto(["--auto-detect"], timeout=5)
+        return [l.split("  ")[0].strip() for l in res.stdout.split("\n") if "usb:" in l]
+
     def _gphoto(self, args, timeout, text=True):
         with self._usb_lock:
             # Any command other than auto-detect needs the camera to itself. Live
@@ -416,22 +431,21 @@ class CanonCameraController:
         if self.liveview_active() or self._shot_job is not None:
             # Frames are arriving right now, so the camera is clearly connected;
             # don't poke the USB bus while live view owns it.
+            self.is_connected = True
             return {"connected": True, "model": self.camera_model, "driver": "gphoto2", "liveview": True}
         if not force and self._last_status and now - self._last_detect < 3:
             return self._last_status
 
-        self.use_gphoto = shutil.which("gphoto2") is not None
+        self.use_gphoto = _gphoto_available()
         status: Dict[str, Any]
 
         if self.use_gphoto:
             self._release_ptp_lock()
             try:
-                res = self._gphoto(["--auto-detect"], timeout=5)
-                lines = [l for l in res.stdout.split("\n") if "usb:" in l]
-                canon = [l for l in lines if "Canon" in l]
-                if canon or lines:
-                    line = (canon or lines)[0]
-                    self.camera_model = line.split("  ")[0].strip() or "Canon DSLR"
+                cameras = self._autodetect()
+                canon = [name for name in cameras if "Canon" in name]
+                if canon or cameras:
+                    self.camera_model = (canon or cameras)[0] or "Canon DSLR"
                     self.is_connected = True
                     status = {"connected": True, "model": self.camera_model, "driver": "gphoto2"}
                     self._cache(status)

@@ -158,24 +158,41 @@ async function startHardwareDaemon() {
       return;
     }
 
-    const daemonDir = app.isPackaged
-      ? path.join(process.resourcesPath, 'app.asar.unpacked', 'hardware-daemon')
-      : path.join(__dirname, '../hardware-daemon');
+    // The packaged app carries the daemon as a standalone program built by
+    // hardware-daemon/build-daemon.sh (Python, gphoto2 and the camera drivers
+    // included), so the kiosk needs nothing else installed. Without it (dev
+    // mode, or a build that has none for this platform) the Python source runs
+    // with the machine's own python3.
+    const bundledDir = path.join(process.resourcesPath || '', 'hardware-daemon-bin');
+    const bundledBin = path.join(bundledDir, process.platform === 'win32' ? 'quickpic-daemon.exe' : 'quickpic-daemon');
 
-    const appScript = path.join(daemonDir, 'app.py');
-    if (!fs.existsSync(appScript)) {
-      console.warn('[Electron] Hardware daemon script not found at:', appScript);
-      return;
+    if (app.isPackaged && fs.existsSync(bundledBin)) {
+      console.log('[Electron] Starting bundled hardware daemon:', bundledBin);
+      daemonProcess = spawn(bundledBin, [], {
+        cwd: bundledDir,
+        stdio: 'pipe',
+        env: { ...process.env, PYTHONUNBUFFERED: '1' }
+      });
+    } else {
+      const daemonDir = app.isPackaged
+        ? path.join(process.resourcesPath, 'app.asar.unpacked', 'hardware-daemon')
+        : path.join(__dirname, '../hardware-daemon');
+
+      const appScript = path.join(daemonDir, 'app.py');
+      if (!fs.existsSync(appScript)) {
+        console.warn('[Electron] Hardware daemon script not found at:', appScript);
+        return;
+      }
+
+      const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
+
+      daemonProcess = spawn(pythonBin, [appScript], {
+        cwd: daemonDir,
+        stdio: 'pipe',
+        shell: process.platform === 'win32',
+        env: { ...process.env, PYTHONUNBUFFERED: '1' }
+      });
     }
-
-    const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
-
-    daemonProcess = spawn(pythonBin, [appScript], {
-      cwd: daemonDir,
-      stdio: 'pipe',
-      shell: process.platform === 'win32',
-      env: { ...process.env, PYTHONUNBUFFERED: '1' }
-    });
 
     daemonProcess.stdout?.on('data', (data) => {
       console.log(`[Daemon STDOUT]: ${data}`);
@@ -332,7 +349,7 @@ function renderSetupPage(errorMessage = null) {
 
         <button id="connectBtn" onclick="handleConnect()">Launch Photobooth</button>
 
-        <p class="hint">Canon DSLR companion daemon runs locally on port 8000 when Python is installed.</p>
+        <p class="hint">The Canon DSLR and printer service starts with the app on port 8000.</p>
       </div>
 
       <script>

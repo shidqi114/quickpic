@@ -11,6 +11,16 @@ import psutil
 import time
 import os
 
+# A desktop app can start us with a short PATH. The camera and printer code calls
+# system tools by name (ioreg, killall, lpstat, lpr), and the gphoto2 command-line
+# fallback may live in Homebrew, so make sure those folders are searched.
+if os.name == "posix":
+    _path = os.environ.get("PATH", "").split(os.pathsep)
+    for _dir in ("/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin", "/opt/homebrew/bin"):
+        if _dir not in _path:
+            _path.append(_dir)
+    os.environ["PATH"] = os.pathsep.join(p for p in _path if p)
+
 from camera_controller import canon_camera
 from dnp_spooler import dnp_spooler
 
@@ -194,6 +204,12 @@ def get_device_telemetry():
     }
 
 if __name__ == "__main__":
+    import sys
     import uvicorn
     print("[QuickPic] Starting hardware companion service on port 8000...")
-    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)
+    if getattr(sys, "frozen", False):
+        # Packaged inside the desktop app: no auto-reload, and only this computer may
+        # reach the camera and printer (no firewall prompt on macOS either).
+        uvicorn.run(app, host="127.0.0.1", port=8000)
+    else:
+        uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)

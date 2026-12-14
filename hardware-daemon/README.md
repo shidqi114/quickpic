@@ -20,10 +20,8 @@ Download and run the GUI installer for your platform:
 - Follow the wizard (all dependencies installed automatically)
 
 **macOS:**
-- Download: `QuickPic-Hardware-Daemon-Installer.dmg` from GitHub Releases
-- Double-click to open
-- Drag app to Applications folder
-- Launch from Applications
+- Install the QuickPic Photobooth app (.dmg). The daemon is built into it and
+  starts with the app; nothing else to install.
 
 ### Command-Line Installation (For Developers)
 
@@ -39,10 +37,10 @@ sudo ./install-linux.sh
 **macOS:**
 ```bash
 cd hardware-daemon
-chmod +x install-macos.sh
-./install-macos.sh
-./start-daemon.sh
+pip3 install -r requirements.txt gphoto2   # python-gphoto2 bundles libgphoto2
+python3 app.py
 ```
+To build the standalone daemon the app ships with: `bash build-daemon.sh`.
 
 **Windows:**
 ```cmd
