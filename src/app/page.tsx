@@ -81,7 +81,7 @@ const DEFAULT_OPERATOR_SETTINGS: ExtendedOperatorSettings = {
   eventDate: 'OCT 2026',
   eventHashtag: '#QuickPicBooth',
   layout: 'strip-3',
-  countdownSeconds: 3,
+  countdownSeconds: 5,
   showFlashEffect: true,
   playAudioCues: true,
   selectedFilter: 'none',
@@ -306,11 +306,11 @@ export default function PhotoboothKioskPage() {
   // 4x6" print slot at 300 dpi while keeping each photo around 1 MB in memory.
   const DSLR_PHOTO_MAX_EDGE = 2400;
 
-  // Measured on an EOS R100: with live view running, the shutter fires ~1.7 s
-  // after the daemon is asked for a photo (live view stops, the camera leaves
-  // live-view mode, focuses, then releases). The request goes out this long
-  // before the countdown reaches 0 so the shot lands on "0".
-  const DSLR_SHUTTER_LEAD_MS = 1700;
+  // Measured on an EOS R100: the daemon fires the shutter inside the running
+  // live view session, ~0.8 s after it is asked for a photo (focus, then
+  // release). The request goes out this long before the countdown reaches 0 so
+  // the shot lands on "0"; live view keeps running until then.
+  const DSLR_SHUTTER_LEAD_MS = 800;
 
   const isDslrStreamActive = (): boolean => {
     const dslrImg = document.getElementById('dslr-liveview-stream') as HTMLImageElement | null;
@@ -393,12 +393,12 @@ export default function PhotoboothKioskPage() {
     const activeSlot = topEmpty !== -1 ? topEmpty : preferredSlot;
     setCurrentShotIndex(activeSlot);
 
-    let count = operatorSettings.countdownSeconds || 3;
+    let count = operatorSettings.countdownSeconds || 5;
     setCountdown(count);
 
     // Live view keeps running through the countdown; the Canon is asked for its
     // photo DSLR_SHUTTER_LEAD_MS before 0 so the shutter fires on "0". The
-    // photo itself comes back ~1 s later and is awaited at 0.
+    // photo itself comes back ~1.5 s after 0.
     let pendingDslrPhoto: Promise<string | null> = Promise.resolve(null);
     if (isDslrStreamActive()) {
       pendingDslrPhoto = new Promise((resolve) => {

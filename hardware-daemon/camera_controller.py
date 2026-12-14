@@ -8,9 +8,98 @@ import subprocess
 import shutil
 import time
 import os
+import re
+import select
 import sys
+import tempfile
 import threading
-from typing import Dict, Any, Optional
+import pty
+from typing import Dict, Any, Optional, Tuple
+
+_PROMPT = b"} /> "  # end of the gphoto2 shell prompt: "gphoto2: {<cwd>} /> "
+
+
+class _GphotoShell:
+    """One `gphoto2 --shell` process on a pseudo-terminal: a single camera
+    session that runs commands one after another without reconnecting. (On a
+    pipe gphoto2 buffers its output, so the end of a command can't be seen.)"""
+
+    def __init__(self, workdir: str):
+        master, slave = pty.openpty()
+        try:
+            self.proc = subprocess.Popen(
+                ["gphoto2", "--force-overwrite", "--shell"],
+                stdin=slave, stdout=slave, stderr=slave, cwd=workdir, close_fds=True)
+        finally:
+            os.close(slave)
+        self._fd = master
+        self._buf = b""
+        try:
+            self._read_until_prompt(10)
+        except Exception:
+            self.close()
+            raise
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def _read_until_prompt(self, timeout: float) -> str:
+        deadline = time.time() + timeout
+        while True:
+            idx = self._buf.find(_PROMPT)
+            if idx >= 0:
+                out = self._buf[:idx]
+                self._buf = self._buf[idx + len(_PROMPT):]
+                return out.decode("utf-8", errors="replace")
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                raise TimeoutError("gphoto2 did not answer in time")
+            ready, _, _ = select.select([self._fd], [], [], min(remaining, 0.5))
+            if ready:
+                try:
+                    chunk = os.read(self._fd, 65536)
+                except OSError:
+                    chunk = b""
+                if not chunk:
+                    raise EOFError("gphoto2 exited")
+                self._buf += chunk
+            elif not self.alive():
+                raise EOFError("gphoto2 exited")
+
+    def run(self, command: str, timeout: float = 10) -> str:
+        """Run one shell command and return its output (without the echoed command)."""
+        os.write(self._fd, (command + "\n").encode())
+        out = self._read_until_prompt(timeout)
+        return out.split("\n", 1)[1] if "\n" in out else ""
+
+    def close(self):
+        if self.alive():
+            try:
+                os.write(self._fd, b"exit\n")
+                self.proc.wait(timeout=3)
+            except Exception:
+                self.proc.kill()
+                self.proc.wait(timeout=2)
+        try:
+            os.close(self._fd)
+        except OSError:
+            pass
+
+
+class _ShotJob:
+    """A photo request handed to the camera session thread."""
+
+    def __init__(self, output_file: str, changes: Dict[str, str]):
+        self.output_file = output_file
+        self.changes = changes
+        self.triggered_at: Optional[float] = None
+        self.error: Optional[str] = None
+        self.done = threading.Event()
+
+    def finish(self, error: Optional[str] = None):
+        self.error = error
+        self.done.set()
+
 
 class CanonCameraController:
     def __init__(self):
@@ -23,10 +112,18 @@ class CanonCameraController:
         self._last_detect = 0.0
         self._last_ptp_release = 0.0
 
-        # Continuous live view: one long-running `gphoto2 --capture-movie --stdout`
-        # process keeps the camera session open and streams MJPEG (~15-20 fps on an
-        # EOS R100) instead of reconnecting for every single frame (~1 fps).
-        self._live_proc: Optional[subprocess.Popen] = None
+        # Live view and photos share one camera session: a `gphoto2 --shell`
+        # process driven by one thread. It pulls preview frames back to back
+        # (~30 fps on an EOS R100) and, when a photo is asked for, fires the
+        # shutter and fetches the file between frames, so the preview only
+        # pauses while the camera is actually taking the picture.
+        self._session_thread: Optional[threading.Thread] = None
+        self._session_stop = threading.Event()
+        self._session_alive = False
+        self._accepting_shots = False
+        self._shot_job: Optional[_ShotJob] = None
+        self._shot_lock = threading.Lock()
+        self._workdir = tempfile.mkdtemp(prefix="quickpic_camera_")
         self._live_lock = threading.Lock()
         self._frame_cond = threading.Condition()
         self._latest_frame: Optional[bytes] = None
@@ -188,7 +285,7 @@ class CanonCameraController:
         if self._capturing:
             # A shot is in progress and holds the USB bus; the camera is there.
             return {"connected": True, "model": self.camera_model, "driver": "gphoto2", "capturing": True}
-        if self.liveview_active():
+        if self.liveview_active() or self._shot_job is not None:
             # Frames are arriving right now, so the camera is clearly connected;
             # don't poke the USB bus while live view owns it.
             return {"connected": True, "model": self.camera_model, "driver": "gphoto2", "liveview": True}
@@ -272,98 +369,157 @@ class CanonCameraController:
     # Continuous live view
     # ------------------------------------------------------------------
     def liveview_active(self) -> bool:
-        return (self._live_proc is not None and self._live_proc.poll() is None
-                and time.time() - self._last_frame_time < 3)
+        return self._session_alive and time.time() - self._last_frame_time < 3
+
+    def _session_running(self) -> bool:
+        t = self._session_thread
+        return t is not None and t.is_alive()
 
     def start_liveview(self) -> bool:
-        """Start the long-running live view process if it isn't running."""
+        """Open the camera session (live view + photos) if it isn't open."""
         if not self.use_gphoto:
             return False
         # Lock order is always USB lock, then live lock (same as _gphoto), so a
-        # capture and a stream client restarting live view can't deadlock.
+        # one-off gphoto2 call and a stream client can't deadlock.
         with self._usb_lock, self._live_lock:
-            if self._live_proc is not None and self._live_proc.poll() is None:
+            if self._session_running():
                 return True
             self._release_ptp_lock()
             try:
-                proc = subprocess.Popen(
-                    ["gphoto2", "--capture-movie", "--stdout"],
-                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+                shell = _GphotoShell(self._workdir)
             except Exception as e:
-                print(f"[Camera] Could not start live view: {e}")
+                print(f"[Camera] Could not open a camera session: {e}")
                 return False
-            self._live_proc = proc
-            self._last_client_time = time.time()
-            threading.Thread(target=self._read_liveview, args=(proc,), daemon=True).start()
+            self._session_stop.clear()
+            self._session_alive = True
+            self._accepting_shots = True
+            t = threading.Thread(target=self._session_loop, args=(shell,), daemon=True)
+            self._session_thread = t
+            t.start()
             print("[Camera] Live view started")
             return True
 
     def stop_liveview(self):
+        """Close the camera session and wait until it has let go of the camera."""
         with self._live_lock:
-            proc = self._live_proc
-            self._live_proc = None
-        if proc is None:
+            t = self._session_thread
+        if t is None:
             return
-        if proc.poll() is None:
-            proc.terminate()  # gphoto2 ends the movie capture cleanly on SIGTERM
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=2)
-        self._last_frame_time = 0.0
-        print("[Camera] Live view stopped")
+        self._session_stop.set()
+        if t is not threading.current_thread():
+            t.join(timeout=15)
 
-    def _read_liveview(self, proc: subprocess.Popen):
-        """Split gphoto2's MJPEG output into JPEG frames and publish the latest one."""
-        buf = bytearray()
-        stdout = proc.stdout
-        while stdout is not None:
-            chunk = stdout.read(256 * 1024)
-            if not chunk:
-                break  # process exited (stopped, or camera unplugged / switched off)
-            buf += chunk
-            while True:
-                start = buf.find(b"\xff\xd8")
-                if start < 0:
-                    buf.clear()
-                    break
-                end = buf.find(b"\xff\xd9", start + 2)
-                if end < 0:
-                    if start > 0:
-                        del buf[:start]
-                    break
-                frame = bytes(buf[start:end + 2])
-                del buf[:end + 2]
-                with self._frame_cond:
-                    self._latest_frame = frame
-                    self._frame_seq += 1
-                    self._last_frame_time = time.time()
-                    self._frame_cond.notify_all()
-            # Release the camera when nobody has watched for a while (saves battery,
-            # lets the sensor cool and frees USB for status checks).
-            if time.time() - self._last_client_time > 15:
-                print("[Camera] Live view idle, releasing camera")
-                threading.Thread(target=self.stop_liveview, daemon=True).start()
-                break
-        if self._live_proc is proc:
+    @staticmethod
+    def _read_jpeg(path: str) -> Optional[bytes]:
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            return None
+        return data if data[:2] == b"\xff\xd8" else None
+
+    def _session_loop(self, shell: _GphotoShell):
+        preview_file = os.path.join(self._workdir, "capture_preview.jpg")
+        failures = 0
+        try:
+            while not self._session_stop.is_set():
+                job = self._shot_job
+                if job is not None and job.done.is_set():
+                    job = None
+                if job is not None and job.triggered_at is None:
+                    self._fire_shutter(shell, job)
+                    continue
+
+                watching = time.time() - self._last_client_time < 15
+                if not watching and job is None:
+                    # Nobody is looking: release the camera (saves battery, lets
+                    # the sensor cool, frees USB). Stop taking shots first, then
+                    # look once more so a request that just came in isn't lost.
+                    self._accepting_shots = False
+                    if self._shot_job is None:
+                        print("[Camera] Live view idle, releasing camera")
+                        break
+                    self._accepting_shots = True
+                    continue
+
+                if watching:
+                    out = shell.run("capture-preview", timeout=8)
+                    frame = self._read_jpeg(preview_file) if "Saving file as" in out else None
+                    if frame:
+                        failures = 0
+                        with self._frame_cond:
+                            self._latest_frame = frame
+                            self._frame_seq += 1
+                            self._last_frame_time = time.time()
+                            self._frame_cond.notify_all()
+                    elif job is None:
+                        failures += 1
+                        if failures >= 5:
+                            print(f"[Camera] Live view failed: {out.strip()[-200:]}")
+                            break
+                if job is not None:
+                    self._collect_shot(shell, job, "30ms" if watching else "200ms")
+        except Exception as e:
+            print(f"[Camera] Camera session ended: {e}")
+        finally:
+            self._accepting_shots = False
+            self._session_alive = False
+            job = self._shot_job
+            # A request that hasn't fired yet stays queued for the next session.
+            if job is not None and job.triggered_at is not None and not job.done.is_set():
+                job.finish("The camera session closed while taking the photo")
+            shell.close()
             with self._live_lock:
-                if self._live_proc is proc:
-                    self._live_proc = None
-        with self._frame_cond:
-            self._frame_cond.notify_all()
+                if self._session_thread is threading.current_thread():
+                    self._session_thread = None
+            self._last_frame_time = 0.0
+            with self._frame_cond:
+                self._frame_cond.notify_all()
+            print("[Camera] Live view stopped")
+
+    def _fire_shutter(self, shell: _GphotoShell, job: _ShotJob):
+        for key, value in job.changes.items():
+            out = shell.run(f"set-config {key}={value}", timeout=5)
+            if "Error" in out or "rror" in out:
+                # e.g. shutter speed in Av mode: remember it, shoot as-is
+                print(f"[Camera] Camera refused {key}={value}, shooting as-is")
+                self._rejected_config[key] = value
+            else:
+                self._applied_config[key] = value
+        started = time.time()
+        out = shell.run("trigger-capture", timeout=15)
+        if "*** Error" in out:
+            job.finish(out.strip()[-300:] or "The shutter did not fire")
+            return
+        job.triggered_at = time.time()
+        print(f"[Camera] Shutter fired ({job.triggered_at - started:.2f}s)")
+
+    def _collect_shot(self, shell: _GphotoShell, job: _ShotJob, wait: str):
+        out = shell.run(f"wait-event-and-download {wait}", timeout=10)
+        for name in re.findall(r"Saving file as (\S+)", out):
+            path = os.path.join(self._workdir, name)
+            if name.lower().endswith((".jpg", ".jpeg")) and self._jpeg_complete(path):
+                shutil.move(path, job.output_file)
+                job.finish()
+                return
+            try:
+                os.remove(path)  # a RAW companion file; only the JPEG is used
+            except OSError:
+                pass
+        if time.time() - (job.triggered_at or time.time()) > 12:
+            job.finish("The camera did not send the photo")
 
     def wait_for_frame(self, after_seq: int, timeout: float = 5.0):
         """Block until a frame newer than after_seq arrives. Returns (seq, frame) or (after_seq, None)."""
         self._last_client_time = time.time()
-        if not (self._live_proc is not None and self._live_proc.poll() is None):
+        if not self._session_running():
             if not self.start_liveview():
                 return after_seq, None
         deadline = time.time() + timeout
         with self._frame_cond:
             while self._frame_seq <= after_seq:
                 remaining = deadline - time.time()
-                if remaining <= 0 or self._live_proc is None:
+                if remaining <= 0 or not self._session_alive:
                     return after_seq, None
                 self._frame_cond.wait(remaining)
             return self._frame_seq, self._latest_frame
@@ -398,16 +554,60 @@ class CanonCameraController:
                 if v and self._applied_config.get(k) != v
                 and self._rejected_config.get(k) != v}
 
+    def _shot_in_session(self, output_file: str, changes: Dict[str, str]) -> Optional[str]:
+        """Take the photo through the camera session. Returns an error message,
+        None on success, or "no session" if no session could be opened."""
+        job = _ShotJob(output_file, changes)
+        self._shot_job = job
+        deadline = time.time() + 25
+        restarts = 0
+        while not job.done.wait(0.1):
+            if not (self._session_running() and self._accepting_shots):
+                if job.triggered_at is not None:
+                    return "The camera session closed while taking the photo"
+                if restarts >= 2:
+                    return "Could not open the camera"
+                restarts += 1
+                self.stop_liveview()  # let a session that is closing finish first
+                if not self.start_liveview():
+                    return "no session"
+            if time.time() > deadline:
+                return "Camera did not respond in time"
+        return job.error
+
+    def _shot_with_separate_call(self, output_file: str, changes: Dict[str, str]) -> Optional[str]:
+        """Fallback: one gphoto2 call that sets the flash profile and shoots."""
+        set_args = []
+        for key, value in changes.items():
+            set_args += ["--set-config", f"{key}={value}"]
+        shot_args = ["--capture-image-and-download", "--force-overwrite",
+                     f"--filename={output_file}"]
+        try:
+            saved, out = self._gphoto_shot(set_args + shot_args, output_file, timeout=25)
+            if saved:
+                self._applied_config.update(changes)
+                return None
+            # A setting the current mode dial rejects (e.g. shutter speed in
+            # Av) aborts the whole call; retry the shot without settings.
+            if set_args:
+                print(f"[Camera] Settings rejected, shooting as-is: {out.strip()[-200:]}")
+                self._rejected_config.update(changes)
+                saved, out = self._gphoto_shot(shot_args, output_file, timeout=25)
+            return None if saved else (out.strip()[-300:] or "Capture failed")
+        except subprocess.TimeoutExpired:
+            return "Camera did not respond in time"
+
     def trigger_flash_capture(self, save_path: Optional[str] = None) -> Dict[str, Any]:
         """
         Take a full-resolution photo with the camera's shutter and download it.
 
-        Flash-profile settings are only sent when they differ from what the camera
-        already has, and they go in the same gphoto2 call as the shot (one USB
-        session instead of three). Settings are not switched back afterwards: live
-        view runs in movie mode and exposes on its own, so the next shot doesn't
-        have to pay for changing them again. On an EOS R100 the shutter fires
-        about 1 s after the call starts and the photo is back ~2 s after it.
+        The shot goes through the live view session: the shutter fires inside
+        the session that is already streaming, and the file is fetched between
+        preview frames. On an EOS R100 the shutter fires ~0.7 s after the call,
+        the preview pauses ~1 s while the camera writes the photo, and the photo
+        is back ~2 s after the call. Flash-profile settings are only sent when
+        they differ from what the camera already has. If no session can be
+        opened, the photo is taken with a separate gphoto2 call instead.
         """
         flash_cfg = self.flash_capture_config
         temp_file = save_path is None
@@ -419,30 +619,21 @@ class CanonCameraController:
                     "error": "No camera connected", "base64": None}
 
         changes = self._config_changes(flash_cfg)
-        set_args = []
-        for key, value in changes.items():
-            set_args += ["--set-config", f"{key}={value}"]
-        shot_args = ["--capture-image-and-download", "--force-overwrite",
-                     f"--filename={output_file}"]
-
         error = None
-        try:
-            saved, out = self._gphoto_shot(set_args + shot_args, output_file, timeout=25)
-            if saved:
-                self._applied_config.update(changes)
-            else:
-                # A setting the current mode dial rejects (e.g. shutter speed in
-                # Av) aborts the whole call; retry the shot without settings.
-                if set_args:
-                    print(f"[Camera] Settings rejected, shooting as-is: {out.strip()[-200:]}")
-                    self._rejected_config.update(changes)
-                    saved, out = self._gphoto_shot(shot_args, output_file, timeout=25)
-                if not saved:
-                    error = out.strip()[-300:] or "Capture failed"
-        except subprocess.TimeoutExpired:
-            error = "Camera did not respond in time"
-        except Exception as e:
-            error = str(e)
+        if not self._shot_lock.acquire(timeout=30):
+            error = "Another photo is still being taken"
+        else:
+            try:
+                if os.path.exists(output_file):
+                    os.remove(output_file)
+                error = self._shot_in_session(output_file, changes)
+                if error == "no session":
+                    error = self._shot_with_separate_call(output_file, changes)
+            except Exception as e:
+                error = str(e)
+            finally:
+                self._shot_job = None
+                self._shot_lock.release()
 
         image_base64 = None
         if os.path.exists(output_file):
