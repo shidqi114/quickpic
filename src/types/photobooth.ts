@@ -14,14 +14,8 @@ export type StripLayout = 'strip-3' | 'strip-4' | 'grid-2x2' | 'single' | '4r-cl
 
 export type FrameCategory = 'strip' | '4r' | 'a4' | 'square';
 
-export type PhotoFilter = 
-  | 'none' 
-  | 'bw' 
-  | 'sepia' 
-  | 'vintage' 
-  | 'warm' 
-  | 'cyberpunk' 
-  | 'cold';
+/** Filter id from src/lib/booth/filters.ts or an owner filter. */
+export type PhotoFilter = string;
 
 export interface StickerItem {
   id: string;

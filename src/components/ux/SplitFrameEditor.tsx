@@ -8,6 +8,7 @@ import {
   SlotAdjustment,
   WelcomeLanguage,
 } from '@/types/photobooth';
+import { allFilters, filterCss, filterName, FilterDef } from '@/lib/booth/filters';
 import {
   StickerCanvasLayer,
   StickerItem,
@@ -25,8 +26,6 @@ const COPY: Record<WelcomeLanguage, {
   finish: string;
   filters: string;
   stickers: string;
-  applyAll: (label: string) => string;
-  filterLabel: (id: PhotoFilter, label: string) => string;
   noPhoto: string;
   close: string;
 }> = {
@@ -35,11 +34,9 @@ const COPY: Record<WelcomeLanguage, {
     slot: (n, total) => `Window ${n} of ${total}`,
     editing: 'Editing',
     back: 'Back to windows',
-    finish: 'Finish and print',
+    finish: 'CONFIRM',
     filters: 'Filters',
     stickers: 'Stickers',
-    applyAll: (label) => `Use ${label} on every window`,
-    filterLabel: (_id, label) => label,
     noPhoto: 'No photo for this window',
     close: 'Close',
   },
@@ -48,24 +45,12 @@ const COPY: Record<WelcomeLanguage, {
     slot: (n, total) => `Jendela ${n} dari ${total}`,
     editing: 'Sedang mengedit',
     back: 'Kembali ke jendela',
-    finish: 'Selesai dan cetak',
+    finish: 'KONFIRMASI',
     filters: 'Filter',
     stickers: 'Stiker',
-    applyAll: (label) => `Pakai ${label} di semua jendela`,
-    filterLabel: (id) => FILTER_LABEL_ID[id],
     noPhoto: 'Tidak ada foto untuk jendela ini',
     close: 'Tutup',
   },
-};
-
-const FILTER_LABEL_ID: Record<PhotoFilter, string> = {
-  none: 'Asli',
-  bw: 'Hitam Putih',
-  sepia: 'Sepia Retro',
-  vintage: 'Film 90-an',
-  warm: 'Jam Emas',
-  cyberpunk: 'Siber',
-  cold: 'Biru Dingin',
 };
 
 export interface SplitFrameEditorProps {
@@ -91,24 +76,11 @@ export interface SplitFrameEditorProps {
   onBackToStep1: () => void;
   /** Callback when customization is confirmed (proceed to print / QR) */
   onConfirm: () => void;
+  /** Owner filters from the dashboard, shown after the built-ins */
+  customFilters?: FilterDef[];
   /** Optional custom CSS classes */
   className?: string;
 }
-
-export const FILTER_PRESETS: {
-  id: PhotoFilter;
-  label: string;
-  cssFilter: string;
-  swatchGradient: string;
-}[] = [
-    { id: 'none', label: 'Original', cssFilter: 'none', swatchGradient: 'from-zinc-400 to-zinc-600' },
-    { id: 'bw', label: 'B&W Classic', cssFilter: 'grayscale(100%) contrast(115%)', swatchGradient: 'from-gray-200 to-black' },
-    { id: 'sepia', label: 'Retro Sepia', cssFilter: 'sepia(80%) contrast(95%) brightness(95%)', swatchGradient: 'from-amber-200 to-amber-800' },
-    { id: 'vintage', label: '90s Film', cssFilter: 'sepia(30%) contrast(120%) saturate(125%) hue-rotate(-10deg)', swatchGradient: 'from-yellow-400 to-rose-600' },
-    { id: 'warm', label: 'Golden Hour', cssFilter: 'saturate(140%) sepia(20%) brightness(105%)', swatchGradient: 'from-orange-400 to-pink-500' },
-    { id: 'cyberpunk', label: 'Cyberpunk', cssFilter: 'contrast(130%) saturate(160%) hue-rotate(190deg)', swatchGradient: 'from-cyan-400 to-fuchsia-600' },
-    { id: 'cold', label: 'Cold Cyan', cssFilter: 'contrast(110%) saturate(90%) hue-rotate(160deg) brightness(102%)', swatchGradient: 'from-teal-300 to-blue-700' },
-  ];
 
 export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
   language = 'en',
@@ -122,9 +94,11 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
   eventDate = 'SEP 2026',
   onBackToStep1,
   onConfirm,
+  customFilters = [],
   className = '',
 }) => {
   const copy = COPY[language];
+  const filters = allFilters(customFilters);
   const [activeSlotId, setActiveSlotId] = useState<string>(
     selectedTemplate.slots[0]?.id || 's1'
   );
@@ -145,7 +119,7 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
   const activePhotoIndex = currentSlotAdj.photoIndex ?? activeSlotIndex;
   const activePhotoUrl = capturedPhotos[activePhotoIndex] || capturedPhotos[0] || '';
   const currentFilter = currentSlotAdj.filter || 'none';
-  const activeFilterPreset = FILTER_PRESETS.find((f) => f.id === currentFilter) || FILTER_PRESETS[0];
+  const activeFilterCss = filterCss(currentFilter, customFilters);
 
   // Local or parent stickers for the active slot
   const [localStickers, setLocalStickers] = useState<Record<string, StickerItem[]>>(stickersBySlot);
@@ -186,14 +160,9 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
     setSelectedStickerId(newSticker.id);
   };
 
+  // One filter for the whole strip.
   const handleFilterSelect = (filterId: PhotoFilter) => {
-    onUpdateSlotAdjustment(activeSlotId, { filter: filterId });
-  };
-
-  const handleApplyFilterToAll = () => {
-    selectedTemplate.slots.forEach((s) => {
-      onUpdateSlotAdjustment(s.id, { filter: currentFilter });
-    });
+    selectedTemplate.slots.forEach((s) => onUpdateSlotAdjustment(s.id, { filter: filterId }));
   };
 
   const activeSlot = selectedTemplate.slots[activeSlotIndex] || selectedTemplate.slots[0];
@@ -229,8 +198,7 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
             const slotAdj = slotAdjustments[slot.id];
             const photoIdx = slotAdj?.photoIndex ?? index;
             const photoUrl = capturedPhotos[photoIdx] || capturedPhotos[0];
-            const slotFilter = slotAdj?.filter || 'none';
-            const filterObj = FILTER_PRESETS.find((f) => f.id === slotFilter);
+            const slotFilterCss = filterCss(slotAdj?.filter, customFilters);
             const stickersInSlot = localStickers[slot.id] || [];
 
             return (
@@ -251,7 +219,7 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
                   <img
                     src={photoUrl}
                     alt=""
-                    style={{ filter: filterObj?.cssFilter || 'none' }}
+                    style={{ filter: slotFilterCss }}
                     className="w-full h-full object-cover select-none pointer-events-none"
                   />
                 ) : (
@@ -347,7 +315,7 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
               <img
                 src={activePhotoUrl}
                 alt={copy.slot(activeSlotIndex + 1, selectedTemplate.slots.length)}
-                style={{ filter: activeFilterPreset.cssFilter }}
+                style={{ filter: activeFilterCss }}
                 className="w-full h-full object-cover pointer-events-none select-none"
               />
 
@@ -394,20 +362,13 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
               <div className="w-full max-w-3xl bg-stage border border-stage-line p-4 flex flex-col gap-4 max-h-[380px] overflow-y-auto">
                 {activeTab === 'filter' && (
                   <>
-                    <div className="flex items-center justify-between gap-3 border-b border-stage-line pb-3">
-                      <button
-                        type="button"
-                        onClick={handleApplyFilterToAll}
-                        className="text-[15px] text-white underline underline-offset-4 cursor-pointer text-left"
-                      >
-                        {copy.applyAll(copy.filterLabel(activeFilterPreset.id, activeFilterPreset.label))}
-                      </button>
+                    <div className="flex items-center justify-end gap-3 border-b border-stage-line pb-3">
                       <button type="button" onClick={() => setActiveTab(null)} className="h-10 px-3 rounded border border-stage-line text-[15px] cursor-pointer hover:bg-white/10" title={copy.close}>
                         <X className="w-4 h-4" />
                       </button>
                     </div>
-                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-3">
-                      {FILTER_PRESETS.map((filter) => {
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                      {filters.map((filter) => {
                         const isSelected = currentFilter === filter.id;
                         return (
                           <button
@@ -420,13 +381,13 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
                             <div className="relative w-full aspect-square overflow-hidden">
                               {activePhotoUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img src={activePhotoUrl} alt="" style={{ filter: filter.cssFilter }} className="w-full h-full object-cover" />
+                                <img src={activePhotoUrl} alt="" style={{ filter: filter.css }} className="w-full h-full object-cover" />
                               ) : (
                                 <div className="w-full h-full bg-stage-3" />
                               )}
                             </div>
                             <span className={`text-[14px] leading-tight text-center ${isSelected ? 'text-white font-medium' : 'text-stage-muted'}`}>
-                              {copy.filterLabel(filter.id, filter.label)}
+                              {filterName(filter, language)}
                             </span>
                           </button>
                         );

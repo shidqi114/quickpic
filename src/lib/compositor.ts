@@ -8,6 +8,7 @@ import {
   StickerItem,
   PrintLayoutConfig,
 } from '@/types/photobooth';
+import { filterCss, FilterDef } from '@/lib/booth/filters';
 
 export const FRAME_THEMES: FrameTheme[] = [
   {
@@ -56,68 +57,24 @@ export function applyFilterToCanvas(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  filter: PhotoFilter
+  filter: PhotoFilter,
+  custom: FilterDef[] = []
 ) {
-  if (filter === 'none') return;
+  const css = filterCss(filter, custom);
+  if (css === 'none' || typeof document === 'undefined') return;
 
-  const imageData = ctx.getImageData(0, 0, width, height);
-  const data = imageData.data;
-
-  for (let i = 0; i < data.length; i += 4) {
-    let r = data[i];
-    let g = data[i + 1];
-    let b = data[i + 2];
-
-    switch (filter) {
-      case 'bw': {
-        const avg = 0.299 * r + 0.587 * g + 0.114 * b;
-        // High contrast B&W
-        const contrast = 1.2;
-        const adjusted = (avg - 128) * contrast + 128;
-        const clamped = Math.min(255, Math.max(0, adjusted));
-        data[i] = clamped;
-        data[i + 1] = clamped;
-        data[i + 2] = clamped;
-        break;
-      }
-      case 'sepia': {
-        data[i] = Math.min(255, r * 0.393 + g * 0.769 + b * 0.189);
-        data[i + 1] = Math.min(255, r * 0.349 + g * 0.686 + b * 0.168);
-        data[i + 2] = Math.min(255, r * 0.272 + g * 0.534 + b * 0.131);
-        break;
-      }
-      case 'warm': {
-        data[i] = Math.min(255, r * 1.15 + 10);
-        data[i + 1] = Math.min(255, g * 1.05);
-        data[i + 2] = Math.max(0, b * 0.9 - 10);
-        break;
-      }
-      case 'cold': {
-        data[i] = Math.max(0, r * 0.9 - 10);
-        data[i + 1] = Math.min(255, g * 1.05);
-        data[i + 2] = Math.min(255, b * 1.2 + 15);
-        break;
-      }
-      case 'vintage': {
-        // Film vintage wash
-        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-        data[i] = Math.min(255, gray * 0.9 + 40);
-        data[i + 1] = Math.min(255, gray * 0.8 + 20);
-        data[i + 2] = Math.min(255, gray * 0.7 + 10);
-        break;
-      }
-      case 'cyberpunk': {
-        // Boost cyan & magenta
-        data[i] = Math.min(255, r * 1.3 + 20);
-        data[i + 1] = Math.max(0, g * 0.8);
-        data[i + 2] = Math.min(255, b * 1.4 + 30);
-        break;
-      }
-    }
-  }
-
-  ctx.putImageData(imageData, 0, 0);
+  // Redraw the canvas through the same CSS filter the editor preview uses.
+  const copy = document.createElement('canvas');
+  copy.width = width;
+  copy.height = height;
+  copy.getContext('2d')?.drawImage(ctx.canvas, 0, 0, width, height, 0, 0, width, height);
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+  ctx.filter = css;
+  ctx.drawImage(copy, 0, 0);
+  ctx.restore();
 }
+
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve) => {
@@ -326,7 +283,8 @@ export async function renderCustomFrameSlotComposite(
   template: FrameTemplate | PrintLayoutConfig | any,
   slotAdjustments: Record<string, SlotAdjustment>,
   eventName = 'QUICKPIC PHOTOBOOTH',
-  eventDate = 'SEP 2026'
+  eventDate = 'SEP 2026',
+  customFilters: FilterDef[] = []
 ): Promise<string> {
   const images = await Promise.all(photoUrls.map(loadImage));
   const canvas = document.createElement('canvas');
@@ -477,7 +435,7 @@ export async function renderCustomFrameSlotComposite(
 
       // Apply per-slot filter overlay
       if (adj.filter && adj.filter !== 'none') {
-        applyFilterToCanvas(slotCtx, slotCanvas.width, slotCanvas.height, adj.filter);
+        applyFilterToCanvas(slotCtx, slotCanvas.width, slotCanvas.height, adj.filter, customFilters);
       }
 
       // Render stickers on top of the slot photo

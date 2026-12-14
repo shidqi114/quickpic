@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, RefreshCw, Volume2, VolumeX, VideoOff } from 'lucide-react';
 import { PhotoFilter } from '@/types/photobooth';
+import { filterCss } from '@/lib/booth/filters';
 import type { WelcomeLanguage } from '@/types/photobooth';
 
 const COPY: Record<WelcomeLanguage, {
@@ -273,22 +274,8 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
 
   // CSS Filter simulation on live preview
   const getFilterStyle = (f: PhotoFilter): React.CSSProperties => {
-    switch (f) {
-      case 'bw':
-        return { filter: 'grayscale(100%) contrast(120%)' };
-      case 'sepia':
-        return { filter: 'sepia(85%) contrast(105%)' };
-      case 'warm':
-        return { filter: 'sepia(30%) saturate(140%) brightness(105%)' };
-      case 'cold':
-        return { filter: 'hue-rotate(190deg) saturate(110%)' };
-      case 'vintage':
-        return { filter: 'sepia(45%) contrast(90%) brightness(110%)' };
-      case 'cyberpunk':
-        return { filter: 'contrast(130%) saturate(160%) hue-rotate(-20deg)' };
-      default:
-        return {};
-    }
+    const css = filterCss(f);
+    return css === 'none' ? {} : { filter: css };
   };
 
   const switchCamera = () => {
