@@ -767,7 +767,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       const session: ExtendedPhotoSession = {
         id: sessionId,
         createdAt: Date.now(),
-        eventId: operatorSettings.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-'),
+        eventId: boothConfig.activeEventId || operatorSettings.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-'),
         boothId: boothId,
         ownerId: pairing.ownerId,
         outletId: pairing.outletId,

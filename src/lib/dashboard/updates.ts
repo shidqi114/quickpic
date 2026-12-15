@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-15',
+    title: { en: 'Gallery calendar and bypass totals', id: 'Kalender galeri dan total bypass' },
+    body: {
+      en: 'Pick a day on the Gallery calendar, show only guests who agreed to share, and copy one link for an event. Bypass shows totals and who skipped payment.',
+      id: 'Pilih hari di kalender Galeri, tampilkan hanya tamu yang setuju berbagi, dan salin satu tautan untuk acara. Bypass menampilkan total dan siapa yang melewati pembayaran.',
+    },
+  },
+  {
+    date: '2026-12-15',
     title: { en: 'More ways to run vouchers', id: 'Lebih banyak cara memakai voucher' },
     body: {
       en: 'Limit a voucher to a number of uses, a start date, one frame or one location. Create up to 500 codes at once, filter by status, and export to Excel.',

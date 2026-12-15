@@ -305,6 +305,17 @@ const EN = {
   'voucher.s.scheduled': 'Scheduled',
   'voucher.s.expired': 'Expired',
   'voucher.s.off': 'Off',
+  'gallery.consentOnly': 'Shared only',
+  'gallery.keep': 'Photos are deleted after {n} days.',
+  'gallery.shareEvent': 'Share an event',
+  'gallery.copyLink': 'Copy link',
+  'gallery.copied': 'Copied',
+  'bypass.totalSessions': 'Skipped sessions',
+  'bypass.totalAmount': 'Not collected',
+  'bypass.byStaff': 'By staff',
+  'bypass.from': 'From',
+  'bypass.to': 'To',
+  'bypass.count': 'Sessions',
 } as const;
 
 export type DashKey = keyof typeof EN;
@@ -611,6 +622,17 @@ const ID: Record<DashKey, string> = {
   'voucher.s.scheduled': 'Terjadwal',
   'voucher.s.expired': 'Kedaluwarsa',
   'voucher.s.off': 'Nonaktif',
+  'gallery.consentOnly': 'Hanya yang setuju',
+  'gallery.keep': 'Foto dihapus setelah {n} hari.',
+  'gallery.shareEvent': 'Bagikan acara',
+  'gallery.copyLink': 'Salin tautan',
+  'gallery.copied': 'Tersalin',
+  'bypass.totalSessions': 'Sesi dilewati',
+  'bypass.totalAmount': 'Tidak tertagih',
+  'bypass.byStaff': 'Per staf',
+  'bypass.from': 'Dari',
+  'bypass.to': 'Sampai',
+  'bypass.count': 'Sesi',
 };
 
 const DICT = { en: EN as Record<DashKey, string>, id: ID };

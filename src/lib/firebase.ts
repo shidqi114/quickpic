@@ -863,6 +863,25 @@ export async function getOwnerSessions(ownerId: string, boothIds: string[] = [])
   return [...out.values()].sort((a, b) => b.createdAt - a.createdAt);
 }
 
+/** An event's photos whose guests agreed to share them, newest first. Public: guests and the owner's link read it. */
+export async function getEventSessions(ownerId: string, eventId: string): Promise<ExtendedPhotoSession[]> {
+  const out: ExtendedPhotoSession[] = [];
+  if (db && isFirebaseConfigured) {
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'photo_sessions'), where('ownerId', '==', ownerId), where('eventId', '==', eventId), where('consent.granted', '==', true))
+      );
+      snap.forEach((d) => out.push(d.data() as ExtendedPhotoSession));
+    } catch (err) {
+      console.warn('Firestore getEventSessions failed:', err);
+    }
+  }
+  for (const s of Object.values(getLocalSessions())) {
+    if (s.ownerId === ownerId && s.eventId === eventId && s.consent?.granted && !out.some((o) => o.id === s.id)) out.push(s);
+  }
+  return out.sort((a, b) => b.createdAt - a.createdAt);
+}
+
 export async function getRecentSessions(limitCount = 20): Promise<ExtendedPhotoSession[]> {
   return getBoothSessions('all').then((s) => s.slice(0, limitCount));
 }

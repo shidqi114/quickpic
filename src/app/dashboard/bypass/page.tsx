@@ -9,6 +9,7 @@ import { listBooths, listBypassLog } from '@/lib/booth/repo';
 import { rupiah } from '@/lib/booth/pricing';
 import type { BypassEntry } from '@/lib/booth/bypass';
 import { galleryHref } from '@/lib/routes';
+import { inRange, summarizeBypass } from '@/lib/dashboard/bypassSummary';
 
 const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
 const cell = 'px-3 py-3 text-left align-top';
@@ -18,6 +19,8 @@ export default function BypassPage() {
   const [entries, setEntries] = useState<Array<BypassEntry & { id: string }> | null>(null);
   const [booths, setBooths] = useState<Record<string, string>>({});
   const [boothId, setBoothId] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -33,14 +36,16 @@ export default function BypassPage() {
     };
   }, []);
 
-  const shown = useMemo(() => (entries ?? []).filter((e) => !boothId || e.boothId === boothId), [entries, boothId]);
-  const total = shown.reduce((n, e) => n + e.amount, 0);
+  const shown = useMemo(() => inRange((entries ?? []).filter((e) => !boothId || e.boothId === boothId), from, to), [entries, boothId, from, to]);
+  const totals = useMemo(() => summarizeBypass(shown), [shown]);
   const when = (at: number) =>
     new Date(at).toLocaleString(lang === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   return (
     <>
       <PageHeader title={t('nav.bypass')}>
+        <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={input} aria-label={t('bypass.from')} />
+        <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={input} aria-label={t('bypass.to')} />
         <select value={boothId} onChange={(e) => setBoothId(e.target.value)} className={input} aria-label={t('gallery.booth')}>
           <option value="">{t('gallery.allBooths')}</option>
           {Object.entries(booths).map(([id, name]) => (
@@ -55,7 +60,35 @@ export default function BypassPage() {
         <p className="mt-6 text-[16px] text-muted">{t('bypass.none')}</p>
       ) : (
         <>
-          <p className="mt-6 text-[15px] text-muted">{t('bypass.total', { n: shown.length, amount: rupiah(total) })}</p>
+          <dl className="mt-6 flex flex-wrap gap-4">
+            <div className="rounded border border-paper-line px-5 py-4 min-w-[200px]">
+              <dt className="text-[14px] text-muted">{t('bypass.totalSessions')}</dt>
+              <dd className="text-[28px] font-semibold tabular-nums">{totals.count}</dd>
+            </div>
+            <div className="rounded border border-paper-line px-5 py-4 min-w-[200px]">
+              <dt className="text-[14px] text-muted">{t('bypass.totalAmount')}</dt>
+              <dd className="text-[28px] font-semibold tabular-nums">{rupiah(totals.amount)}</dd>
+            </div>
+          </dl>
+          <h2 className="mt-8 text-[18px] font-semibold">{t('bypass.byStaff')}</h2>
+          <table className="mt-2 w-full max-w-xl text-[15px] border-collapse">
+            <thead className="text-muted text-[14px]">
+              <tr className="border-b border-paper-line">
+                <th className={`${cell} font-normal`}>{t('bypass.by')}</th>
+                <th className={`${cell} font-normal text-right`}>{t('bypass.count')}</th>
+                <th className={`${cell} font-normal text-right`}>{t('bypass.amount')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {totals.byStaff.map((s) => (
+                <tr key={s.by} className="border-b border-paper-line">
+                  <td className={cell}>{s.by || <span className="text-muted">{t('bypass.pin')}</span>}</td>
+                  <td className={`${cell} text-right tabular-nums`}>{s.count}</td>
+                  <td className={`${cell} text-right tabular-nums`}>{rupiah(s.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-[15px] border-collapse">
               <thead className="text-muted text-[14px]">

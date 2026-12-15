@@ -55,3 +55,42 @@ test('zip holds every file with matching sizes and checksums', () => {
   assert.deepEqual(names, ['strip.png', 'pose-1.jpg']);
   assert.equal(crc32(enc.encode('123456789')), 0xcbf43926);
 });
+
+import { dayCounts, monthGrid, filterSessions as filterS2, eventShareHref } from '../src/lib/dashboard/gallery.ts';
+import { summarizeBypass, inRange } from '../src/lib/dashboard/bypassSummary.ts';
+
+test('month grid starts on Monday and pads to whole weeks', () => {
+  const g = monthGrid(2026, 11); // December 2026 starts on a Tuesday
+  assert.equal(g[0][0], null);
+  assert.equal(g[0][1], '2026-12-01');
+  assert.equal(g.flat().filter(Boolean).length, 31);
+  assert.ok(g.every((w) => w.length === 7));
+});
+
+test('day counts only count the month asked for', () => {
+  const at = (y: number, m: number, d: number) => new Date(y, m, d, 12).getTime();
+  const c = dayCounts([{ id: 'a', createdAt: at(2026, 11, 3) }, { id: 'b', createdAt: at(2026, 11, 3) }, { id: 'c', createdAt: at(2026, 10, 30) }], 2026, 11);
+  assert.deepEqual(c, { '2026-12-03': 2 });
+});
+
+test('consent filter keeps only sessions that agreed', () => {
+  const list = [{ id: 'a', createdAt: 1, consent: { granted: true } }, { id: 'b', createdAt: 2, consent: { granted: false } }, { id: 'c', createdAt: 3 }];
+  assert.deepEqual(filterS2(list, { consentOnly: true }).map((s) => s.id), ['a']);
+  assert.equal(filterS2(list, {}).length, 3);
+  assert.equal(eventShareHref('https://x.test', 'o 1', 'gala-2026'), 'https://x.test/e/o%201/gala-2026');
+});
+
+test('bypass totals by staff member, biggest first', () => {
+  const t = summarizeBypass([{ at: 1, amount: 35000, by: 'rina' }, { at: 2, amount: 35000, by: 'dewa' }, { at: 3, amount: 70000, by: 'rina' }, { at: 4, amount: 10000 }]);
+  assert.equal(t.count, 4);
+  assert.equal(t.amount, 150000);
+  assert.deepEqual(t.byStaff.map((s) => [s.by, s.count, s.amount]), [['rina', 2, 105000], ['dewa', 1, 35000], ['', 1, 10000]]);
+});
+
+test('date range is inclusive and open at either end', () => {
+  const at = (d: number) => new Date(2026, 11, d, 12).getTime();
+  const rows = [{ at: at(1) }, { at: at(5) }, { at: at(9) }];
+  assert.equal(inRange(rows, '2026-12-05', '2026-12-09').length, 2);
+  assert.equal(inRange(rows, '', '2026-12-05').length, 2);
+  assert.equal(inRange(rows, '', '').length, 3);
+});

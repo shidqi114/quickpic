@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Loader2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Link2, Loader2, X } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { useDashT } from '@/lib/dashStrings';
 import { currentOwnerId } from '@/lib/owner';
 import { listBooths } from '@/lib/booth/repo';
+import { toConfig } from '@/lib/booth/settings';
+import { getOutletEvents, getUserOutlets } from '@/lib/firebase';
 import { getOwnerSessions, type ExtendedPhotoSession } from '@/lib/firebase';
-import { dayKey, filterSessions, groupByDay, sessionAssets, type Asset } from '@/lib/dashboard/gallery';
+import { dayCounts, dayKey, eventShareHref, filterSessions, groupByDay, monthGrid, sessionAssets, type Asset } from '@/lib/dashboard/gallery';
 import { zipStore } from '@/lib/zip';
 
 const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
@@ -43,6 +45,14 @@ export default function GalleryPage() {
   const [open, setOpen] = useState<ExtendedPhotoSession | null>(null);
   const [zipping, setZipping] = useState(false);
   const [missing, setMissing] = useState(0);
+  const [consentOnly, setConsentOnly] = useState(false);
+  const [keepDays, setKeepDays] = useState(7);
+  const [events, setEvents] = useState<Array<{ id: string; name: string }>>([]);
+  const [shareId, setShareId] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [owner, setOwner] = useState('');
+  const now = new Date();
+  const [cal, setCal] = useState({ y: now.getFullYear(), m: now.getMonth() });
 
   useEffect(() => {
     let live = true;
@@ -53,13 +63,26 @@ export default function GalleryPage() {
       if (!live) return;
       setBooths(Object.fromEntries(list.map((b) => [b.id, b.name])));
       setSessions(found);
+      setOwner(owner);
+      setKeepDays(list.length ? Math.max(...list.map((b) => toConfig(b.fields).retentionDays)) : 7);
+      const outlets = await getUserOutlets(owner);
+      const evs = (await Promise.all(outlets.map((o) => getOutletEvents(owner, o.id)))).flat();
+      if (live) setEvents(evs.map((e) => ({ id: e.id, name: e.name })));
     })();
     return () => {
       live = false;
     };
   }, []);
 
-  const groups = useMemo(() => groupByDay(filterSessions(sessions ?? [], { day, boothId })), [sessions, day, boothId]);
+  const groups = useMemo(() => groupByDay(filterSessions(sessions ?? [], { day, boothId, consentOnly })), [sessions, day, boothId, consentOnly]);
+  const counts = useMemo(() => dayCounts(filterSessions(sessions ?? [], { boothId, consentOnly }), cal.y, cal.m), [sessions, boothId, consentOnly, cal]);
+  const monthName = new Date(cal.y, cal.m, 1).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-GB', { month: 'long', year: 'numeric' });
+  const stepMonth = (n: number) => setCal((c) => { const d = new Date(c.y, c.m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const copyShare = async () => {
+    await navigator.clipboard.writeText(eventShareHref(window.location.origin, owner, shareId));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
   const assets = open ? sessionAssets(open) : [];
   const boothName = (id?: string) => (id && booths[id]) || t('gallery.unknownBooth');
   const dayLabel = (d: string) =>
@@ -99,8 +122,63 @@ export default function GalleryPage() {
               <option key={id} value={id}>{name}</option>
             ))}
           </select>
+          <label className="flex items-center gap-2 text-[15px] h-10">
+            <input type="checkbox" checked={consentOnly} onChange={(e) => setConsentOnly(e.target.checked)} className="w-4 h-4 accent-accent" />
+            {t('gallery.consentOnly')}
+          </label>
         </div>
       </PageHeader>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[320px_1fr] items-start">
+        <div className="grid gap-4">
+          <div className="rounded border border-paper-line p-3 grid gap-2">
+            <div className="flex items-center justify-between">
+              <button type="button" onClick={() => stepMonth(-1)} aria-label="Previous month" className="w-9 h-9 rounded grid place-items-center cursor-pointer hover:bg-paper-surface"><ChevronLeft className="w-4 h-4" /></button>
+              <p className="text-[15px] font-medium capitalize">{monthName}</p>
+              <button type="button" onClick={() => stepMonth(1)} aria-label="Next month" className="w-9 h-9 rounded grid place-items-center cursor-pointer hover:bg-paper-surface"><ChevronRight className="w-4 h-4" /></button>
+            </div>
+            <div className="grid grid-cols-7 gap-1 text-center text-[12px] uppercase text-muted">
+              {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}
+            </div>
+            {monthGrid(cal.y, cal.m).map((week, wi) => (
+              <div key={wi} className="grid grid-cols-7 gap-1">
+                {week.map((d, di) =>
+                  d ? (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setDay(day === d ? '' : d)}
+                      aria-pressed={day === d}
+                      className={`h-11 rounded text-[14px] grid content-center cursor-pointer ${day === d ? 'bg-ink text-paper' : 'hover:bg-paper-surface'}`}
+                    >
+                      <span>{Number(d.slice(8))}</span>
+                      <span className={`text-[11px] tabular-nums ${counts[d] ? (day === d ? 'text-paper' : 'text-accent') : 'opacity-0'}`}>{counts[d] ?? 0}</span>
+                    </button>
+                  ) : (
+                    <span key={di} />
+                  )
+                )}
+              </div>
+            ))}
+          </div>
+          <p className="text-[14px] text-muted">{t('gallery.keep', { n: keepDays })}</p>
+          {events.length > 0 && (
+            <div className="grid gap-2">
+              <select value={shareId} onChange={(e) => setShareId(e.target.value)} className={input} aria-label={t('gallery.shareEvent')}>
+                <option value="">{t('gallery.shareEvent')}</option>
+                {events.map((e) => (
+                  <option key={e.id} value={e.id}>{e.name}</option>
+                ))}
+              </select>
+              {shareId && (
+                <button type="button" onClick={() => void copyShare()} className={ghost}>
+                  <Link2 className="w-4 h-4" /> {copied ? t('gallery.copied') : t('gallery.copyLink')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <div>
 
       {sessions === null ? (
         <Loader2 className="mt-6 w-5 h-5 animate-spin text-muted" />
@@ -133,6 +211,8 @@ export default function GalleryPage() {
           ))}
         </div>
       )}
+        </div>
+      </div>
 
       {open && (
         <div className="fixed inset-0 z-50 bg-ink/40 flex justify-end" onClick={close}>

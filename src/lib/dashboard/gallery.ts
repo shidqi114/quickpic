@@ -8,6 +8,8 @@ export interface GallerySession {
   compositeUrl?: string;
   rawPhotos?: string[];
   livePhotos?: Array<{ gifUrl?: string; videoUrl?: string }>;
+  consent?: { granted?: boolean };
+  eventId?: string;
 }
 
 export interface Asset {
@@ -68,6 +70,31 @@ export function groupByDay<T extends GallerySession>(sessions: T[]): Array<{ day
   return [...map.entries()].map(([day, list]) => ({ day, sessions: list }));
 }
 
-export function filterSessions<T extends GallerySession>(sessions: T[], f: { day?: string; boothId?: string }): T[] {
-  return sessions.filter((s) => (!f.day || dayKey(s.createdAt) === f.day) && (!f.boothId || s.boothId === f.boothId));
+export function filterSessions<T extends GallerySession>(sessions: T[], f: { day?: string; boothId?: string; consentOnly?: boolean }): T[] {
+  return sessions.filter(
+    (s) => (!f.day || dayKey(s.createdAt) === f.day) && (!f.boothId || s.boothId === f.boothId) && (!f.consentOnly || s.consent?.granted === true)
+  );
 }
+
+/** Sessions per day of a month (month is 0-11), keyed YYYY-MM-DD. */
+export function dayCounts(sessions: GallerySession[], year: number, month: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of sessions) {
+    const d = new Date(s.createdAt);
+    if (d.getFullYear() === year && d.getMonth() === month) out[dayKey(s.createdAt)] = (out[dayKey(s.createdAt)] ?? 0) + 1;
+  }
+  return out;
+}
+
+/** Weeks of a month, Monday first. Days outside the month are null. */
+export function monthGrid(year: number, month: number): Array<Array<string | null>> {
+  const p = (n: number) => String(n).padStart(2, '0');
+  const first = (new Date(year, month, 1).getDay() + 6) % 7;
+  const days = new Date(year, month + 1, 0).getDate();
+  const cells: Array<string | null> = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => `${year}-${p(month + 1)}-${p(i + 1)}`)];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
+}
+
+/** Link to the page that shows an event's consented photos. */
+export const eventShareHref = (origin: string, ownerId: string, eventId: string) => `${origin}/e/${encodeURIComponent(ownerId)}/${encodeURIComponent(eventId)}`;
