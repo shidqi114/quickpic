@@ -174,8 +174,10 @@ jobs:
             - Installed apps (not the portable `.exe`) update themselves between sessions.
 
             ### Included Features
+            - Camera ISO, shutter, aperture & white balance from booth and dashboard
             - Native Canon DSLR direct USB tethering & live viewfinder control
             - DNP dye-sublimation printer spooling
+            - Auto-update from GitHub releases (installs between sessions)
             - Auto-reconnect & offline tolerance
           files: release-files/**/*
         env:
