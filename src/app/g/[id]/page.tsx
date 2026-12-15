@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { boothHref } from '@/lib/routes';
 import confetti from 'canvas-confetti';
 import { getBoothName, getSharing } from '@/lib/booth/sharingRepo';
-import { lookVars, type SharingLook } from '@/lib/sharing';
+import { lookVars, profileUrl, type SharingLook } from '@/lib/sharing';
 import { GUEST_DARK, guestSlides, isExpired, slideAt, type Slide } from '@/lib/guestGallery';
 
 const COPY: Record<WelcomeLanguage, {
@@ -29,6 +29,7 @@ const COPY: Record<WelcomeLanguage, {
   expiredOn: (d: string) => string;
   keptUntil: (d: string) => string;
   footer: string;
+  review: string;
   locale: string;
 }> = {
   en: {
@@ -48,6 +49,7 @@ const COPY: Record<WelcomeLanguage, {
     expiredOn: (d) => `Removed on ${d}.`,
     keptUntil: (d) => `Kept until ${d}.`,
     footer: 'QuickPic',
+    review: 'Review us on Google Maps',
     locale: 'en-GB',
   },
   id: {
@@ -67,6 +69,7 @@ const COPY: Record<WelcomeLanguage, {
     expiredOn: (d) => `Dihapus pada ${d}.`,
     keptUntil: (d) => `Disimpan sampai ${d}.`,
     footer: 'QuickPic',
+    review: 'Beri ulasan di Google Maps',
     locale: 'id-ID',
   },
 };
@@ -488,6 +491,17 @@ export default function GuestGalleryPage() {
               {copied ? copy.copied : copy.share}
             </button>
           </div>
+          {look?.askReview && look.reviewUrl && (
+            <a href={look.reviewUrl} target="_blank" rel="noreferrer" className="h-12 rounded border border-paper-control text-[16px] font-medium grid place-items-center hover:bg-paper-surface">
+              {copy.review}
+            </a>
+          )}
+          {(profileUrl('instagram', look?.instagram) || profileUrl('tiktok', look?.tiktok)) && (
+            <p className="text-[14px] text-center flex justify-center gap-4">
+              {profileUrl('instagram', look?.instagram) && <a href={profileUrl('instagram', look?.instagram)!} target="_blank" rel="noreferrer" className="underline underline-offset-4">Instagram</a>}
+              {profileUrl('tiktok', look?.tiktok) && <a href={profileUrl('tiktok', look?.tiktok)!} target="_blank" rel="noreferrer" className="underline underline-offset-4">TikTok</a>}
+            </p>
+          )}
           <p className="text-[14px] text-muted text-center">{copy.keptUntil(fmtDate(session.expiresAt, copy.locale))}</p>
         </div>
       </div>

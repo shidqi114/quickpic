@@ -44,6 +44,8 @@ function Preview({ look }: { look: SharingLook }) {
         {t('sharing.save')}
       </span>
       <span className="h-10 rounded border border-paper-control text-[15px] grid place-items-center">{t('sharing.share')}</span>
+      {look.askReview && look.reviewUrl && <span className="h-10 rounded border border-paper-control text-[15px] grid place-items-center">{t('sharing.review')}</span>}
+      {(look.instagram || look.tiktok) && <p className="text-[13px] text-muted text-center">{[look.instagram, look.tiktok].filter(Boolean).join(' · ')}</p>}
     </div>
   );
 }
@@ -99,6 +101,26 @@ export default function SharingPage() {
             </select>
           </label>
           <ImageField label={t('event.logo')} value={look.logoUrl} kind="logo" onChange={(v) => set('logoUrl', v)} />
+          <div className="flex flex-wrap gap-5">
+            <label className={label}>
+              Instagram
+              <input value={look.instagram ?? ''} placeholder="@name" onChange={(e) => set('instagram', e.target.value || undefined)} className={`${input} w-48`} />
+            </label>
+            <label className={label}>
+              TikTok
+              <input value={look.tiktok ?? ''} placeholder="@name" onChange={(e) => set('tiktok', e.target.value || undefined)} className={`${input} w-48`} />
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-[15px]">
+            <input type="checkbox" checked={look.askReview === true} onChange={(e) => set('askReview', e.target.checked)} className="w-4 h-4 accent-accent" />
+            {t('sharing.askReview')}
+          </label>
+          {look.askReview && (
+            <label className={label}>
+              {t('sharing.reviewUrl')}
+              <input type="url" value={look.reviewUrl ?? ''} placeholder="https://maps.app.goo.gl/…" onChange={(e) => set('reviewUrl', e.target.value || undefined)} className={input} />
+            </label>
+          )}
 
           <h2 className="text-[18px] font-semibold pt-3">{t('sharing.consent')}</h2>
           <label className={label}>

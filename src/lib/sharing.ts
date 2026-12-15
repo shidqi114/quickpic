@@ -20,6 +20,12 @@ export interface SharingLook {
   logoUrl?: string;
   /** Replaces the booth's "May we feature your photo" line. */
   consentText?: string;
+  /** Handles or links; shown on the guest page. */
+  instagram?: string;
+  tiktok?: string;
+  /** Google Maps review address. Shown as a button when `askReview` is on. */
+  reviewUrl?: string;
+  askReview?: boolean;
 }
 
 export const DEFAULT_LOOK: Omit<SharingLook, 'ownerId'> = {
@@ -28,6 +34,19 @@ export const DEFAULT_LOOK: Omit<SharingLook, 'ownerId'> = {
   accent: '#1a4be0',
   font: 'display',
 };
+
+/** http(s) address only: it is put in a link guests tap. */
+export const isHttp = (v: string) => /^https?:\/\/[^\s]+$/i.test(v);
+
+/** `@name`, `name` or a full address to a profile link on `site`. */
+export function profileUrl(site: 'instagram' | 'tiktok', value: string | undefined): string | null {
+  const v = (value ?? '').trim();
+  if (!v) return null;
+  if (isHttp(v)) return v;
+  const name = v.replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, '');
+  if (!name) return null;
+  return site === 'instagram' ? `https://instagram.com/${name}` : `https://www.tiktok.com/@${name}`;
+}
 
 export const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 
@@ -43,6 +62,10 @@ export function toSharingLook(raw: Record<string, unknown> | null | undefined): 
     font,
     logoUrl: str(raw.logoUrl),
     consentText: str(raw.consentText),
+    instagram: str(raw.instagram),
+    tiktok: str(raw.tiktok),
+    reviewUrl: str(raw.reviewUrl) && isHttp(str(raw.reviewUrl)!) ? str(raw.reviewUrl) : undefined,
+    askReview: raw.askReview === true,
   };
 }
 

@@ -29,3 +29,20 @@ test('look variables recolour the gallery theme', () => {
   assert.equal(vars['--on-accent'], '#111111');
   assert.match(vars.fontFamily, /mono/i);
 });
+
+import { profileUrl, toSharingLook as toLook2 } from '../src/lib/sharing.ts';
+
+test('social handles become profile links; odd input is cleaned', () => {
+  assert.equal(profileUrl('instagram', '@quick.pic'), 'https://instagram.com/quick.pic');
+  assert.equal(profileUrl('tiktok', 'quickpic'), 'https://www.tiktok.com/@quickpic');
+  assert.equal(profileUrl('instagram', 'https://instagram.com/x'), 'https://instagram.com/x');
+  assert.equal(profileUrl('instagram', 'javascript:alert(1)'), 'https://instagram.com/javascriptalert1');
+  assert.equal(profileUrl('instagram', '   '), null);
+  assert.equal(profileUrl('tiktok', undefined), null);
+});
+
+test('only an http(s) review link is kept', () => {
+  assert.equal(toLook2({ ownerId: 'o', reviewUrl: 'javascript:alert(1)', askReview: true })?.reviewUrl, undefined);
+  assert.equal(toLook2({ ownerId: 'o', reviewUrl: 'https://maps.app.goo.gl/x', askReview: true })?.reviewUrl, 'https://maps.app.goo.gl/x');
+  assert.equal(toLook2({ ownerId: 'o' })?.askReview, false);
+});

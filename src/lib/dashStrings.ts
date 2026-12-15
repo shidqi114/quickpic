@@ -316,6 +316,9 @@ const EN = {
   'bypass.from': 'From',
   'bypass.to': 'To',
   'bypass.count': 'Sessions',
+  'sharing.askReview': 'Ask for a Google Maps review',
+  'sharing.reviewUrl': 'Google Maps review link',
+  'sharing.review': 'Review us on Google Maps',
 } as const;
 
 export type DashKey = keyof typeof EN;
@@ -633,6 +636,9 @@ const ID: Record<DashKey, string> = {
   'bypass.from': 'Dari',
   'bypass.to': 'Sampai',
   'bypass.count': 'Sesi',
+  'sharing.askReview': 'Minta ulasan Google Maps',
+  'sharing.reviewUrl': 'Tautan ulasan Google Maps',
+  'sharing.review': 'Beri ulasan di Google Maps',
 };
 
 const DICT = { en: EN as Record<DashKey, string>, id: ID };

@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-15',
+    title: { en: 'Socials and reviews on the guest page', id: 'Sosmed dan ulasan di halaman tamu' },
+    body: {
+      en: 'Add your Instagram and TikTok to Sharing, and switch on a Google Maps review button for guests.',
+      id: 'Tambahkan Instagram dan TikTok di Berbagi, dan aktifkan tombol ulasan Google Maps untuk tamu.',
+    },
+  },
+  {
+    date: '2026-12-15',
     title: { en: 'Gallery calendar and bypass totals', id: 'Kalender galeri dan total bypass' },
     body: {
       en: 'Pick a day on the Gallery calendar, show only guests who agreed to share, and copy one link for an event. Bypass shows totals and who skipped payment.',
