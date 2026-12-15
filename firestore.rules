@@ -33,8 +33,47 @@ service cloud.firestore {
     }
 
     // 2. User accounts hierarchy: users/{userId}/outlets/{outletId}/events/{eventId}
+    // Owners and their admins; staff only read.
+    function runs(ownerId) {
+      let me = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isAuthenticated() && (ownerId == request.auth.uid
+        || ('ownerId' in me && me.ownerId == ownerId && me.role == 'admin'));
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function inviteFor(email) {
+      return get(/databases/$(database)/documents/invites/$(email)).data;
+    }
+
+    // Team invites, keyed by the lower-case email.
+    match /invites/{email} {
+      allow get: if (isAuthenticated() && myEmail() == email) || manages(resource.data.ownerId);
+      allow list: if manages(resource.data.ownerId);
+      allow create, update: if runs(request.resource.data.ownerId)
+        && request.resource.data.email == email
+        && request.resource.data.role in ['admin', 'staff'];
+      allow delete: if runs(resource.data.ownerId) || (isAuthenticated() && myEmail() == email);
+    }
+
     match /users/{userId} {
-      allow read, write: if isOwnerOrAdmin(userId);
+      // A new account owns its own booths, or joins the team its email was invited to.
+      allow create: if request.auth.uid == userId && (
+        (!('ownerId' in request.resource.data) && request.resource.data.role == 'owner')
+        || (request.resource.data.ownerId == inviteFor(myEmail()).ownerId
+            && request.resource.data.role == inviteFor(myEmail()).role));
+      allow get: if isOwnerOrAdmin(userId) || manages(resource.data.ownerId);
+      allow list: if manages(resource.data.ownerId);
+      // Nobody changes their own team or role; the owner and admins change members' roles.
+      allow update: if (request.auth.uid == userId
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'role']))
+        || (request.auth.uid != userId && runs(resource.data.ownerId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && request.resource.data.role in ['admin', 'staff', 'removed'])
+        || ('role' in request.auth.token && request.auth.token.role == 'admin');
+      allow delete: if 'role' in request.auth.token && request.auth.token.role == 'admin';
 
       match /outlets/{outletId} {
         allow read, write: if isOwnerOrAdmin(userId) || manages(userId);

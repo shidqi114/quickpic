@@ -17,6 +17,7 @@ import {
 import {
   getAuth,
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
   Auth,
@@ -211,7 +212,16 @@ async function loadProfile(fbUser: FirebaseUser, email = ''): Promise<UserProfil
         if (data.ownerId) profile.ownerId = data.ownerId;
         await setDoc(ref, { lastLoginAt: profile.lastLoginAt }, { merge: true });
       } else {
+        // A new account joins the team that invited its email, if any.
+        const inviteRef = doc(db, 'invites', profile.email.trim().toLowerCase());
+        const invite = await getDoc(inviteRef).catch(() => null);
+        const data = invite?.exists() ? invite.data() : null;
+        if (data && typeof data.ownerId === 'string' && (data.role === 'admin' || data.role === 'staff')) {
+          profile.ownerId = data.ownerId;
+          profile.role = data.role;
+        }
         await setDoc(ref, profile, { merge: true });
+        if (data) await deleteDoc(inviteRef).catch(() => undefined);
       }
     } catch (dbErr) {
       // Offline: keep what the cache knew about this account.
@@ -245,6 +255,15 @@ export async function signInWithEmail(email: string, pass: string): Promise<User
 
   // Fallback for environment without live Firebase credentials
   return demoSignIn(email, email.split('@')[0]);
+}
+
+/** Creates an email & password account. Invited emails join their owner's team. */
+export async function createAccount(email: string, pass: string): Promise<UserProfile> {
+  if (!auth) return demoSignIn(email, email.split('@')[0]);
+  const cred = await createUserWithEmailAndPassword(auth, email, pass);
+  const profile = await loadProfile(cred.user, email);
+  setCachedUser(profile);
+  return profile;
 }
 
 /**
