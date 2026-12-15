@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useDashT } from '@/lib/dashStrings';
 import { DEFAULT_BOOTH_CONFIG, mergeFields, setField, toConfig, type BoothConfig, type BoothField, type FieldMap } from '@/lib/booth/settings';
 import { eventLookFields } from '@/lib/booth/eventLook';
-import { pushBoothFields, renameBooth, type BoothDoc } from '@/lib/booth/repo';
+import { pushBoothFields, renameBooth, setBoothLocation, type BoothDoc } from '@/lib/booth/repo';
 import type { FrameTemplate, OutletEvent } from '@/types/photobooth';
 import type { FilterDef } from '@/lib/booth/filters';
 import { EXPOSURE_KEYS, exposureLabel, optionsFor } from '@/lib/hardware/exposure';
@@ -39,15 +39,19 @@ const TIMERS: NumField[] = [
 /** One booth's whole setup on its own page. Only changed fields are written. */
 export function BoothEditor({
   booth,
-  location,
+  locations,
   events,
+  templates,
   frames,
   filters,
   onSaved,
 }: {
   booth: Row;
-  location: string;
+  /** Locations typed on other booths, offered as suggestions. */
+  locations: string[];
   events: OutletEvent[];
+  /** The template list, shown under the booth's name. */
+  templates?: React.ReactNode;
   frames: FrameTemplate[];
   filters: FilterDef[];
   onSaved?: () => void;
@@ -56,12 +60,13 @@ export function BoothEditor({
   const initial = toConfig(booth.fields);
   const [draft, setDraft] = useState<BoothConfig>(initial);
   const [name, setName] = useState(booth.name);
+  const [location, setLocation] = useState(booth.location ?? '');
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [screen, setScreen] = useState<(typeof SCREENS)[number]>('welcome');
   const categories = frameCategories(frames);
 
   const activeEvent = events.find((e) => e.id === draft.activeEventId);
-  const dirty = name.trim() !== booth.name || (Object.keys(DEFAULT_BOOTH_CONFIG) as BoothField[]).some((k) => JSON.stringify(draft[k]) !== JSON.stringify(initial[k]));
+  const dirty = name.trim() !== booth.name || location.trim() !== (booth.location ?? '') || (Object.keys(DEFAULT_BOOTH_CONFIG) as BoothField[]).some((k) => JSON.stringify(draft[k]) !== JSON.stringify(initial[k]));
 
   const set = <K extends BoothField>(k: K, v: BoothConfig[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
@@ -90,6 +95,7 @@ export function BoothEditor({
     setState('saving');
     try {
       if (name.trim() !== booth.name) await renameBooth(booth.id, booth.kind, name.trim());
+      if (location.trim() !== (booth.location ?? '')) await setBoothLocation(booth.id, booth.kind, location.trim());
       await pushBoothFields(booth.id, booth.kind, fields);
       setState('saved');
       onSaved?.();
@@ -213,14 +219,15 @@ export function BoothEditor({
     );
   };
 
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void save();
+  };
+
+  // Templates have their own forms, so they sit between two forms rather than inside one.
   return (
-    <form
-      className="pb-28"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
+    <>
+    <form onSubmit={submit}>
       {section(
         'photobox.colName',
         <>
@@ -230,7 +237,15 @@ export function BoothEditor({
           </label>
           <label className="grid gap-1 text-[14px] text-muted">
             {t('photobox.location')}
-            <input value={location} readOnly className={`${input} text-muted`} />
+            <input
+              value={location}
+              list="booth-locations"
+              onChange={(e) => { setLocation(e.target.value); setState('idle'); }}
+              className={input}
+            />
+            <datalist id="booth-locations">
+              {locations.map((l) => <option key={l} value={l} />)}
+            </datalist>
           </label>
           <label className="grid gap-1 text-[14px] text-muted">
             {t('booth.event')}
@@ -243,7 +258,11 @@ export function BoothEditor({
           </label>
         </>
       )}
+    </form>
 
+    {templates && <section className="py-6 border-b border-paper-line">{templates}</section>}
+
+    <form className="pb-28" onSubmit={submit}>
       {section(
         'photobox.sales',
         <>
@@ -436,5 +455,6 @@ export function BoothEditor({
         </button>
       </div>
     </form>
+    </>
   );
 }

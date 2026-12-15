@@ -36,6 +36,8 @@ export interface BoothDoc {
   ownerId: string;
   outletId: string;
   name: string;
+  /** Typed by the owner on the booth's edit page. */
+  location?: string;
   createdAt: number;
   pairedAt?: number;
   unpairedAt?: number;

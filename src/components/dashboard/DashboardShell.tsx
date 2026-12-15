@@ -91,7 +91,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-paper text-ink font-display md:grid md:grid-cols-[232px_1fr]">
       <aside className="md:sticky md:top-0 md:h-screen border-b md:border-b-0 md:border-r border-paper-line flex md:flex-col">
         <p className="hidden md:block px-6 pt-7 pb-6 text-[20px] font-semibold tracking-[-0.01em]">QuickPic</p>
-        <nav className="flex md:flex-col gap-1 px-3 py-2 md:py-0 overflow-x-auto md:overflow-visible flex-1">
+        <nav className="flex md:flex-col gap-1 px-3 py-2 md:py-0 overflow-x-auto md:overflow-x-visible md:overflow-y-auto md:min-h-0 flex-1">
           {items.map(({ key, path, group }, i) => {
             const Icon = ICONS[key];
             const on = key === active;

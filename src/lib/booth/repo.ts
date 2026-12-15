@@ -131,6 +131,10 @@ export async function renameBooth(id: string, kind: DocStore['kind'], name: stri
   await storeOf(kind).set(`booths/${id}`, { name }, { merge: true });
 }
 
+export async function setBoothLocation(id: string, kind: DocStore['kind'], location: string) {
+  await storeOf(kind).set(`booths/${id}`, { location }, { merge: true });
+}
+
 export function watchBooth(id: string, kind: DocStore['kind'], cb: (b: BoothDoc | null) => void) {
   return storeOf(kind).watch<BoothDoc>(`booths/${id}`, cb);
 }
