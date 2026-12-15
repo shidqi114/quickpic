@@ -141,6 +141,21 @@ export function FrameBuilder({
           </label>
         </div>
 
+        <div className="grid grid-cols-[auto_1fr_1fr] items-end gap-4">
+          <label className="flex items-center gap-2 text-[15px] h-10">
+            <input type="checkbox" className="w-4 h-4 accent-accent" checked={frame.active !== false} onChange={(e) => setFrame({ ...frame, active: e.target.checked ? undefined : false })} />
+            {t('frame.active')}
+          </label>
+          <label className="grid gap-1 text-[14px] text-muted">
+            {t('frame.from')}
+            <input type="date" value={frame.activeFrom ?? ''} onChange={(e) => setFrame({ ...frame, activeFrom: e.target.value || undefined })} className={input} />
+          </label>
+          <label className="grid gap-1 text-[14px] text-muted">
+            {t('frame.until')}
+            <input type="date" value={frame.activeUntil ?? ''} min={frame.activeFrom} onChange={(e) => setFrame({ ...frame, activeUntil: e.target.value || undefined })} className={input} />
+          </label>
+        </div>
+
         <div className="grid gap-2">
           <div className="flex items-center justify-between gap-3">
             <span className="text-[14px] text-muted">{t('frame.slots')}</span>

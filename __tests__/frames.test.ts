@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { frameCategories, framesIn, previewPhotos } from '../src/lib/booth/frames.ts';
 
@@ -38,4 +38,17 @@ describe('Slot picker', () => {
     assert.equal(nextEmptySlot(['s1', 's2', 's3'], 's2', adj, photos), 's1');
     assert.equal(nextEmptySlot(['s1', 's2'], 's1', { s1: { photoIndex: 0 }, s2: { photoIndex: 1 } }, photos), 's1');
   });
+});
+
+test('a frame is live inside its schedule and when not switched off', async () => {
+  const { frameIsLive, byOrder, moveFrame, liveCounts } = await import('../src/lib/booth/customFrames.ts');
+  assert.equal(frameIsLive({}, '2026-12-15'), true);
+  assert.equal(frameIsLive({ active: false }, '2026-12-15'), false);
+  assert.equal(frameIsLive({ activeFrom: '2026-12-16' }, '2026-12-15'), false);
+  assert.equal(frameIsLive({ activeFrom: '2026-12-15', activeUntil: '2026-12-15' }, '2026-12-15'), true);
+  assert.equal(frameIsLive({ activeUntil: '2026-12-14' }, '2026-12-15'), false);
+  assert.deepEqual(liveCounts([{}, { active: false }, { activeUntil: '2020-01-01' }], '2026-12-15'), { live: 1, total: 3 });
+  const list = [{ id: 'a' }, { id: 'b', order: 0 }, { id: 'c', order: 1 }];
+  assert.deepEqual(byOrder(list).map((f) => f.id), ['b', 'c', 'a']);
+  assert.deepEqual(moveFrame(list, 'a', 0).map((f) => [f.id, f.order]), [['a', 0], ['b', 1], ['c', 2]]);
 });

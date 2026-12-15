@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-15',
+    title: { en: 'Frames you can schedule and reorder', id: 'Frame bisa dijadwalkan dan diurutkan' },
+    body: {
+      en: 'Switch a frame off or give it start and end dates. Drag frames to set the order guests see. Category tabs show how many are live. Filters can be previewed on your own sample photo.',
+      id: 'Nonaktifkan frame atau beri tanggal mulai dan selesai. Seret frame untuk mengatur urutan yang dilihat tamu. Tab kategori menunjukkan jumlah yang aktif. Filter bisa dilihat pada foto contoh Anda.',
+    },
+  },
+  {
+    date: '2026-12-15',
     title: { en: 'A PIN for each staff member', id: 'PIN untuk tiap staf' },
     body: {
       en: 'Add staff on the Users page with a User ID and a 6-digit PIN that works on every booth. Choose who may skip payment. Booths with no staff keep their old PIN.',

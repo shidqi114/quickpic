@@ -10,7 +10,7 @@ import { currentOwnerId } from '@/lib/owner';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { detectTemplateSlots } from '@/lib/slotDetector';
 import { shrinkImage, uploadDataUrl } from '@/lib/dashboard/imageUpload';
-import { groupNames, regroup, type OwnerFrame } from '@/lib/booth/customFrames';
+import { byOrder, frameIsLive, groupNames, liveCounts, moveFrame, regroup, type OwnerFrame } from '@/lib/booth/customFrames';
 import { deleteFrame, listFrames, listGroups, saveFrame, saveGroups } from '@/lib/booth/frameRepo';
 
 const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
@@ -44,7 +44,20 @@ export default function FramesPage() {
   }, [load]);
 
   const groups = groupNames(frames, saved);
-  const shown = filter ? frames.filter((f) => f.group === filter) : frames;
+  const today = new Date().toISOString().slice(0, 10);
+  const ordered = byOrder(frames);
+  const shown = filter ? ordered.filter((f) => f.group === filter) : ordered;
+  const [dragId, setDragId] = useState<string | null>(null);
+
+  /** Drops a frame where another sits; the order is saved for every frame that moved. */
+  const drop = async (overId: string) => {
+    if (!dragId || dragId === overId) return;
+    const to = ordered.findIndex((f) => f.id === overId);
+    const next = moveFrame(ordered, dragId, to);
+    setDragId(null);
+    setFrames(next);
+    await Promise.all(next.filter((f) => ordered.find((o) => o.id === f.id)?.order !== f.order).map(saveFrame));
+  };
 
   const pick = async (f: File) => {
     setBusy(true);
@@ -105,7 +118,9 @@ export default function FramesPage() {
     await load(ownerId);
   };
 
-  const chip = (value: string | null, label: string) => (
+  const chip = (value: string | null, label: string) => {
+    const c = liveCounts(value ? frames.filter((f) => f.group === value) : frames, today);
+    return (
     <button
       key={value ?? 'all'}
       type="button"
@@ -113,9 +128,10 @@ export default function FramesPage() {
       aria-pressed={filter === value}
       className={`h-10 px-4 rounded text-[15px] cursor-pointer ${filter === value ? 'bg-ink text-paper font-medium' : 'border border-paper-control hover:bg-paper-surface'}`}
     >
-      {label}
+      {label} <span className="tabular-nums opacity-70">{c.live}/{c.total}</span>
     </button>
-  );
+    );
+  };
 
   return (
     <>
@@ -188,7 +204,15 @@ export default function FramesPage() {
           ) : (
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
               {shown.map((f) => (
-                <li key={f.id} className="flex flex-col gap-3 p-4 rounded border border-paper-line">
+                <li
+                  key={f.id}
+                  draggable
+                  onDragStart={() => setDragId(f.id)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => void drop(f.id)}
+                  onDragEnd={() => setDragId(null)}
+                  className={`flex flex-col gap-3 p-4 rounded border border-paper-line cursor-grab ${dragId === f.id ? 'opacity-50' : ''} ${frameIsLive(f, today) ? '' : 'bg-paper-surface'}`}
+                >
                   <div className="flex justify-center h-[220px] items-center">
                     <FramePreview template={f} width={f.category === 'strip' ? '72px' : '140px'} />
                   </div>
@@ -198,6 +222,7 @@ export default function FramesPage() {
                       <p className="text-[14px] text-muted truncate">
                         {t('frame.slotCount', { n: f.slots.length })}
                         {f.group && ` · ${f.group}`}
+                        {!frameIsLive(f, today) && ` · ${t('frame.hidden')}`}
                       </p>
                     </div>
                     <button type="button" onClick={() => setEditing(f)} aria-label={t('common.edit')} title={t('common.edit')} className="w-9 h-9 rounded border border-paper-control flex items-center justify-center cursor-pointer hover:bg-paper-surface">

@@ -6,6 +6,48 @@ import type { FrameSlot, FrameTemplate } from '../../types/photobooth.ts';
 export interface OwnerFrame extends FrameTemplate {
   ownerId: string;
   updatedAt: number;
+  /** Off hides the frame from guests. Missing means on. */
+  active?: boolean;
+  /** Guests see the frame only from this day (YYYY-MM-DD) ... */
+  activeFrom?: string;
+  /** ... until this day, inclusive. */
+  activeUntil?: string;
+  /** Position in the owner's list; lower first. */
+  order?: number;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Whether guests can pick the frame on `today` (YYYY-MM-DD). Presets have no fields and are always live. */
+export function frameIsLive(f: { active?: boolean; activeFrom?: string; activeUntil?: string }, today: string): boolean {
+  if (f.active === false) return false;
+  if (f.activeFrom && f.activeFrom > today) return false;
+  if (f.activeUntil && f.activeUntil < today) return false;
+  return true;
+}
+
+/** Frames in the owner's order; frames without an order keep their place after the ordered ones. */
+export function byOrder<T extends { order?: number }>(frames: T[]): T[] {
+  return frames
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => (a.f.order ?? Number.MAX_SAFE_INTEGER) - (b.f.order ?? Number.MAX_SAFE_INTEGER) || a.i - b.i)
+    .map((x) => x.f);
+}
+
+/** Moves one frame to a position and returns every frame with its new order. */
+export function moveFrame<T extends { id: string; order?: number }>(frames: T[], id: string, toIndex: number): T[] {
+  const list = byOrder(frames);
+  const from = list.findIndex((f) => f.id === id);
+  if (from < 0) return list;
+  const [item] = list.splice(from, 1);
+  list.splice(Math.max(0, Math.min(list.length, toIndex)), 0, item);
+  return list.map((f, i) => ({ ...f, order: i }));
+}
+
+/** Live and total frames for a category tab. */
+export function liveCounts(frames: Array<{ active?: boolean; activeFrom?: string; activeUntil?: string }>, today: string) {
+  const live = frames.filter((f) => frameIsLive(f, today)).length;
+  return { live, total: frames.length };
 }
 
 export interface SnapGuides {
@@ -55,6 +97,10 @@ export function toOwnerFrame(raw: Record<string, unknown> & { id: string }): Own
     aspectRatio: num(raw.aspectRatio, category === 'strip' ? 1 / 3 : 2 / 3),
     includeText: false,
     updatedAt: num(raw.updatedAt, 0),
+    ...(raw.active === false ? { active: false } : {}),
+    ...(typeof raw.activeFrom === 'string' && DAY.test(raw.activeFrom) ? { activeFrom: raw.activeFrom } : {}),
+    ...(typeof raw.activeUntil === 'string' && DAY.test(raw.activeUntil) ? { activeUntil: raw.activeUntil } : {}),
+    ...(typeof raw.order === 'number' && Number.isFinite(raw.order) ? { order: raw.order } : {}),
   };
 }
 

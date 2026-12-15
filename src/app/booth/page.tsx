@@ -1,5 +1,6 @@
 'use client';
 
+import { byOrder, frameIsLive } from '@/lib/booth/customFrames';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Camera,
@@ -118,6 +119,8 @@ const DEFAULT_OPERATOR_SETTINGS: ExtendedOperatorSettings = {
   delayBetweenShots: 2,
   reviewDurationSeconds: 5,
 };
+
+const todayKey = () => new Date().toISOString().slice(0, 10);
 
 export default function BoothPage() {
   const { pairing, booth, setPairing } = useBoothPairing();
@@ -944,6 +947,12 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     }
   };
 
+  // Frames guests can pick today: the owner's order, live ones only, limited to the package's category.
+  type Pickable = FrameTemplate & { order?: number; active?: boolean; activeFrom?: string; activeUntil?: string };
+  const guestFrames = framesFor(byOrder(mergeFrames(FRAME_TEMPLATES, ownerFrames) as Pickable[]), boothConfig.frameIds)
+    .filter((f) => frameIsLive(f, todayKey()))
+    .filter((f) => !selectedPackage.category || (f.group || f.category) === selectedPackage.category);
+
   // Per screen background and title set from the dashboard.
   const lookKey: Partial<Record<KioskStep, string>> = {
     PACKAGE_PAYMENT: 'payment',
@@ -1062,7 +1071,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       {currentStep === 'FRAME_PICK' && (
         <FramePicker
           language={guestLanguage}
-          frames={framesFor(mergeFrames(FRAME_TEMPLATES, ownerFrames), boothConfig.frameIds).filter((f) => !selectedPackage.category || (f.group || f.category) === selectedPackage.category)}
+          frames={guestFrames}
           selectedId={selectedTemplate.id}
           capturedPhotos={capturedPhotos}
           eventName={boothConfig.eventTitle || operatorSettings.eventName}

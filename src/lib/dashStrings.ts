@@ -287,6 +287,11 @@ const EN = {
   'staff.err.pin': 'PIN is 6 digits.',
   'staff.err.userTaken': 'That User ID exists.',
   'staff.err.pinTaken': 'Another staff member has that PIN.',
+  'frame.active': 'Active',
+  'frame.from': 'From',
+  'frame.until': 'Until',
+  'frame.hidden': 'Hidden',
+  'filter.sample': 'Change sample photo',
 } as const;
 
 export type DashKey = keyof typeof EN;
@@ -575,6 +580,11 @@ const ID: Record<DashKey, string> = {
   'staff.err.pin': 'PIN 6 digit.',
   'staff.err.userTaken': 'User ID sudah ada.',
   'staff.err.pinTaken': 'Staf lain memakai PIN itu.',
+  'frame.active': 'Aktif',
+  'frame.from': 'Mulai',
+  'frame.until': 'Sampai',
+  'frame.hidden': 'Tersembunyi',
+  'filter.sample': 'Ganti foto contoh',
 };
 
 const DICT = { en: EN as Record<DashKey, string>, id: ID };

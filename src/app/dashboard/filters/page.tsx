@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ImagePlus, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { shrinkImage } from '@/lib/dashboard/imageUpload';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
 import { currentOwnerId } from '@/lib/owner';
@@ -9,13 +10,28 @@ import { BUILT_IN_FILTERS, NEUTRAL_PARAMS, PARAM_RANGE, paramsCss, type FilterPa
 import { deleteFilter, listFilters, saveFilter } from '@/lib/booth/filterRepo';
 import { grainStyle } from '@/lib/booth/grain';
 
-const SAMPLE = '/mock/session-1.jpg';
+const DEFAULT_SAMPLE = '/mock/session-1.jpg';
+const SAMPLE_KEY = 'quickpic_filter_sample';
+
+/** The photo filters are previewed on. The owner can swap it; it stays on this browser. */
+function useSample() {
+  const [src, setSrc] = useState(DEFAULT_SAMPLE);
+  useEffect(() => {
+    const stored = localStorage.getItem(SAMPLE_KEY);
+    if (stored) setSrc(stored);
+    const on = () => setSrc(localStorage.getItem(SAMPLE_KEY) || DEFAULT_SAMPLE);
+    window.addEventListener('quickpic-sample', on);
+    return () => window.removeEventListener('quickpic-sample', on);
+  }, []);
+  return src;
+}
 const PARAMS: FilterParam[] = ['brightness', 'contrast', 'saturate', 'hue', 'sepia', 'grayscale', 'grain'];
 const input = 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]';
 const iconBtn = 'w-9 h-9 rounded border border-paper-control flex items-center justify-center cursor-pointer hover:bg-paper-surface';
 
 function Sample({ css, grain, className = '' }: { css: string; grain?: number; className?: string }) {
   const g = grainStyle(grain);
+  const SAMPLE = useSample();
   return (
     <div className={`relative overflow-hidden bg-paper-surface ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -92,6 +108,7 @@ function FilterBuilder({ initial, onSave, onCancel }: { initial: OwnerFilter; on
 
 export default function FiltersPage() {
   const { t } = useDashT();
+  const samplePick = useRef<HTMLInputElement>(null);
   const [ownerId, setOwnerId] = useState('');
   const [filters, setFilters] = useState<OwnerFilter[]>([]);
   const [editing, setEditing] = useState<OwnerFilter | null>(null);
@@ -110,6 +127,22 @@ export default function FiltersPage() {
   return (
     <>
       <PageHeader title={t('nav.filters')}>
+        <button type="button" onClick={() => samplePick.current?.click()} className="h-11 px-4 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2">
+          <ImagePlus className="w-4 h-4" /> {t('filter.sample')}
+        </button>
+        <input
+          ref={samplePick}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            localStorage.setItem(SAMPLE_KEY, await shrinkImage(f, 900, 'image/jpeg'));
+            window.dispatchEvent(new Event('quickpic-sample'));
+          }}
+        />
         {!editing && (
           <button type="button" onClick={create} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer inline-flex items-center gap-2">
             <Plus className="w-4 h-4" /> {t('filter.add')}
