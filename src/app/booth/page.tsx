@@ -52,6 +52,8 @@ import {
 } from '@/types/photobooth';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { framesFor } from '@/lib/booth/eventLook';
+import { mergeFrames } from '@/lib/booth/customFrames';
+import { useOwnerFrames } from '@/lib/booth/frameRepo';
 import { renderCustomFrameSlotComposite, FRAME_THEMES } from '@/lib/compositor';
 import { photoboothAudio } from '@/lib/audio';
 import {
@@ -127,6 +129,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const boothSettings = useBoothSettings(pairing, booth, !IDLE_STEPS.includes(currentStep));
   const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions' | 'settings'>(null);
   const { config: boothConfig } = boothSettings;
+  const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
   const operatorSettings = useMemo<ExtendedOperatorSettings>(
     () => ({
       ...baseSettings,
@@ -926,7 +929,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       {currentStep === 'FRAME_PICK' && (
         <FramePicker
           language={guestLanguage}
-          frames={framesFor(FRAME_TEMPLATES, boothConfig.frameIds)}
+          frames={framesFor(mergeFrames(FRAME_TEMPLATES, ownerFrames), boothConfig.frameIds)}
           selectedId={selectedTemplate.id}
           capturedPhotos={capturedPhotos}
           eventName={boothConfig.eventTitle || operatorSettings.eventName}

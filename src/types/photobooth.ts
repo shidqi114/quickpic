@@ -69,6 +69,8 @@ export interface FrameTemplate {
   id: string;
   name: string;
   category: FrameCategory;
+  /** Owner-defined category shown in the frame picker; falls back to `category`. */
+  group?: string;
   layout: StripLayout;
   slotCount: number;
   slots: FrameSlot[];

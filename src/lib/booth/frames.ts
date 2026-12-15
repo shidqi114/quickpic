@@ -3,18 +3,22 @@
 export interface FrameLike {
   id: string;
   category: string;
+  group?: string;
   slots: { id: string }[];
 }
 
 /** Categories in first-seen order, so the tabs follow the event's frame order. */
 export function frameCategories<T extends FrameLike>(frames: T[]): string[] {
   const out: string[] = [];
-  for (const f of frames) if (!out.includes(f.category)) out.push(f.category);
+  for (const f of frames) {
+    const c = f.group || f.category;
+    if (!out.includes(c)) out.push(c);
+  }
   return out;
 }
 
 export function framesIn<T extends FrameLike>(frames: T[], category: string | null): T[] {
-  return category ? frames.filter((f) => f.category === category) : frames;
+  return category ? frames.filter((f) => (f.group || f.category) === category) : frames;
 }
 
 /** Shots in order, repeating when the frame has more slots than shots. */

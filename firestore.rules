@@ -79,6 +79,17 @@ service cloud.firestore {
       allow update: if manages(resource.data.ownerId);
     }
 
+    // 8. Owner frames. Kiosks read them without signing in.
+    match /frames/{frameId} {
+      allow get, list: if true;
+      allow create: if manages(request.resource.data.ownerId);
+      allow update, delete: if manages(resource.data.ownerId);
+    }
+
+    match /frameGroups/{ownerId} {
+      allow read, write: if manages(ownerId);
+    }
+
     // 7. Operator PIN bypasses. Kiosks write; the owner's team reads.
     match /bypassLog/{entryId} {
       allow create: if true;

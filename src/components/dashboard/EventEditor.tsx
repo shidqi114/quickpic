@@ -5,7 +5,7 @@ import { ImagePlus, Pencil, Trash2, X } from 'lucide-react';
 import { useDashT } from '@/lib/dashStrings';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { uploadBrandImage } from '@/lib/dashboard/imageUpload';
-import type { OutletEvent } from '@/types/photobooth';
+import type { FrameTemplate, OutletEvent } from '@/types/photobooth';
 
 const input = 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]';
 
@@ -51,7 +51,7 @@ function ImageField({ label, value, kind, onChange }: { label: string; value?: s
   );
 }
 
-function EventForm({ initial, onSave, onCancel }: { initial: OutletEvent; onSave: (e: OutletEvent) => Promise<void>; onCancel: () => void }) {
+function EventForm({ initial, frameList, onSave, onCancel }: { initial: OutletEvent; frameList: FrameTemplate[]; onSave: (e: OutletEvent) => Promise<void>; onCancel: () => void }) {
   const { t } = useDashT();
   const [ev, setEv] = useState<OutletEvent>(initial);
   const [state, setState] = useState<'idle' | 'saving' | 'error'>('idle');
@@ -102,7 +102,7 @@ function EventForm({ initial, onSave, onCancel }: { initial: OutletEvent; onSave
       <fieldset className="grid gap-2">
         <legend className="text-[14px] text-muted mb-1">{t('event.frames')}</legend>
         <div className="flex flex-wrap gap-x-5 gap-y-2">
-          {FRAME_TEMPLATES.map((f) => (
+          {frameList.map((f) => (
             <label key={f.id} className="flex items-center gap-2 text-[15px]">
               <input
                 type="checkbox"
@@ -132,12 +132,14 @@ function EventForm({ initial, onSave, onCancel }: { initial: OutletEvent; onSave
 /** Events of one outlet: list, create, edit, delete. */
 export function EventList({
   events,
+  frames = FRAME_TEMPLATES,
   blank,
   usage,
   onSave,
   onDelete,
 }: {
   events: OutletEvent[];
+  frames?: FrameTemplate[];
   blank: () => OutletEvent;
   usage: (id: string) => number;
   onSave: (e: OutletEvent) => Promise<void>;
@@ -160,7 +162,7 @@ export function EventList({
       <ul className="border border-paper-line rounded divide-y divide-paper-line">
         {isNew && editing && (
           <li>
-            <EventForm initial={editing} onCancel={() => setEditing(null)} onSave={async (e) => { await onSave(e); setEditing(null); }} />
+            <EventForm initial={editing} frameList={frames} onCancel={() => setEditing(null)} onSave={async (e) => { await onSave(e); setEditing(null); }} />
           </li>
         )}
         {events.length === 0 && !isNew && <li className="px-4 py-3 text-[15px] text-muted">{t('event.none')}</li>}
@@ -196,7 +198,7 @@ export function EventList({
                 </button>
               </div>
               {editing?.id === ev.id && !isNew && (
-                <EventForm key={ev.id} initial={ev} onCancel={() => setEditing(null)} onSave={async (e) => { await onSave(e); setEditing(null); }} />
+                <EventForm key={ev.id} initial={ev} frameList={frames} onCancel={() => setEditing(null)} onSave={async (e) => { await onSave(e); setEditing(null); }} />
               )}
             </li>
           );

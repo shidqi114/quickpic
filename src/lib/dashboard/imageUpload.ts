@@ -16,14 +16,14 @@ export async function shrinkImage(file: File, max: number, type: 'image/png' | '
   }
 }
 
-/** Uploads to the CDN; when that is unavailable, keeps the shrunk data URL so the booth still gets it. */
-export async function uploadBrandImage(file: File, kind: 'logo' | 'background'): Promise<string> {
-  const data = await shrinkImage(file, kind === 'logo' ? 512 : 1920, kind === 'logo' ? 'image/png' : 'image/jpeg');
+/** Uploads a data URL to the CDN; when that is unavailable, keeps the data URL so the booth still gets it. */
+export async function uploadDataUrl(data: string, folder: string, tags: string[]): Promise<string> {
+  if (!data.startsWith('data:')) return data;
   try {
     const res = await fetch('/api/upload', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: data, folder: 'quickpic_brand', tags: ['brand'] }),
+      body: JSON.stringify({ image: data, folder, tags }),
     });
     const json = (await res.json()) as { url?: string | null };
     if (json.url) return json.url;
@@ -31,4 +31,9 @@ export async function uploadBrandImage(file: File, kind: 'logo' | 'background'):
     // offline: fall through
   }
   return data;
+}
+
+export async function uploadBrandImage(file: File, kind: 'logo' | 'background'): Promise<string> {
+  const data = await shrinkImage(file, kind === 'logo' ? 512 : 1920, kind === 'logo' ? 'image/png' : 'image/jpeg');
+  return uploadDataUrl(data, 'quickpic_brand', ['brand']);
 }
