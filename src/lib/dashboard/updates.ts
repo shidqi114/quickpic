@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-15',
+    title: { en: 'A PIN for each staff member', id: 'PIN untuk tiap staf' },
+    body: {
+      en: 'Add staff on the Users page with a User ID and a 6-digit PIN that works on every booth. Choose who may skip payment. Booths with no staff keep their old PIN.',
+      id: 'Tambah staf di halaman Pengguna dengan User ID dan PIN 6 digit yang berlaku di semua booth. Atur siapa yang boleh melewati pembayaran. Booth tanpa staf tetap memakai PIN lama.',
+    },
+  },
+  {
+    date: '2026-12-15',
     title: { en: 'More control over the guest flow', id: 'Kendali lebih atas alur tamu' },
     body: {
       en: 'Five start screen styles, three flows (frame first, photo first, unlimited photos), session bundles or prices per frame category, an optional customer form, colours and a background for every screen. Every finished session is now recorded for reports.',

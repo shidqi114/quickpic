@@ -151,6 +151,23 @@ service cloud.firestore {
       allow read, write: if manages(ownerId);
     }
 
+    // Staff: booths read the hashed PIN to check it; the plain PIN stays with the owner's team.
+    match /staff/{staffId} {
+      allow get, list: if true;
+      allow create: if manages(request.resource.data.ownerId);
+      allow update, delete: if manages(resource.data.ownerId);
+    }
+    match /staffPins/{staffId} {
+      allow create: if manages(request.resource.data.ownerId);
+      allow read, update, delete: if manages(resource.data.ownerId);
+    }
+
+    // One record per finished session. Kiosks write; the owner's team reads.
+    match /transactions/{txId} {
+      allow create: if true;
+      allow read: if manages(resource.data.ownerId);
+    }
+
     // 7. Operator PIN bypasses. Kiosks write; the owner's team reads.
     match /bypassLog/{entryId} {
       allow create: if true;

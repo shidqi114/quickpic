@@ -60,7 +60,6 @@ export function BoothEditor({
   const [screen, setScreen] = useState<(typeof SCREENS)[number]>('welcome');
   const categories = frameCategories(frames);
 
-  const pinOk = /^\d{4,6}$/.test(draft.pin);
   const activeEvent = events.find((e) => e.id === draft.activeEventId);
   const dirty = name.trim() !== booth.name || (Object.keys(DEFAULT_BOOTH_CONFIG) as BoothField[]).some((k) => JSON.stringify(draft[k]) !== JSON.stringify(initial[k]));
 
@@ -76,7 +75,7 @@ export function BoothEditor({
   };
 
   const save = async () => {
-    if (!pinOk || !name.trim()) return;
+    if (!name.trim()) return;
     let fields: FieldMap = {};
     const at = Date.now();
     // Picking an event brings its mode and start screen look with it; clearing it clears the look.
@@ -423,19 +422,6 @@ export function BoothEditor({
             </>
           )}
           {sub('photobox.timers', <>{TIMERS.map(num)}{check('playAudio', 'booth.audio')}</>)}
-          {sub(
-            'booth.pin',
-            <label className="grid gap-1 text-[14px] text-muted">
-              {t('booth.pin')}
-              <input
-                value={draft.pin}
-                inputMode="numeric"
-                maxLength={6}
-                onChange={(e) => set('pin', e.target.value.replace(/\D/g, ''))}
-                className={`h-11 px-3 rounded border bg-paper text-ink text-[16px] tabular-nums ${pinOk ? 'border-paper-control' : 'border-negative'}`}
-              />
-            </label>
-          )}
         </>
       )}
 
@@ -445,7 +431,7 @@ export function BoothEditor({
         <Link href={dashboardHref('/photobox')} className="h-11 px-5 rounded border border-paper-control text-[16px] inline-flex items-center hover:bg-paper-surface">
           {t('photobox.cancelChanges')}
         </Link>
-        <button type="submit" disabled={!dirty || !pinOk || !name.trim() || state === 'saving'} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer disabled:opacity-50">
+        <button type="submit" disabled={!dirty || !name.trim() || state === 'saving'} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer disabled:opacity-50">
           {t('photobox.saveChanges')}
         </button>
       </div>

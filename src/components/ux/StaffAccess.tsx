@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Delete, Settings, Images, Download, LogOut, X, RefreshCw, Loader2 } from 'lucide-react';
 import { electron, type UpdateCheck } from '@/lib/booth/electron';
+import { matchStaff, PIN_LENGTH, type StaffMember } from '@/lib/booth/staff';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
 
@@ -11,8 +12,25 @@ export function StaffCorner({ onOpen }: { onOpen: () => void }) {
   return <button type="button" aria-label="Staff" onClick={onOpen} className="block w-20 h-20 cursor-default" />;
 }
 
-/** PIN keypad. Checks once the entry is as long as the PIN; a wrong PIN shakes and clears. */
-export function StaffPinPad({ pin, onSuccess, onCancel }: { pin: string; onSuccess: () => void; onCancel: () => void }) {
+/**
+ * PIN keypad. With staff set up it takes any member's 6-digit PIN (`needBypass`: only those who may skip
+ * payment). With none, the booth's own PIN still works. A wrong PIN shakes and clears.
+ */
+export function StaffPinPad({
+  pin: boothPin,
+  staff = [],
+  needBypass = false,
+  onSuccess,
+  onCancel,
+}: {
+  pin: string;
+  staff?: StaffMember[];
+  needBypass?: boolean;
+  onSuccess: (who: StaffMember | null) => void;
+  onCancel: () => void;
+}) {
+  const useStaff = staff.length > 0;
+  const pin = useStaff ? '0'.repeat(PIN_LENGTH) : boothPin;
   const [entry, setEntryState] = useState('');
   const [wrong, setWrong] = useState(0);
   const entryRef = useRef('');
@@ -28,11 +46,14 @@ export function StaffPinPad({ pin, onSuccess, onCancel }: { pin: string; onSucce
     const next = cur + k;
     setEntry(next);
     if (next.length < pin.length) return;
-    if (next === pin) onSuccess();
-    else {
+    const fail = () => {
       setWrong((w) => w + 1);
       setTimeout(() => setEntry(''), 400);
-    }
+    };
+    if (useStaff) {
+      void matchStaff(staff, next, needBypass).then((who) => (who ? onSuccess(who) : fail()));
+    } else if (next === pin) onSuccess(null);
+    else fail();
   };
 
   return (

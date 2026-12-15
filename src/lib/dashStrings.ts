@@ -274,6 +274,19 @@ const EN = {
   'photobox.liveCamera': 'Live camera',
   'photobox.hideLogo': 'Hide logo',
   'photobox.hideStart': 'Hide start button',
+  'staff.add': 'Add staff',
+  'staff.userId': 'User ID',
+  'staff.pin': 'PIN',
+  'staff.bypass': 'Skip payment',
+  'staff.random': 'New PIN',
+  'staff.show': 'Show PIN',
+  'staff.hide': 'Hide PIN',
+  'staff.fallback': 'No staff yet. Booths still accept their old PIN.',
+  'staff.confirmDelete': 'Delete {name}?',
+  'staff.err.userId': 'User ID needs at least 2 letters or digits.',
+  'staff.err.pin': 'PIN is 6 digits.',
+  'staff.err.userTaken': 'That User ID exists.',
+  'staff.err.pinTaken': 'Another staff member has that PIN.',
 } as const;
 
 export type DashKey = keyof typeof EN;
@@ -549,6 +562,19 @@ const ID: Record<DashKey, string> = {
   'photobox.liveCamera': 'Kamera langsung',
   'photobox.hideLogo': 'Sembunyikan logo',
   'photobox.hideStart': 'Sembunyikan tombol mulai',
+  'staff.add': 'Tambah staf',
+  'staff.userId': 'User ID',
+  'staff.pin': 'PIN',
+  'staff.bypass': 'Lewati pembayaran',
+  'staff.random': 'PIN baru',
+  'staff.show': 'Lihat PIN',
+  'staff.hide': 'Sembunyikan PIN',
+  'staff.fallback': 'Belum ada staf. Booth masih menerima PIN lamanya.',
+  'staff.confirmDelete': 'Hapus {name}?',
+  'staff.err.userId': 'User ID minimal 2 huruf atau angka.',
+  'staff.err.pin': 'PIN 6 digit.',
+  'staff.err.userTaken': 'User ID sudah ada.',
+  'staff.err.pinTaken': 'Staf lain memakai PIN itu.',
 };
 
 const DICT = { en: EN as Record<DashKey, string>, id: ID };

@@ -75,6 +75,7 @@ import { boothPackages, needsPayment, paymentTotal, sessionsIn } from '@/lib/boo
 import { firstStep, shotsAllowed, stepAfter, stepBefore } from '@/lib/booth/flow';
 import { makeTransaction, type Customer } from '@/lib/booth/transaction';
 import { flushTransactions, logTransaction } from '@/lib/booth/repo';
+import { useOwnerStaff } from '@/lib/booth/staffRepo';
 import { pressColor } from '@/lib/booth/welcomeStyles';
 import { CustomerForm } from '@/components/ux/CustomerForm';
 import { secondsLeft } from '@/lib/booth/sessionClock';
@@ -152,6 +153,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
   const ownerFilters = useOwnerFilters(pairing, IDLE_STEPS.includes(currentStep));
   const ownerVouchers = useOwnerVouchers(pairing, IDLE_STEPS.includes(currentStep));
+  const ownerStaff = useOwnerStaff(pairing, IDLE_STEPS.includes(currentStep));
   const ownerSharing = useOwnerSharing(pairing, IDLE_STEPS.includes(currentStep));
   const operatorSettings = useMemo<ExtendedOperatorSettings>(
     () => ({
@@ -199,6 +201,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const [sessionsLeft, setSessionsLeft] = useState(0);
   const [bundleGross, setBundleGross] = useState(0);
   const [txWritten, setTxWritten] = useState(false);
+  const [bypassStaff, setBypassStaff] = useState('');
 
   const [capturedPhotos, setCapturedPhotos] = useState<(string | null)[]>(() =>
     Array(totalShotsRequired).fill(null)
@@ -819,6 +822,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
             frame: { id: selectedTemplate.id, name: selectedTemplate.name },
             pkg: selectedPackage,
             extraPrints: extraPrintsCount,
+            staffId: bypassStaff || undefined,
             customer,
             consent: consent.granted,
           })
@@ -969,7 +973,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       )}
       {clockRunning && <SessionClock left={clockLeft} total={boothConfig.sessionSeconds} />}
       {staff === 'pin' && (
-        <StaffPinPad pin={boothConfig.pin} onSuccess={() => setStaff('menu')} onCancel={() => setStaff(null)} />
+        <StaffPinPad pin={boothConfig.pin} staff={ownerStaff} onSuccess={() => setStaff('menu')} onCancel={() => setStaff(null)} />
       )}
       {staff === 'menu' && (
         <StaffMenu
@@ -984,7 +988,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         />
       )}
       {staff === 'sessions' && (
-        <StaffSessions pairing={pairing} pin={boothConfig.pin} copies={boothConfig.printCopies} onBack={() => setStaff('menu')} />
+        <StaffSessions pairing={pairing} pin={boothConfig.pin} staff={ownerStaff} copies={boothConfig.printCopies} onBack={() => setStaff('menu')} />
       )}
       {staff === 'settings' && (
         <StaffSettings config={boothConfig} update={boothSettings.update} kioskId={pairing.boothId} exposure={cameraExposure} onBack={() => setStaff('menu')} />
@@ -1161,12 +1165,15 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         packages={packages}
         extraPrintPrice={boothConfig.extraPrintPrice}
         pin={boothConfig.pin}
+        staff={ownerStaff}
         vouchers={ownerVouchers}
         onBack={() => setCurrentStep(boothConfig.customerForm ? 'CUSTOMER_FORM' : 'WELCOME')}
-        onPaymentSuccess={(pkg, payment, extraCopies) => {
+        onPaymentSuccess={(pkg, payment, extraCopies, staffId) => {
           if (payment.status === 'bypassed') {
-            void logBypass(pairing.source, makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id }));
+            const entry = makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id });
+            void logBypass(pairing.source, staffId ? { ...entry, by: staffId } : entry);
           }
+          setBypassStaff(staffId ?? '');
           const used = ownerVouchers.find((v) => v.code === payment.voucherApplied?.code);
           if (used) void countVoucherUse(used).catch(() => {});
           setSelectedPackage(pkg);

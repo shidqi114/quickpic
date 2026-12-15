@@ -1,5 +1,6 @@
 'use client';
 
+import type { StaffMember } from '@/lib/booth/staff';
 import React, { useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PhotoboothPackage, PaymentDetails, VoucherCode } from '@/types/photobooth';
@@ -16,9 +17,10 @@ interface PackagePaymentModalProps {
   packages: PhotoboothPackage[];
   extraPrintPrice: number;
   pin: string;
+  staff?: StaffMember[];
   vouchers?: VoucherCode[];
   onBack: () => void;
-  onPaymentSuccess: (packageSelected: PhotoboothPackage, payment: PaymentDetails, extraCopies: number) => void;
+  onPaymentSuccess: (packageSelected: PhotoboothPackage, payment: PaymentDetails, extraCopies: number, staffId?: string) => void;
 }
 
 const COPY: Record<WelcomeLanguage, {
@@ -88,6 +90,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   packages,
   extraPrintPrice,
   pin,
+  staff,
   vouchers,
   onBack,
   onPaymentSuccess,
@@ -121,7 +124,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
     setVoucherMessage(res.valid ? copy.voucherOk(res.voucher.description) : copy.voucherBad[res.reason]);
   };
 
-  const handleStaffBypassSubmit = () => {
+  const handleStaffBypassSubmit = (who: StaffMember | null) => {
     setIsStaffPinOpen(false);
     onPaymentSuccess(
       selectedPackage,
@@ -133,7 +136,8 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
         staffBypassPinUsed: true,
         voucherApplied: appliedVoucher || undefined,
       },
-      extraPrints
+      extraPrints,
+      who?.userId
     );
   };
 
@@ -276,7 +280,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
         </aside>
 
         {isStaffPinOpen && (
-          <StaffPinPad pin={pin} onSuccess={handleStaffBypassSubmit} onCancel={() => setIsStaffPinOpen(false)} />
+          <StaffPinPad pin={pin} staff={staff} needBypass onSuccess={handleStaffBypassSubmit} onCancel={() => setIsStaffPinOpen(false)} />
         )}
       </div>
     </div>

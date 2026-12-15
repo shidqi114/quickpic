@@ -1,5 +1,6 @@
 'use client';
 
+import type { StaffMember } from '@/lib/booth/staff';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Printer, Loader2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -25,6 +26,7 @@ const galleryUrl = (s: ExtendedPhotoSession) => s.guestDownloadUrl || guestGalle
 interface StaffSessionsProps {
   pairing: LocalPairing;
   pin: string;
+  staff?: StaffMember[];
   copies: number;
   onBack: () => void;
 }
@@ -34,7 +36,7 @@ type Reprint = null | 'choose' | 'qris' | 'pin' | 'printing' | 'done';
 const panelBtn = 'h-[64px] rounded text-[20px] font-semibold cursor-pointer flex items-center justify-center gap-3';
 
 /** Today's sessions on this booth with the guest QR and reprint. */
-export function StaffSessions({ pairing, pin, copies, onBack }: StaffSessionsProps) {
+export function StaffSessions({ pairing, pin, staff, copies, onBack }: StaffSessionsProps) {
   const sessions = useMemo(() => {
     const from = startOfToday();
     return Object.values(getLocalSessions())
@@ -60,7 +62,7 @@ export function StaffSessions({ pairing, pin, copies, onBack }: StaffSessionsPro
   };
 
   if (open && reprint === 'pin') {
-    return <StaffPinPad pin={pin} onSuccess={() => void print(open, true)} onCancel={() => setReprint('choose')} />;
+    return <StaffPinPad pin={pin} staff={staff} onSuccess={() => void print(open, true)} onCancel={() => setReprint('choose')} />;
   }
 
   return (
