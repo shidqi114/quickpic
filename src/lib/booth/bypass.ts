@@ -15,6 +15,8 @@ export interface BypassEntry {
   amount: number;
   sessionId?: string;
   packageId?: string;
+  /** Who was signed in on the booth, when anyone was. */
+  by?: string;
   at: number;
 }
 

@@ -841,6 +841,28 @@ export async function getSessionsSince(since: number): Promise<ExtendedPhotoSess
   return [...out.values()];
 }
 
+/** An owner's sessions: cloud by ownerId, plus this device's copies from the owner's booths. */
+export async function getOwnerSessions(ownerId: string, boothIds: string[] = []): Promise<ExtendedPhotoSession[]> {
+  const out = new Map<string, ExtendedPhotoSession>();
+  if (db && isFirebaseConfigured) {
+    try {
+      const snap = await getDocs(query(collection(db, 'photo_sessions'), where('ownerId', '==', ownerId)));
+      snap.forEach((d) => {
+        const s = d.data() as ExtendedPhotoSession;
+        out.set(s.id, s);
+      });
+    } catch (err) {
+      console.warn('Firestore getOwnerSessions failed, using local:', err);
+    }
+  }
+  const booths = new Set(boothIds);
+  for (const s of Object.values(getLocalSessions())) {
+    const mine = s.ownerId === ownerId || (!!s.boothId && booths.has(s.boothId));
+    if (mine && !out.has(s.id)) out.set(s.id, s);
+  }
+  return [...out.values()].sort((a, b) => b.createdAt - a.createdAt);
+}
+
 export async function getRecentSessions(limitCount = 20): Promise<ExtendedPhotoSession[]> {
   return getBoothSessions('all').then((s) => s.slice(0, limitCount));
 }

@@ -11,6 +11,7 @@ import {
 } from './pairing';
 import { mergeFields, type FieldMap } from './settings';
 import { newBypassId, type BypassEntry } from './bypass';
+import { getCachedUser } from '@/lib/firebase';
 
 export type { BoothDoc, LocalPairing } from './pairing';
 
@@ -162,6 +163,8 @@ export function replaceCachedFields(id: string, fields: FieldMap) {
 
 /** Writes one bypass log entry; falls back to the local store when the cloud write fails. */
 export async function logBypass(kind: DocStore['kind'], entry: BypassEntry, id = newBypassId(entry.at)) {
+  const who = getCachedUser();
+  if (!entry.by && who) entry = { ...entry, by: who.displayName || who.email };
   try {
     await storeOf(kind).set(`bypassLog/${id}`, { ...entry });
   } catch {
