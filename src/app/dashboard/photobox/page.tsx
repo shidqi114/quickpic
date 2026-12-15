@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2, Unlink, KeyRound, Settings2 } from 'lucide-react';
+import Link from 'next/link';
+import { Plus, Trash2, Unlink, KeyRound, Pencil, Search } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { BoothSettingsForm } from '@/components/dashboard/BoothSettingsForm';
 import { KioskPairingModal } from '@/components/ui/KioskPairingModal';
 import { deleteOutletEvent, getOutletEvents, getUserOutlets, saveOutletEvent, type Outlet } from '@/lib/firebase';
 import { EventList } from '@/components/dashboard/EventEditor';
@@ -17,6 +17,7 @@ import { listFilters } from '@/lib/booth/filterRepo';
 import { allFilters, type FilterDef } from '@/lib/booth/filters';
 import { currentOwnerId } from '@/lib/owner';
 import { useDashT } from '@/lib/dashStrings';
+import { dashboardHref } from '@/lib/routes';
 import { boothStatus, type BoothDoc } from '@/lib/booth/pairing';
 import { createBooth, deleteBooth, listBooths, pushBoothFields, regenerateCode, unpairBooth } from '@/lib/booth/repo';
 
@@ -28,6 +29,17 @@ interface CodeView {
   code: string;
 }
 
+const rupiah = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
+
+function ago(at: number | undefined, now = Date.now()) {
+  if (!at) return '';
+  const m = Math.max(0, Math.round((now - at) / 60_000));
+  return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+}
+
+const btn = 'h-10 w-10 rounded border border-paper-control grid place-items-center cursor-pointer hover:bg-paper-surface';
+const cell = 'px-4 py-3 text-[15px] align-middle';
+
 export default function PhotoboxPage() {
   const { t } = useDashT();
   const [ownerId, setOwnerId] = useState('');
@@ -37,7 +49,7 @@ export default function PhotoboxPage() {
   const [draftName, setDraftName] = useState('');
   const [codeView, setCodeView] = useState<CodeView | null>(null);
   const [busy, setBusy] = useState(false);
-  const [openSettings, setOpenSettings] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   const [events, setEvents] = useState<Record<string, OutletEvent[]>>({});
   const [frames, setFrames] = useState<FrameTemplate[]>(FRAME_TEMPLATES);
   const [filters, setFilters] = useState<FilterDef[]>(allFilters());
@@ -139,11 +151,16 @@ export default function PhotoboxPage() {
 
   return (
     <>
-      <PageHeader title={t('photobox.title')} />
+      <PageHeader title={t('photobox.title')}>
+        <label className="relative">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('photobox.search')} className="h-11 pl-9 pr-3 rounded border border-paper-control bg-paper text-[16px] w-56" />
+        </label>
+      </PageHeader>
 
       <div className="mt-6 grid gap-8">
         {outlets.map((outlet) => {
-          const rows = booths.filter((b) => b.outletId === outlet.id);
+          const rows = booths.filter((b) => b.outletId === outlet.id && b.name.toLowerCase().includes(query.trim().toLowerCase()));
           return (
             <section key={outlet.id} className="grid gap-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -174,7 +191,7 @@ export default function PhotoboxPage() {
                   </form>
                 ) : (
                   <button type="button" onClick={() => setDraftFor(outlet.id)} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer">
-                    <span className="inline-flex items-center gap-2"><Plus className="w-4 h-4" /> {t('photobox.pair')}</span>
+                    <span className="inline-flex items-center gap-2"><Plus className="w-4 h-4" /> {t('photobox.add')}</span>
                   </button>
                 )}
               </div>
@@ -182,46 +199,74 @@ export default function PhotoboxPage() {
               {rows.length === 0 ? (
                 <p className="text-[15px] text-muted">{t('photobox.none')}</p>
               ) : (
-                <ul className="border border-paper-line rounded divide-y divide-paper-line">
-                  {rows.map((b) => {
-                    const s = boothStatus(b);
-                    return (
-                      <li key={b.id}>
-                      <div className="flex flex-wrap items-center gap-4 px-4 py-3">
-                        <div className="flex-1 min-w-[200px]">
-                          <p className="text-[16px] font-medium">{b.name}</p>
-                          <p className="text-[14px] text-muted tabular-nums">
-                            {b.id}
-                            {b.kind === 'local' && ` · ${t('photobox.local')}`}
-                          </p>
-                        </div>
-                        <span className={`text-[14px] ${s === 'paired' ? 'text-accent' : 'text-muted'}`}>{statusLabel(b)}</span>
-                        <div className="flex gap-2">
-                          {s !== 'paired' && (
-                            <button type="button" onClick={() => void showCode(b, outlet)} className="h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2">
-                              <KeyRound className="w-4 h-4" /> {t('photobox.showCode')}
-                            </button>
-                          )}
-                          {s === 'paired' && (
-                            <button type="button" onClick={() => void unpair(b)} className="h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2">
-                              <Unlink className="w-4 h-4" /> {t('photobox.unpair')}
-                            </button>
-                          )}
-                          <button type="button" onClick={() => setOpenSettings(openSettings === b.id ? null : b.id)} aria-expanded={openSettings === b.id} className="h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2">
-                            <Settings2 className="w-4 h-4" /> {t('photobox.settings')}
-                          </button>
-                          <button type="button" onClick={() => void remove(b)} aria-label={t('photobox.delete')} title={t('photobox.delete')} className="w-10 h-10 rounded border border-paper-control flex items-center justify-center text-negative cursor-pointer hover:bg-paper-surface">
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                      {openSettings === b.id && <BoothSettingsForm key={b.id} booth={b} events={events[outlet.id] ?? []} onSaved={() => void load(ownerId)} />}
-                      </li>
-                    );
-                  })}
-                </ul>
+                <div className="border border-paper-line rounded overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead>
+                      <tr className="border-b border-paper-line text-[13px] uppercase tracking-wide text-muted">
+                        <th className={`${cell} font-medium`}>{t('photobox.colName')}</th>
+                        <th className={`${cell} font-medium`}>{t('photobox.colPrice')}</th>
+                        <th className={`${cell} font-medium`}>{t('photobox.colFrames')}</th>
+                        <th className={`${cell} font-medium`}>{t('photobox.colStatus')}</th>
+                        <th className={`${cell} font-medium text-right`} />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-paper-line">
+                      {rows.map((b) => {
+                        const s = boothStatus(b);
+                        const c = toConfig(b.fields);
+                        return (
+                          <tr key={b.id}>
+                            <td className={cell}>
+                              <Link href={dashboardHref(`/photobox/${b.id}`)} className="text-[16px] font-medium hover:underline">{b.name}</Link>
+                              <p className="text-[13px] text-muted tabular-nums">{b.kind === 'local' ? t('photobox.local') : b.id}</p>
+                            </td>
+                            <td className={`${cell} tabular-nums`}>
+                              {c.mode === 'regular' ? (
+                                <>
+                                  {rupiah(c.price)}
+                                  {c.bundlePrints > 0 && c.bundlePrice > 0 && (
+                                    <p className="text-[13px] text-muted">{t('photobox.bundle', { n: c.bundlePrints, price: rupiah(c.bundlePrice) })}</p>
+                                  )}
+                                </>
+                              ) : (
+                                t('photobox.event')
+                              )}
+                            </td>
+                            <td className={`${cell} tabular-nums`}>{c.frameIds.length || t('photobox.allFrames')}</td>
+                            <td className={cell}>
+                              <span className={s === 'paired' ? 'text-accent' : 'text-muted'}>{statusLabel(b)}</span>
+                              {b.lastSeenAt ? <p className="text-[13px] text-muted">{t('photobox.lastSeen', { t: ago(b.lastSeenAt) })}</p> : null}
+                            </td>
+                            <td className={cell}>
+                              <div className="flex justify-end gap-2">
+                                <Link href={dashboardHref(`/photobox/${b.id}`)} aria-label={t('photobox.edit')} title={t('photobox.edit')} className={btn}>
+                                  <Pencil className="w-4 h-4" />
+                                </Link>
+                                {s !== 'paired' ? (
+                                  <button type="button" onClick={() => void showCode(b, outlet)} aria-label={t('photobox.showCode')} title={t('photobox.showCode')} className={btn}>
+                                    <KeyRound className="w-4 h-4" />
+                                  </button>
+                                ) : (
+                                  <button type="button" onClick={() => void unpair(b)} aria-label={t('photobox.unpair')} title={t('photobox.unpair')} className={btn}>
+                                    <Unlink className="w-4 h-4" />
+                                  </button>
+                                )}
+                                <button type="button" onClick={() => void remove(b)} aria-label={t('photobox.delete')} title={t('photobox.delete')} className={`${btn} text-negative`}>
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
 
+              <details className="group">
+                <summary className="cursor-pointer text-[15px] text-muted hover:text-ink py-1">{t('photobox.events')} ({(events[outlet.id] ?? []).length})</summary>
+                <div className="pt-2">
               <EventList
                 events={events[outlet.id] ?? []}
                 frames={frames}
@@ -231,6 +276,8 @@ export default function PhotoboxPage() {
                 onSave={saveEvent}
                 onDelete={removeEvent}
               />
+                </div>
+              </details>
             </section>
           );
         })}

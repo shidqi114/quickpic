@@ -14,6 +14,7 @@ import {
   Share2,
   ShieldCheck,
   Settings,
+  Megaphone,
   LogOut,
   type LucideIcon,
 } from 'lucide-react';
@@ -35,6 +36,7 @@ const ICONS: Record<NavKey, LucideIcon> = {
   sharing: Share2,
   bypass: ShieldCheck,
   settings: Settings,
+  updates: Megaphone,
 };
 
 /** Sign-in gate and sidebar for every /dashboard page. */
@@ -82,21 +84,24 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       <aside className="md:sticky md:top-0 md:h-screen border-b md:border-b-0 md:border-r border-paper-line flex md:flex-col">
         <p className="hidden md:block px-6 pt-7 pb-6 text-[20px] font-semibold tracking-[-0.01em]">QuickPic</p>
         <nav className="flex md:flex-col gap-1 px-3 py-2 md:py-0 overflow-x-auto md:overflow-visible flex-1">
-          {items.map(({ key, path }) => {
+          {items.map(({ key, path, group }, i) => {
             const Icon = ICONS[key];
             const on = key === active;
+            const heading = group !== items[i - 1]?.group && (group === 'ops' || group === 'setup');
             return (
-              <Link
-                key={key}
-                href={dashboardHref(path)}
-                aria-current={on ? 'page' : undefined}
-                className={`h-11 px-3 rounded inline-flex items-center gap-3 text-[16px] whitespace-nowrap ${
-                  on ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-surface'
-                }`}
-              >
-                <Icon className="w-[18px] h-[18px] shrink-0" />
-                {t(`nav.${key}`)}
-              </Link>
+              <React.Fragment key={key}>
+                {heading && <p className="hidden md:block px-3 pt-5 pb-1 text-[13px] uppercase tracking-wide text-muted">{t(`nav.group.${group}`)}</p>}
+                <Link
+                  href={dashboardHref(path)}
+                  aria-current={on ? 'page' : undefined}
+                  className={`h-11 px-3 rounded inline-flex items-center gap-3 text-[16px] whitespace-nowrap ${
+                    on ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-surface'
+                  }`}
+                >
+                  <Icon className="w-[18px] h-[18px] shrink-0" />
+                  {t(`nav.${key}`)}
+                </Link>
+              </React.Fragment>
             );
           })}
         </nav>

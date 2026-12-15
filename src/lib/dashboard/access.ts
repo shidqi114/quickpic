@@ -13,20 +13,24 @@ export type NavKey =
   | 'users'
   | 'sharing'
   | 'bypass'
-  | 'settings';
+  | 'settings'
+  | 'updates';
+
+export type NavGroup = 'top' | 'ops' | 'setup' | 'bottom';
 
 /** Sidebar order. `path` is relative to /dashboard. */
-export const NAV: Array<{ key: NavKey; path: string }> = [
-  { key: 'home', path: '' },
-  { key: 'gallery', path: '/gallery' },
-  { key: 'photobox', path: '/photobox' },
-  { key: 'frames', path: '/frames' },
-  { key: 'filters', path: '/filters' },
-  { key: 'vouchers', path: '/vouchers' },
-  { key: 'users', path: '/users' },
-  { key: 'sharing', path: '/sharing' },
-  { key: 'bypass', path: '/bypass' },
-  { key: 'settings', path: '/settings' },
+export const NAV: Array<{ key: NavKey; path: string; group: NavGroup }> = [
+  { key: 'home', path: '', group: 'top' },
+  { key: 'gallery', path: '/gallery', group: 'ops' },
+  { key: 'bypass', path: '/bypass', group: 'ops' },
+  { key: 'photobox', path: '/photobox', group: 'setup' },
+  { key: 'frames', path: '/frames', group: 'setup' },
+  { key: 'filters', path: '/filters', group: 'setup' },
+  { key: 'vouchers', path: '/vouchers', group: 'setup' },
+  { key: 'sharing', path: '/sharing', group: 'setup' },
+  { key: 'users', path: '/users', group: 'setup' },
+  { key: 'settings', path: '/settings', group: 'bottom' },
+  { key: 'updates', path: '/updates', group: 'bottom' },
 ];
 
 const STAFF: NavKey[] = ['gallery', 'bypass'];

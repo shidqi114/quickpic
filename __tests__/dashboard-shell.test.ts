@@ -13,7 +13,7 @@ test('an account without ownerId is an owner; members need admin or staff', () =
 
 test('staff see only gallery and bypass', () => {
   assert.deepEqual(navFor('staff').map((n) => n.key), ['gallery', 'bypass']);
-  assert.equal(navFor('owner').length, 10);
+  assert.equal(navFor('owner').length, 11);
   assert.equal(canOpen('staff', '/dashboard/gallery/abc'), true);
   assert.equal(canOpen('staff', '/dashboard/photobox'), false);
   assert.equal(canOpen('staff', '/dashboard'), false);
@@ -48,4 +48,14 @@ test('today stats count only this owner’s booths since midnight', () => {
   );
   assert.deepEqual(s, { sessions: 2, prints: 2, online: 1, booths: 2 });
   assert.equal(isOnline(undefined, now), false);
+});
+
+test('an update is new for 14 days', async () => {
+  const { isNewUpdate } = await import('../src/lib/dashboard/updates.ts');
+  const day = Date.parse('2026-12-15T00:00:00Z');
+  assert.equal(isNewUpdate('2026-12-15', day + 3600_000), true);
+  assert.equal(isNewUpdate('2026-12-15', day + 13 * 86_400_000), true);
+  assert.equal(isNewUpdate('2026-12-15', day + 14 * 86_400_000), false);
+  assert.equal(isNewUpdate('2026-12-15', day - 1), false);
+  assert.equal(isNewUpdate('nope', day), false);
 });

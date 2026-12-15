@@ -1,0 +1,308 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useDashT } from '@/lib/dashStrings';
+import { DEFAULT_BOOTH_CONFIG, mergeFields, setField, toConfig, type BoothConfig, type BoothField, type FieldMap } from '@/lib/booth/settings';
+import { eventLookFields } from '@/lib/booth/eventLook';
+import { pushBoothFields, renameBooth, type BoothDoc } from '@/lib/booth/repo';
+import type { FrameTemplate, OutletEvent } from '@/types/photobooth';
+import type { FilterDef } from '@/lib/booth/filters';
+import { EXPOSURE_KEYS, exposureLabel, optionsFor } from '@/lib/hardware/exposure';
+import { dashboardHref } from '@/lib/routes';
+import { ImageField } from './EventEditor';
+
+type Row = BoothDoc & { id: string; kind: 'firestore' | 'local' };
+type NumField = { key: BoothField; label: string; min: number; max: number; step?: number };
+
+const EXPOSURE_LABELS = { iso: 'booth.iso', shutterSpeed: 'booth.shutter', aperture: 'booth.aperture', whiteBalance: 'booth.wb' } as const;
+const input = 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]';
+
+const PRICING: NumField[] = [
+  { key: 'price', label: 'booth.price', min: 0, max: 10_000_000, step: 1000 },
+  { key: 'extraPrintPrice', label: 'booth.extraPrint', min: 0, max: 10_000_000, step: 1000 },
+  { key: 'bundlePrints', label: 'booth.bundlePrints', min: 0, max: 10 },
+  { key: 'bundlePrice', label: 'booth.bundlePrice', min: 0, max: 10_000_000, step: 1000 },
+];
+const TIMERS: NumField[] = [
+  { key: 'shotMax', label: 'booth.shotMax', min: 1, max: 12 },
+  { key: 'shotCount', label: 'booth.shotCount', min: 1, max: 12 },
+  { key: 'countdownSeconds', label: 'booth.countdown', min: 1, max: 15 },
+  { key: 'reviewSeconds', label: 'booth.review', min: 0, max: 15 },
+  { key: 'sessionSeconds', label: 'booth.sessionTimer', min: 30, max: 900, step: 10 },
+  { key: 'retentionDays', label: 'booth.retention', min: 1, max: 365 },
+];
+
+/** One booth's whole setup on its own page. Only changed fields are written. */
+export function BoothEditor({
+  booth,
+  location,
+  events,
+  frames,
+  filters,
+  onSaved,
+}: {
+  booth: Row;
+  location: string;
+  events: OutletEvent[];
+  frames: FrameTemplate[];
+  filters: FilterDef[];
+  onSaved?: () => void;
+}) {
+  const { t } = useDashT();
+  const initial = toConfig(booth.fields);
+  const [draft, setDraft] = useState<BoothConfig>(initial);
+  const [name, setName] = useState(booth.name);
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+
+  const pinOk = /^\d{4,6}$/.test(draft.pin);
+  const activeEvent = events.find((e) => e.id === draft.activeEventId);
+  const dirty = name.trim() !== booth.name || (Object.keys(DEFAULT_BOOTH_CONFIG) as BoothField[]).some((k) => JSON.stringify(draft[k]) !== JSON.stringify(initial[k]));
+
+  const set = <K extends BoothField>(k: K, v: BoothConfig[K]) => {
+    setDraft((d) => ({ ...d, [k]: v }));
+    setState('idle');
+  };
+
+  const pickEvent = (id: string) => {
+    const ev = events.find((e) => e.id === id);
+    setDraft((d) => ({ ...d, activeEventId: id, ...(ev ? { mode: ev.operatingMode === 'regular' ? 'regular' : 'event' } : {}) }));
+    setState('idle');
+  };
+
+  const save = async () => {
+    if (!pinOk || !name.trim()) return;
+    let fields: FieldMap = {};
+    const at = Date.now();
+    // Picking an event brings its mode and start screen look with it; clearing it clears the look.
+    if (draft.activeEventId !== initial.activeEventId) {
+      const look = eventLookFields(activeEvent ?? { id: '', name: '' }, at);
+      if (!activeEvent) delete look.mode;
+      fields = mergeFields(fields, look);
+    }
+    (Object.keys(DEFAULT_BOOTH_CONFIG) as BoothField[]).forEach((k) => {
+      if (JSON.stringify(draft[k]) !== JSON.stringify(initial[k]) && !(k in fields)) fields = setField(fields, k, draft[k] as never, at);
+    });
+    setState('saving');
+    try {
+      if (name.trim() !== booth.name) await renameBooth(booth.id, booth.kind, name.trim());
+      await pushBoothFields(booth.id, booth.kind, fields);
+      setState('saved');
+      onSaved?.();
+    } catch {
+      setState('error');
+    }
+  };
+
+  const num = (f: NumField) => (
+    <label key={f.key} className="grid gap-1 text-[14px] text-muted">
+      {t(f.label)}
+      <input
+        type="number"
+        min={f.min}
+        max={f.key === 'shotCount' ? draft.shotMax : f.max}
+        step={f.step ?? 1}
+        value={draft[f.key] as number}
+        onChange={(e) => set(f.key, Number(e.target.value) as never)}
+        className={`${input} tabular-nums`}
+      />
+    </label>
+  );
+  const check = (k: 'preferDslr' | 'mirror' | 'playAudio' | 'printEnabled', label: string) => (
+    <label className="flex items-center gap-2 text-[15px] self-end h-11">
+      <input type="checkbox" checked={draft[k]} onChange={(e) => set(k, e.target.checked)} className="w-4 h-4 accent-accent" />
+      {t(label)}
+    </label>
+  );
+  const section = (title: string, body: React.ReactNode) => (
+    <section className="grid gap-4 py-6 border-b border-paper-line">
+      <h2 className="text-[20px] font-semibold">{t(title)}</h2>
+      <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">{body}</div>
+    </section>
+  );
+  const sub = (title: string, body: React.ReactNode) => (
+    <div className="col-span-full grid gap-3">
+      <h3 className="text-[14px] font-semibold uppercase tracking-wide text-muted">{t(title)}</h3>
+      <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">{body}</div>
+    </div>
+  );
+
+  /** "All" or a chosen list. An empty chosen list behaves like all. */
+  const limit = (title: string, key: 'frameIds' | 'filterIds', items: Array<{ id: string; name: string }>) => {
+    const ids = draft[key];
+    const picked = ids.length > 0;
+    return (
+      <fieldset className="col-span-full grid gap-2">
+        <legend className="text-[14px] text-muted mb-1">{t(title)}</legend>
+        <div className="flex gap-2">
+          {[false, true].map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              aria-pressed={picked === on}
+              onClick={() => set(key, (on ? items.slice(0, 1).map((i) => i.id) : []) as never)}
+              className={`h-10 px-4 rounded border text-[15px] cursor-pointer ${picked === on ? 'bg-ink text-paper border-ink' : 'border-paper-control hover:bg-paper-surface'}`}
+            >
+              {t(on ? 'photobox.only' : 'photobox.every')}
+            </button>
+          ))}
+        </div>
+        {picked && (
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {items.map((f) => (
+              <label key={f.id} className="flex items-center gap-2 text-[15px]">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 accent-accent"
+                  checked={ids.includes(f.id)}
+                  onChange={(e) => set(key, (e.target.checked ? [...ids, f.id] : ids.filter((x) => x !== f.id)) as never)}
+                />
+                {f.name}
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
+    );
+  };
+
+  return (
+    <form
+      className="pb-28"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      {section(
+        'photobox.colName',
+        <>
+          <label className="grid gap-1 text-[14px] text-muted">
+            {t('photobox.colName')}
+            <input value={name} onChange={(e) => { setName(e.target.value); setState('idle'); }} className={input} required />
+          </label>
+          <label className="grid gap-1 text-[14px] text-muted">
+            {t('photobox.location')}
+            <input value={location} readOnly className={`${input} text-muted`} />
+          </label>
+          <label className="grid gap-1 text-[14px] text-muted">
+            {t('booth.event')}
+            <select value={draft.activeEventId} onChange={(e) => pickEvent(e.target.value)} className={input}>
+              <option value="">{t('booth.noEvent')}</option>
+              {events.map((ev) => (
+                <option key={ev.id} value={ev.id}>{ev.name}</option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+
+      {section(
+        'photobox.sales',
+        <>
+          {!activeEvent && (
+            <label className="grid gap-1 text-[14px] text-muted">
+              {t('booth.mode')}
+              <select value={draft.mode} onChange={(e) => set('mode', e.target.value as BoothConfig['mode'])} className={input}>
+                <option value="event">{t('booth.modeEvent')}</option>
+                <option value="regular">{t('booth.modeRegular')}</option>
+              </select>
+            </label>
+          )}
+          {draft.mode === 'regular' && PRICING.map(num)}
+          {limit('photobox.frames', 'frameIds', frames)}
+          {limit('photobox.filters', 'filterIds', filters.filter((f) => f.id !== 'none'))}
+        </>
+      )}
+
+      {section(
+        'photobox.look',
+        activeEvent ? (
+          <p className="col-span-full text-[15px] text-muted">{t('photobox.fromEvent', { name: activeEvent.name })}</p>
+        ) : (
+          <>
+            <label className="grid gap-1 text-[14px] text-muted">
+              {t('photobox.title2')}
+              <input value={draft.eventTitle} onChange={(e) => set('eventTitle', e.target.value)} className={input} />
+            </label>
+            <label className="grid gap-1 text-[14px] text-muted">
+              {t('photobox.subtitle')}
+              <input value={draft.eventSubtitle} onChange={(e) => set('eventSubtitle', e.target.value)} className={input} />
+            </label>
+            <label className="grid gap-1 text-[14px] text-muted">
+              {t('photobox.startLabel')}
+              <input value={draft.startLabel} onChange={(e) => set('startLabel', e.target.value)} className={input} />
+            </label>
+            <ImageField label={t('photobox.logo')} value={draft.logoUrl || undefined} kind="logo" onChange={(v) => set('logoUrl', v ?? '')} />
+            <ImageField label={t('photobox.background')} value={draft.backgroundUrl || undefined} kind="background" onChange={(v) => set('backgroundUrl', v ?? '')} />
+          </>
+        )
+      )}
+
+      {section(
+        'photobox.device',
+        <>
+          {sub(
+            'photobox.camera',
+            <>
+              {check('preferDslr', 'booth.dslr')}
+              {check('mirror', 'booth.mirror')}
+              {draft.preferDslr && booth.camera?.available &&
+                EXPOSURE_KEYS.map(({ key, field }) => {
+                  const options = optionsFor(booth.camera?.choices ?? {}, field, draft[key]);
+                  if (!options.length) return null;
+                  return (
+                    <label key={key} className="grid gap-1 text-[14px] text-muted">
+                      {t(EXPOSURE_LABELS[key])}
+                      <select value={draft[key]} onChange={(e) => set(key, e.target.value)} className={`${input} tabular-nums`}>
+                        <option value="">{t('booth.auto')}</option>
+                        {options.map((v) => (
+                          <option key={v} value={v}>{exposureLabel(field, v)}</option>
+                        ))}
+                      </select>
+                    </label>
+                  );
+                })}
+            </>
+          )}
+          {sub(
+            'photobox.printer',
+            <>
+              {check('printEnabled', 'booth.print')}
+              {num({ key: 'printCopies', label: 'booth.copies', min: 1, max: 10 })}
+              <label className="grid gap-1 text-[14px] text-muted">
+                {t('booth.daemon')}
+                <input value={draft.daemonUrl} onChange={(e) => set('daemonUrl', e.target.value.trim())} className={input} />
+              </label>
+            </>
+          )}
+          {sub('photobox.timers', <>{TIMERS.map(num)}{check('playAudio', 'booth.audio')}</>)}
+          {sub(
+            'booth.pin',
+            <label className="grid gap-1 text-[14px] text-muted">
+              {t('booth.pin')}
+              <input
+                value={draft.pin}
+                inputMode="numeric"
+                maxLength={6}
+                onChange={(e) => set('pin', e.target.value.replace(/\D/g, ''))}
+                className={`h-11 px-3 rounded border bg-paper text-ink text-[16px] tabular-nums ${pinOk ? 'border-paper-control' : 'border-negative'}`}
+              />
+            </label>
+          )}
+        </>
+      )}
+
+      <div className="fixed bottom-0 inset-x-0 md:left-[232px] bg-paper border-t border-paper-line px-5 md:px-10 py-3 flex items-center gap-3 justify-end">
+        {state === 'saved' && <span className="text-[14px] text-accent mr-auto">{t('common.saved')}</span>}
+        {state === 'error' && <span className="text-[14px] text-negative mr-auto">{t('common.offline')}</span>}
+        <Link href={dashboardHref('/photobox')} className="h-11 px-5 rounded border border-paper-control text-[16px] inline-flex items-center hover:bg-paper-surface">
+          {t('photobox.cancelChanges')}
+        </Link>
+        <button type="submit" disabled={!dirty || !pinOk || !name.trim() || state === 'saving'} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer disabled:opacity-50">
+          {t('photobox.saveChanges')}
+        </button>
+      </div>
+    </form>
+  );
+}
