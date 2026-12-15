@@ -56,7 +56,8 @@ export interface LocalPairing {
 /** True once the dashboard has unpaired or deleted the booth this device was paired as. */
 export function isPairingRevoked(booth: BoothDoc | null, pairing: LocalPairing): boolean {
   if (!booth) return true;
-  if (booth.ownerId !== pairing.ownerId) return true;
+  // The first snapshot after pairing can hold only the booth's own write (no ownerId yet).
+  if (booth.ownerId && booth.ownerId !== pairing.ownerId) return true;
   return typeof booth.unpairedAt === 'number' && booth.unpairedAt >= pairing.pairedAt;
 }
 

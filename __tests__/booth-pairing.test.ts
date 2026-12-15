@@ -41,6 +41,8 @@ describe('booth pairing', () => {
     assert.ok(isPairingRevoked(null, pairing));
     assert.ok(isPairingRevoked({ ...booth, unpairedAt: 20 }, pairing));
     assert.ok(isPairingRevoked({ ...booth, ownerId: 'o2' }, pairing));
+    // The first snapshot after pairing can carry only the booth's own pairedAt write.
+    assert.ok(!isPairingRevoked({ pairedAt: 10 } as BoothDoc, pairing));
     // An old unpair from before this device paired doesn't count.
     assert.ok(!isPairingRevoked({ ...booth, unpairedAt: 5 }, pairing));
   });
