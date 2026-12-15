@@ -42,10 +42,16 @@ async function issueCode(s: DocStore, boothId: string, ownerId: string, outletId
 }
 
 /** Dashboard: creates a booth record under an outlet and a 15-minute code to pair a device with it. */
+/** With a cloud configured, a code that only reached local storage can never be redeemed by the booth, so fail loudly. */
+async function cloudOrLocal<R>(op: (s: DocStore) => Promise<R>) {
+  if (storeOf('firestore').kind !== 'firestore') return withFallback(op);
+  return { result: await op(storeOf('firestore')), kind: 'firestore' as const };
+}
+
 export async function createBooth(ownerId: string, outletId: string, name: string) {
   const boothId = newBoothId();
   const booth: BoothDoc = { ownerId, outletId, name, createdAt: Date.now() };
-  const { result, kind } = await withFallback(async (s) => {
+  const { result, kind } = await cloudOrLocal(async (s) => {
     await s.set(`booths/${boothId}`, { ...booth });
     return issueCode(s, boothId, ownerId, outletId);
   });
@@ -53,7 +59,7 @@ export async function createBooth(ownerId: string, outletId: string, name: strin
 }
 
 export async function regenerateCode(booth: { id: string; ownerId: string; outletId: string }) {
-  const { result } = await withFallback((s) => issueCode(s, booth.id, booth.ownerId, booth.outletId));
+  const { result } = await cloudOrLocal((s) => issueCode(s, booth.id, booth.ownerId, booth.outletId));
   return result;
 }
 

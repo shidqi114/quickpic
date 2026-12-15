@@ -67,14 +67,22 @@ export default function PhotoboxPage() {
       setDraftFor(null);
       setDraftName('');
       await load(ownerId);
+    } catch (err) {
+      console.error('Create booth failed', err);
+      alert(t('photobox.codeFailed'));
     } finally {
       setBusy(false);
     }
   };
 
   const showCode = async (b: BoothRow, outlet: Outlet | undefined) => {
-    const { code } = await regenerateCode(b);
-    setCodeView({ booth: { id: b.id, name: b.name, ownerId: b.ownerId, outletId: b.outletId }, location: outlet?.name ?? '', code });
+    try {
+      const { code } = await regenerateCode(b);
+      setCodeView({ booth: { id: b.id, name: b.name, ownerId: b.ownerId, outletId: b.outletId }, location: outlet?.name ?? '', code });
+    } catch (err) {
+      console.error('Regenerate code failed', err);
+      alert(t('photobox.codeFailed'));
+    }
   };
 
   const unpair = async (b: BoothRow) => {
