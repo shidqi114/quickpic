@@ -484,8 +484,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         if (captureTokenRef.current !== captureToken) return; // cancelled meanwhile
         setShutterFiring(false);
         let newFrame = fullSizeFrame || liveFrame;
-        // The first pose often fires while the camera is still warming up: wait for a frame.
-        for (let i = 0; i < 15 && !newFrame; i++) {
+        // The first pose often fires while the camera is still warming up: wait up to 5 s for a frame.
+        for (let i = 0; i < 25 && !newFrame; i++) {
           await new Promise((r) => setTimeout(r, 200));
           if (captureTokenRef.current !== captureToken) return;
           newFrame = captureFrameFromVideo();

@@ -153,8 +153,12 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
       try {
         const all = await navigator.mediaDevices.enumerateDevices();
         setDevices(all.filter((d) => d.kind === 'videoinput'));
-        // Retry the stream if it previously failed or its device vanished
-        setRetryNonce((n) => n + 1);
+        // Retry the stream if it previously failed or its device vanished. A working
+        // stream stays: macOS fires this right after the first camera start, and
+        // restarting then leaves the first photo blank.
+        const stream = videoRef.current?.srcObject as MediaStream | null;
+        const live = Boolean(stream?.getVideoTracks().some((t) => t.readyState === 'live'));
+        if (!live) setRetryNonce((n) => n + 1);
       } catch {
         // ignore
       }
