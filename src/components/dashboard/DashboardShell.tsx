@@ -88,10 +88,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const items = navFor(role);
 
   return (
-    <div className="min-h-screen bg-paper text-ink font-display md:grid md:grid-cols-[232px_1fr]">
-      <aside className="md:sticky md:top-0 md:h-screen border-b md:border-b-0 md:border-r border-paper-line flex md:flex-col">
+    <div className="min-h-screen md:h-screen md:overflow-hidden bg-paper text-ink font-display md:grid md:grid-cols-[232px_1fr]">
+      <aside className="md:h-screen md:min-h-0 border-b md:border-b-0 md:border-r border-paper-line flex md:flex-col">
         <p className="hidden md:block px-6 pt-7 pb-6 text-[20px] font-semibold tracking-[-0.01em]">QuickPic</p>
-        <nav className="flex md:flex-col gap-1 px-3 py-2 md:py-0 overflow-x-auto md:overflow-x-visible md:overflow-y-auto md:min-h-0 flex-1">
+        <nav className="flex md:flex-col gap-1 px-3 py-2 md:py-0 overflow-x-auto md:overflow-x-visible md:overflow-y-auto md:min-h-0 md:overscroll-contain flex-1 [scrollbar-width:thin] [scrollbar-color:var(--color-paper-control)_transparent]">
           {items.map(({ key, path, group }, i) => {
             const Icon = ICONS[key];
             const on = key === active;
@@ -141,7 +141,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="min-w-0">
+      <main className="min-w-0 md:h-screen md:overflow-y-auto md:overscroll-contain [scrollbar-width:thin] [scrollbar-color:var(--color-paper-control)_transparent]">
         <div className="max-w-7xl mx-auto px-5 md:px-10 py-8">
           {canOpen(role, pathname, DASHBOARD_PATH) ? children : <p className="text-[18px]">{t('auth.pageDenied')}</p>}
         </div>
