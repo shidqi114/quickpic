@@ -364,6 +364,17 @@ const EN = {
   'fin.qris': 'QRIS',
   'fin.voucherM': 'Voucher',
   'fin.bypassM': 'Bypass',
+  'nav.link': 'Link-in-Bio',
+  'bio.address': 'Page address',
+  'bio.title': 'Title',
+  'bio.links': 'Links',
+  'bio.label': 'Label',
+  'bio.addLink': 'Add link',
+  'bio.publish': 'Publish',
+  'bio.open': 'Open page',
+  'bio.err.short': 'Use at least 3 letters or digits.',
+  'bio.err.reserved': 'That address is reserved.',
+  'bio.err.taken': 'That address is taken.',
 } as const;
 
 export type DashKey = keyof typeof EN;
@@ -729,6 +740,17 @@ const ID: Record<DashKey, string> = {
   'fin.qris': 'QRIS',
   'fin.voucherM': 'Voucher',
   'fin.bypassM': 'Bypass',
+  'nav.link': 'Link-in-Bio',
+  'bio.address': 'Alamat halaman',
+  'bio.title': 'Judul',
+  'bio.links': 'Tautan',
+  'bio.label': 'Label',
+  'bio.addLink': 'Tambah tautan',
+  'bio.publish': 'Terbitkan',
+  'bio.open': 'Buka halaman',
+  'bio.err.short': 'Pakai minimal 3 huruf atau angka.',
+  'bio.err.reserved': 'Alamat itu dicadangkan.',
+  'bio.err.taken': 'Alamat itu sudah dipakai.',
 };
 
 const DICT = { en: EN as Record<DashKey, string>, id: ID };

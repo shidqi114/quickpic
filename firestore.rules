@@ -151,6 +151,13 @@ service cloud.firestore {
       allow read, write: if manages(ownerId);
     }
 
+    // Link-in-Bio pages: public to read. The page name is the document id, so it is taken once.
+    match /bioPages/{slug} {
+      allow get, list: if true;
+      allow create: if runs(request.resource.data.ownerId);
+      allow update, delete: if runs(resource.data.ownerId);
+    }
+
     // Staff: booths read the hashed PIN to check it; the plain PIN stays with the owner's team.
     match /staff/{staffId} {
       allow get, list: if true;

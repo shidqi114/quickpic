@@ -17,7 +17,8 @@ export type NavKey =
   | 'updates'
   | 'income'
   | 'analytics'
-  | 'excel';
+  | 'excel'
+  | 'link';
 
 export type NavGroup = 'top' | 'finance' | 'ops' | 'setup' | 'bottom';
 
@@ -35,6 +36,7 @@ export const NAV: Array<{ key: NavKey; path: string; group: NavGroup }> = [
   { key: 'vouchers', path: '/vouchers', group: 'setup' },
   { key: 'sharing', path: '/sharing', group: 'setup' },
   { key: 'users', path: '/users', group: 'setup' },
+  { key: 'link', path: '/link', group: 'setup' },
   { key: 'settings', path: '/settings', group: 'bottom' },
   { key: 'updates', path: '/updates', group: 'bottom' },
 ];

@@ -18,6 +18,7 @@ import {
   Wallet,
   BarChart3,
   FileSpreadsheet,
+  Link2,
   LogOut,
   type LucideIcon,
 } from 'lucide-react';
@@ -43,6 +44,7 @@ const ICONS: Record<NavKey, LucideIcon> = {
   income: Wallet,
   analytics: BarChart3,
   excel: FileSpreadsheet,
+  link: Link2,
 };
 
 /** Sign-in gate and sidebar for every /dashboard page. */

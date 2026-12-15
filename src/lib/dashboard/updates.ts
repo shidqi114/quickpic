@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-15',
+    title: { en: 'Link-in-Bio', id: 'Link-in-Bio' },
+    body: {
+      en: 'Make one page with your logo, Instagram, TikTok and any links, at a short address you choose.',
+      id: 'Buat satu halaman berisi logo, Instagram, TikTok, dan tautan lain di alamat singkat pilihan Anda.',
+    },
+  },
+  {
+    date: '2026-12-15',
     title: { en: 'Income, Analytics and Excel', id: 'Pemasukan, Analitik, dan Excel' },
     body: {
       en: 'Three new pages under Finance share one filter for dates, paid or bypass, location and photobox. Income totals by location, Analytics shows the daily trend, and Excel exports every transaction. Sessions from before this update are not included.',
