@@ -42,6 +42,31 @@ export interface BoothConfig {
   shutterSpeed: string;
   aperture: string;
   whiteBalance: string;
+  /** 'bundle': 1, 2 or 3 sessions. 'category': one price per frame category. */
+  pricingModel: 'bundle' | 'category';
+  /** Prices for 2 and 3 sessions in one purchase. 0 hides the option. */
+  bundle2Price: number;
+  bundle3Price: number;
+  /** Frame category name to price, used when pricingModel is 'category'. */
+  categoryPrices: Record<string, number>;
+  /** photo_first: shoot, then pick a frame. frame_first: pick, then shoot. unlimited: shoot up to unlimitedMax, then pick. */
+  flow: 'photo_first' | 'frame_first' | 'unlimited';
+  unlimitedMax: number;
+  orientation: 'landscape' | 'portrait';
+  /** Ask the guest for a name and WhatsApp before paying. */
+  customerForm: boolean;
+  language: 'en' | 'id';
+  accentColor: string;
+  backdropColor: string;
+  inkColor: string;
+  welcomeStyle: string;
+  welcomeLiveCamera: boolean;
+  hideLogo: boolean;
+  hideStartButton: boolean;
+  startImageUrl: string;
+  idleAdUrl: string;
+  /** Per screen look, keys like `payment.backgroundUrl` and `payment.title`. */
+  screenLook: Record<string, string>;
 }
 
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
@@ -76,6 +101,25 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   shutterSpeed: '',
   aperture: '',
   whiteBalance: '',
+  pricingModel: 'bundle',
+  bundle2Price: 0,
+  bundle3Price: 0,
+  categoryPrices: {},
+  flow: 'photo_first',
+  unlimitedMax: 20,
+  orientation: 'landscape',
+  customerForm: false,
+  language: 'en',
+  accentColor: '',
+  backdropColor: '',
+  inkColor: '',
+  welcomeStyle: 'soft',
+  welcomeLiveCamera: true,
+  hideLogo: false,
+  hideStartButton: false,
+  startImageUrl: '',
+  idleAdUrl: '',
+  screenLook: {},
 };
 
 export type BoothField = keyof BoothConfig;
@@ -108,9 +152,24 @@ export function pendingFields(local: FieldMap = {}, remote: FieldMap = {}): Fiel
   return out;
 }
 
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
 export function clampInt(n: unknown, min: number, max: number, fallback: number): number {
   const x = typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : fallback;
   return Math.min(max, Math.max(min, x));
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function cleanRecord(v: Record<string, unknown>, kind: 'number' | 'string') {
+  const out: Record<string, number | string> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (kind === 'number' && typeof x === 'number' && Number.isFinite(x)) out[k] = Math.max(0, Math.round(x));
+    if (kind === 'string' && typeof x === 'string') out[k] = x;
+  }
+  return out as Record<string, never>;
 }
 
 export function toConfig(map: FieldMap = {}): BoothConfig {
@@ -119,7 +178,9 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
     const s = map[key];
     if (!s) continue;
     const def = DEFAULT_BOOTH_CONFIG[key];
-    if (Array.isArray(def)) {
+    if (isRecord(def)) {
+      if (isRecord(s.v)) (c as unknown as Record<string, unknown>)[key] = cleanRecord(s.v, key === 'categoryPrices' ? 'number' : 'string');
+    } else if (Array.isArray(def)) {
       if (Array.isArray(s.v)) (c as unknown as Record<string, unknown>)[key] = s.v.filter((x) => typeof x === 'string');
     } else if (typeof s.v === typeof def) (c as unknown as Record<string, unknown>)[key] = s.v;
   }
@@ -134,6 +195,14 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.bundlePrints = clampInt(c.bundlePrints, 0, 10, 0);
   c.bundlePrice = clampInt(c.bundlePrice, 0, 10_000_000, 0);
   c.retentionDays = clampInt(c.retentionDays, 1, 90, DEFAULT_BOOTH_CONFIG.retentionDays);
+  c.bundle2Price = clampInt(c.bundle2Price, 0, 10_000_000, 0);
+  c.bundle3Price = clampInt(c.bundle3Price, 0, 10_000_000, 0);
+  c.unlimitedMax = clampInt(c.unlimitedMax, 2, 50, DEFAULT_BOOTH_CONFIG.unlimitedMax);
+  if (c.pricingModel !== 'category') c.pricingModel = 'bundle';
+  if (!['photo_first', 'frame_first', 'unlimited'].includes(c.flow)) c.flow = 'photo_first';
+  if (c.orientation !== 'portrait') c.orientation = 'landscape';
+  if (c.language !== 'id') c.language = 'en';
+  for (const k of ['accentColor', 'backdropColor', 'inkColor'] as const) if (c[k] && !HEX.test(c[k])) c[k] = '';
   if (c.mode !== 'regular') c.mode = 'event';
   if (!/^\d{4,6}$/.test(c.pin)) c.pin = DEFAULT_BOOTH_CONFIG.pin;
   return c;

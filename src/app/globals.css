@@ -130,3 +130,8 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #71717a;
 }
+
+/* A per-screen background from the dashboard shows through the screen's own stage colour. */
+main[data-look='bg'] .bg-stage {
+  background-color: transparent;
+}

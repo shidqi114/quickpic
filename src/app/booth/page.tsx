@@ -71,7 +71,12 @@ import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
 import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { useCameraExposure } from '@/lib/booth/useCameraExposure';
 import { useBoothUpdate } from '@/lib/booth/useBoothUpdate';
-import { boothPackages, needsPayment } from '@/lib/booth/pricing';
+import { boothPackages, needsPayment, paymentTotal, sessionsIn } from '@/lib/booth/pricing';
+import { firstStep, shotsAllowed, stepAfter, stepBefore } from '@/lib/booth/flow';
+import { makeTransaction, type Customer } from '@/lib/booth/transaction';
+import { flushTransactions, logTransaction } from '@/lib/booth/repo';
+import { pressColor } from '@/lib/booth/welcomeStyles';
+import { CustomerForm } from '@/components/ux/CustomerForm';
 import { secondsLeft } from '@/lib/booth/sessionClock';
 import { fillSlotDefaults, timeoutConsent } from '@/lib/booth/timeout';
 import { SessionClock } from '@/components/ux/SessionClock';
@@ -84,6 +89,7 @@ import { StaffSettings } from '@/components/ux/StaffSettings';
 
 export type KioskStep =
   | 'WELCOME'
+  | 'CUSTOMER_FORM'
   | 'PACKAGE_PAYMENT'
   | 'CAMERA_SESSION'
   | 'FRAME_PICK'
@@ -134,6 +140,13 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const boothSettings = useBoothSettings(pairing, booth, !IDLE_STEPS.includes(currentStep));
   const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions' | 'settings'>(null);
   const { config: boothConfig } = boothSettings;
+  // Each guest starts in the booth's language; transactions saved offline go up when idle.
+  useEffect(() => {
+    if (currentStep === 'WELCOME') {
+      setGuestLanguage(boothConfig.language);
+      void flushTransactions(pairing.ownerId).catch(() => {});
+    }
+  }, [currentStep, boothConfig.language, pairing.ownerId]);
   const cameraExposure = useCameraExposure(pairing, booth, boothConfig);
   const appUpdate = useBoothUpdate(currentStep, staff !== null);
   const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
@@ -179,7 +192,13 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const [shutterFiring, setShutterFiring] = useState(false);
   const [currentShotIndex, setCurrentShotIndex] = useState(0);
 
-  const totalShotsRequired = boothConfig.shotCount;
+  const totalShotsRequired = shotsAllowed(boothConfig);
+
+  // Customer details and the sessions left in a bundle.
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [sessionsLeft, setSessionsLeft] = useState(0);
+  const [bundleGross, setBundleGross] = useState(0);
+  const [txWritten, setTxWritten] = useState(false);
 
   const [capturedPhotos, setCapturedPhotos] = useState<(string | null)[]>(() =>
     Array(totalShotsRequired).fill(null)
@@ -409,8 +428,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         }
         setIsReviewing(false);
         setReviewCountdown(null);
-        // Automatically advance to Step 1 Post-Capture: Slot Mapping
-        setCurrentStep('PHOTO_PICK_SLOTS');
+        // Automatically advance to the next picking screen
+        afterCapture();
       }
     }, 1000);
   };
@@ -421,7 +440,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     const captureToken = captureTokenRef.current;
     setIsReviewing(false);
     setReviewCountdown(null);
-    isAutoSequenceRef.current = autoAdvance;
+    // Unlimited photos: the guest takes one at a time, so the sequence never runs on by itself.
+    isAutoSequenceRef.current = autoAdvance && boothConfig.flow !== 'unlimited';
     setIsCapturing(true);
 
     const currentRefPhotos = [...capturedPhotosRef.current];
@@ -608,13 +628,46 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     runUniversalCapture(slotToShoot, true);
   };
 
-  // Start Kiosk Experience from Welcome Screen
-  const handleStartFromWelcome = () => {
-    if (needsPayment(boothConfig.mode)) {
-      setCurrentStep('PACKAGE_PAYMENT');
+  // Where a session begins once payment (if any) is done.
+  const beginSession = () => {
+    if (firstStep(boothConfig.flow) === 'FRAME_PICK') {
+      setCurrentStep('FRAME_PICK');
     } else {
       setCurrentStep('CAMERA_SESSION');
       startCaptureSequence();
+    }
+  };
+
+  // Photos are taken: go on to the screen the flow says. Unlimited drops the empty slots first.
+  const afterCapture = () => {
+    clearAllActiveTimers();
+    setIsReviewing(false);
+    if (boothConfig.flow === 'unlimited') {
+      const kept = capturedPhotosRef.current.filter(Boolean);
+      capturedPhotosRef.current = kept;
+      setCapturedPhotos(kept);
+    }
+    const next = stepAfter(boothConfig.flow, 'CAMERA_SESSION');
+    if (next === 'PHOTO_PICK_SLOTS') {
+      setSlotAdjustments(
+        fillSlotDefaults(selectedTemplate.slots.map((sl) => sl.id), capturedPhotosRef.current) as Record<string, SlotAdjustment>
+      );
+    }
+    setCurrentStep(next);
+  };
+
+  // Start Kiosk Experience from Welcome Screen
+  const handleStartFromWelcome = () => {
+    setCustomer(null);
+    if (boothConfig.customerForm) setCurrentStep('CUSTOMER_FORM');
+    else afterDetails();
+  };
+
+  const afterDetails = () => {
+    if (needsPayment(boothConfig.mode)) {
+      setCurrentStep('PACKAGE_PAYMENT');
+    } else {
+      beginSession();
     }
   };
 
@@ -752,6 +805,26 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       // Anything left (offline, a failed shot, the GIF) retries in the background.
       if (!up.complete) await queueUpload(up.session);
 
+      // One transaction per purchase; later sessions of a bundle are free.
+      if (!txWritten) {
+        setTxWritten(true);
+        void logTransaction(
+          pairing.source,
+          makeTransaction({
+            pairing,
+            sessionId,
+            mode: boothConfig.mode,
+            payment: paymentDetails,
+            gross: bundleGross,
+            frame: { id: selectedTemplate.id, name: selectedTemplate.name },
+            pkg: selectedPackage,
+            extraPrints: extraPrintsCount,
+            customer,
+            consent: consent.granted,
+          })
+        ).catch(() => {});
+      }
+
       if (operatorSettings.playAudioCues) {
         photoboothAudio.playSuccessChime();
       }
@@ -850,9 +923,13 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       handleResetKiosk();
       setCurrentStep('WELCOME');
     } else if (currentStep === 'FRAME_PICK') {
-      setCurrentStep('CAMERA_SESSION');
+      const prev = stepBefore(boothConfig.flow, 'FRAME_PICK');
+      if (prev === 'WELCOME') {
+        handleResetKiosk();
+        setCurrentStep('WELCOME');
+      } else setCurrentStep(prev);
     } else if (currentStep === 'PHOTO_PICK_SLOTS') {
-      setCurrentStep('FRAME_PICK');
+      setCurrentStep(stepBefore(boothConfig.flow, 'PHOTO_PICK_SLOTS') as 'FRAME_PICK' | 'CAMERA_SESSION');
     } else if (currentStep === 'SPLIT_FRAME_EDITOR') {
       setCurrentStep('PHOTO_PICK_SLOTS');
     } else if (currentStep === 'CONSENT_MODAL') {
@@ -863,8 +940,33 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     }
   };
 
+  // Per screen background and title set from the dashboard.
+  const lookKey: Partial<Record<KioskStep, string>> = {
+    PACKAGE_PAYMENT: 'payment',
+    FRAME_PICK: 'frame',
+    CAMERA_SESSION: 'camera',
+    PHOTO_PICK_SLOTS: 'pick',
+    SPLIT_FRAME_EDITOR: 'editor',
+    RESULT_QR: 'result',
+  };
+  const lk = lookKey[currentStep];
+  const look = { bg: lk ? boothConfig.screenLook[`${lk}.backgroundUrl`] : undefined, title: lk ? boothConfig.screenLook[`${lk}.title`] : undefined };
+
   return (
-    <main className="h-screen w-screen bg-zinc-950 text-zinc-100 flex flex-col justify-between select-none relative overflow-hidden">
+    <main
+      className="h-screen w-screen bg-zinc-950 text-zinc-100 flex flex-col justify-between select-none relative overflow-hidden"
+      data-orientation={boothConfig.orientation}
+      data-look={look.bg ? 'bg' : undefined}
+      style={{
+        ...(boothConfig.accentColor ? { '--color-accent': boothConfig.accentColor, '--color-accent-press': pressColor(boothConfig.accentColor) } : {}),
+        ...(boothConfig.backdropColor ? { '--color-stage': boothConfig.backdropColor, backgroundColor: boothConfig.backdropColor } : {}),
+        ...(boothConfig.inkColor ? { '--color-stage-ink': boothConfig.inkColor, color: boothConfig.inkColor } : {}),
+        ...(look.bg ? { backgroundImage: `url(${look.bg})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}),
+      } as React.CSSProperties}
+    >
+      {look.title && (
+        <p className="absolute top-[3vh] inset-x-0 z-[55] text-center text-[clamp(24px,2.4vw,44px)] font-semibold tracking-[-0.02em] pointer-events-none">{look.title}</p>
+      )}
       {clockRunning && <SessionClock left={clockLeft} total={boothConfig.sessionSeconds} />}
       {staff === 'pin' && (
         <StaffPinPad pin={boothConfig.pin} onSuccess={() => setStaff('menu')} onCancel={() => setStaff(null)} />
@@ -905,6 +1007,12 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           mirror={operatorSettings.mirrorCamera}
           language={guestLanguage}
           onLanguageChange={setGuestLanguage}
+          styleId={boothConfig.welcomeStyle}
+          liveCamera={boothConfig.welcomeLiveCamera}
+          hideLogo={boothConfig.hideLogo}
+          hideStart={boothConfig.hideStartButton}
+          startImageUrl={boothConfig.startImageUrl || undefined}
+          idleAdUrl={boothConfig.idleAdUrl || undefined}
           onStart={handleStartFromWelcome}
           corner={<StaffCorner onOpen={() => setStaff('pin')} />}
         />
@@ -939,12 +1047,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           onTakeNext={() => triggerUniversalCapture()}
           onTakeSlot={(idx) => triggerUniversalCapture(idx)}
           onRemovePhoto={handleRemovePhoto}
-          onProceed={() => setCurrentStep('FRAME_PICK')}
-          onContinueReview={() => {
-            clearAllActiveTimers();
-            setIsReviewing(false);
-            setCurrentStep('FRAME_PICK');
-          }}
+          onProceed={afterCapture}
+          onContinueReview={afterCapture}
         />
       )}
 
@@ -954,7 +1058,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       {currentStep === 'FRAME_PICK' && (
         <FramePicker
           language={guestLanguage}
-          frames={framesFor(mergeFrames(FRAME_TEMPLATES, ownerFrames), boothConfig.frameIds)}
+          frames={framesFor(mergeFrames(FRAME_TEMPLATES, ownerFrames), boothConfig.frameIds).filter((f) => !selectedPackage.category || (f.group || f.category) === selectedPackage.category)}
           selectedId={selectedTemplate.id}
           capturedPhotos={capturedPhotos}
           eventName={boothConfig.eventTitle || operatorSettings.eventName}
@@ -965,9 +1069,19 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
               fillSlotDefaults(frame.slots.map((sl) => sl.id), capturedPhotos) as Record<string, SlotAdjustment>
             );
             setStickersBySlot({});
-            setCurrentStep('PHOTO_PICK_SLOTS');
+            const next = stepAfter(boothConfig.flow, 'FRAME_PICK');
+            if (next === 'CAMERA_SESSION') {
+              setCurrentStep('CAMERA_SESSION');
+              startCaptureSequence();
+            } else {
+              setCurrentStep(next);
+            }
           }}
-          onBackToCamera={() => setCurrentStep('CAMERA_SESSION')}
+          onBackToCamera={() => {
+            const prev = stepBefore(boothConfig.flow, 'FRAME_PICK');
+            if (prev === 'WELCOME') handleGoBack();
+            else setCurrentStep(prev);
+          }}
         />
       )}
 
@@ -982,7 +1096,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           eventName={operatorSettings.eventName}
           eventDate={operatorSettings.eventDate}
           onProceedToEditor={() => setCurrentStep('SPLIT_FRAME_EDITOR')}
-          onBackToCamera={() => setCurrentStep('FRAME_PICK')}
+          onBackToCamera={() => setCurrentStep(stepBefore(boothConfig.flow, 'PHOTO_PICK_SLOTS') as 'FRAME_PICK' | 'CAMERA_SESSION')}
         />
       )}
 
@@ -1025,6 +1139,20 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       )}
 
       {/* ========================================================================= */}
+      {/* CUSTOMER DETAILS (when the booth collects them) */}
+      {/* ========================================================================= */}
+      {currentStep === 'CUSTOMER_FORM' && (
+        <CustomerForm
+          language={guestLanguage}
+          onBack={() => setCurrentStep('WELCOME')}
+          onSubmit={(c) => {
+            setCustomer(c);
+            afterDetails();
+          }}
+        />
+      )}
+
+      {/* ========================================================================= */}
       {/* PACKAGE & PAYMENT MODAL (Only when Operating Mode === 'regular') */}
       {/* ========================================================================= */}
       <PackagePaymentModal
@@ -1034,7 +1162,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         extraPrintPrice={boothConfig.extraPrintPrice}
         pin={boothConfig.pin}
         vouchers={ownerVouchers}
-        onBack={() => setCurrentStep('WELCOME')}
+        onBack={() => setCurrentStep(boothConfig.customerForm ? 'CUSTOMER_FORM' : 'WELCOME')}
         onPaymentSuccess={(pkg, payment, extraCopies) => {
           if (payment.status === 'bypassed') {
             void logBypass(pairing.source, makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id }));
@@ -1044,8 +1172,10 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           setSelectedPackage(pkg);
           setPaymentDetails(payment);
           setExtraPrintsCount(extraCopies);
-          setCurrentStep('CAMERA_SESSION');
-          startCaptureSequence();
+          setSessionsLeft(sessionsIn(pkg) - 1);
+          setBundleGross(paymentTotal(pkg.price, extraCopies, boothConfig.extraPrintPrice));
+          setTxWritten(false);
+          beginSession();
         }}
       />
 
@@ -1073,7 +1203,18 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         session={processing ? null : currentSession}
         guestUrl={guestUrl}
         language={guestLanguage}
-        onReset={handleResetKiosk}
+        onReset={() => {
+          if (sessionsLeft > 0) {
+            // The rest of a bundle: straight to the next session, no new payment.
+            setSessionsLeft((n) => n - 1);
+            handleResetKiosk();
+            setSessionStartedAt(null);
+            beginSession();
+          } else {
+            setCustomer(null);
+            handleResetKiosk();
+          }
+        }}
       />
 
     </main>

@@ -107,6 +107,10 @@ export interface PhotoboothPackage {
   includesLivePhotoGif: boolean;
   includesSoftFiles: boolean;
   isPopular?: boolean;
+  /** Sessions this purchase covers; 1 when missing. */
+  sessions?: number;
+  /** Frame category this package sells (category pricing). */
+  category?: string;
 }
 
 export interface ExtraPrintOption {

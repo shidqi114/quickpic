@@ -11,6 +11,8 @@ import type { FilterDef } from '@/lib/booth/filters';
 import { EXPOSURE_KEYS, exposureLabel, optionsFor } from '@/lib/hardware/exposure';
 import { dashboardHref } from '@/lib/routes';
 import { ImageField } from './EventEditor';
+import { WELCOME_STYLES } from '@/lib/booth/welcomeStyles';
+import { frameCategories } from '@/lib/booth/frames';
 
 type Row = BoothDoc & { id: string; kind: 'firestore' | 'local' };
 type NumField = { key: BoothField; label: string; min: number; max: number; step?: number };
@@ -18,12 +20,13 @@ type NumField = { key: BoothField; label: string; min: number; max: number; step
 const EXPOSURE_LABELS = { iso: 'booth.iso', shutterSpeed: 'booth.shutter', aperture: 'booth.aperture', whiteBalance: 'booth.wb' } as const;
 const input = 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]';
 
-const PRICING: NumField[] = [
+const BUNDLE: NumField[] = [
   { key: 'price', label: 'booth.price', min: 0, max: 10_000_000, step: 1000 },
-  { key: 'extraPrintPrice', label: 'booth.extraPrint', min: 0, max: 10_000_000, step: 1000 },
-  { key: 'bundlePrints', label: 'booth.bundlePrints', min: 0, max: 10 },
-  { key: 'bundlePrice', label: 'booth.bundlePrice', min: 0, max: 10_000_000, step: 1000 },
+  { key: 'bundle2Price', label: 'booth.bundle2', min: 0, max: 10_000_000, step: 1000 },
+  { key: 'bundle3Price', label: 'booth.bundle3', min: 0, max: 10_000_000, step: 1000 },
 ];
+const EXTRA: NumField = { key: 'extraPrintPrice', label: 'booth.extraPrint', min: 0, max: 10_000_000, step: 1000 };
+const SCREENS = ['welcome', 'payment', 'frame', 'camera', 'pick', 'editor', 'result'] as const;
 const TIMERS: NumField[] = [
   { key: 'shotMax', label: 'booth.shotMax', min: 1, max: 12 },
   { key: 'shotCount', label: 'booth.shotCount', min: 1, max: 12 },
@@ -49,11 +52,13 @@ export function BoothEditor({
   filters: FilterDef[];
   onSaved?: () => void;
 }) {
-  const { t } = useDashT();
+  const { t, lang } = useDashT();
   const initial = toConfig(booth.fields);
   const [draft, setDraft] = useState<BoothConfig>(initial);
   const [name, setName] = useState(booth.name);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [screen, setScreen] = useState<(typeof SCREENS)[number]>('welcome');
+  const categories = frameCategories(frames);
 
   const pinOk = /^\d{4,6}$/.test(draft.pin);
   const activeEvent = events.find((e) => e.id === draft.activeEventId);
@@ -94,6 +99,49 @@ export function BoothEditor({
     }
   };
 
+  const setLook = (key: string, v: string) => {
+    const next = { ...draft.screenLook };
+    if (v) next[key] = v;
+    else delete next[key];
+    set('screenLook', next);
+  };
+  const seg = <K extends BoothField>(title: string, key: K, opts: Array<[BoothConfig[K], string]>) => (
+    <fieldset className="grid gap-2">
+      <legend className="text-[14px] text-muted mb-1">{t(title)}</legend>
+      <div className="flex flex-wrap gap-2">
+        {opts.map(([v, label]) => (
+          <button
+            key={String(v)}
+            type="button"
+            aria-pressed={draft[key] === v}
+            onClick={() => set(key, v)}
+            className={`h-10 px-4 rounded border text-[15px] cursor-pointer ${draft[key] === v ? 'bg-ink text-paper border-ink' : 'border-paper-control hover:bg-paper-surface'}`}
+          >
+            {t(label)}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+  const color = (label: string, key: 'accentColor' | 'backdropColor' | 'inkColor', fallback: string) => {
+    const v = draft[key];
+    const ok = !v || /^#[0-9a-fA-F]{6}$/.test(v);
+    return (
+      <label className="grid gap-1 text-[14px] text-muted">
+        {t(label)}
+        <span className="flex gap-2">
+          <input type="color" value={ok && v ? v : fallback} onChange={(e) => set(key, e.target.value)} className="h-11 w-14 rounded border border-paper-control bg-paper p-1 cursor-pointer" />
+          <input value={v} placeholder={fallback} onChange={(e) => set(key, e.target.value.trim())} className={`${input} w-full tabular-nums ${ok ? '' : 'border-negative'}`} />
+        </span>
+      </label>
+    );
+  };
+  const check2 = (k: 'welcomeLiveCamera' | 'hideLogo' | 'hideStartButton', label: string) => (
+    <label className="flex items-center gap-2 text-[15px] self-end h-11">
+      <input type="checkbox" checked={draft[k]} onChange={(e) => set(k, e.target.checked)} className="w-4 h-4 accent-accent" />
+      {t(label)}
+    </label>
+  );
   const num = (f: NumField) => (
     <label key={f.key} className="grid gap-1 text-[14px] text-muted">
       {t(f.label)}
@@ -209,7 +257,39 @@ export function BoothEditor({
               </select>
             </label>
           )}
-          {draft.mode === 'regular' && PRICING.map(num)}
+          {draft.mode === 'regular' && (
+            <>
+              <div className="col-span-full flex gap-2">
+                {(['bundle', 'category'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={draft.pricingModel === m}
+                    onClick={() => set('pricingModel', m)}
+                    className={`h-10 px-4 rounded border text-[15px] cursor-pointer ${draft.pricingModel === m ? 'bg-ink text-paper border-ink' : 'border-paper-control hover:bg-paper-surface'}`}
+                  >
+                    {t(m === 'bundle' ? 'booth.modelBundle' : 'booth.modelCategory')}
+                  </button>
+                ))}
+              </div>
+              {draft.pricingModel === 'bundle' ? BUNDLE.map(num) : categories.map((c) => (
+                <label key={c} className="grid gap-1 text-[14px] text-muted">
+                  {c}
+                  <input
+                    type="number"
+                    min={0}
+                    max={10_000_000}
+                    step={1000}
+                    value={draft.categoryPrices[c] ?? 0}
+                    onChange={(e) => set('categoryPrices', { ...draft.categoryPrices, [c]: Number(e.target.value) })}
+                    className={`${input} tabular-nums`}
+                  />
+                </label>
+              ))}
+              {num(EXTRA)}
+              <p className="col-span-full text-[13px] text-muted">{t('booth.zeroOff')}</p>
+            </>
+          )}
           {limit('photobox.frames', 'frameIds', frames)}
           {limit('photobox.filters', 'filterIds', filters.filter((f) => f.id !== 'none'))}
         </>
@@ -217,26 +297,92 @@ export function BoothEditor({
 
       {section(
         'photobox.look',
-        activeEvent ? (
-          <p className="col-span-full text-[15px] text-muted">{t('photobox.fromEvent', { name: activeEvent.name })}</p>
-        ) : (
-          <>
-            <label className="grid gap-1 text-[14px] text-muted">
-              {t('photobox.title2')}
-              <input value={draft.eventTitle} onChange={(e) => set('eventTitle', e.target.value)} className={input} />
-            </label>
-            <label className="grid gap-1 text-[14px] text-muted">
-              {t('photobox.subtitle')}
-              <input value={draft.eventSubtitle} onChange={(e) => set('eventSubtitle', e.target.value)} className={input} />
-            </label>
-            <label className="grid gap-1 text-[14px] text-muted">
-              {t('photobox.startLabel')}
-              <input value={draft.startLabel} onChange={(e) => set('startLabel', e.target.value)} className={input} />
-            </label>
-            <ImageField label={t('photobox.logo')} value={draft.logoUrl || undefined} kind="logo" onChange={(v) => set('logoUrl', v ?? '')} />
-            <ImageField label={t('photobox.background')} value={draft.backgroundUrl || undefined} kind="background" onChange={(v) => set('backgroundUrl', v ?? '')} />
-          </>
-        )
+        <>
+          <fieldset className="col-span-full grid gap-2">
+            <legend className="text-[14px] text-muted mb-1">{t('photobox.style')}</legend>
+            <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
+              {WELCOME_STYLES.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  aria-pressed={draft.welcomeStyle === st.id}
+                  onClick={() => set('welcomeStyle', st.id)}
+                  className={`h-24 rounded border text-left px-4 grid content-end pb-3 cursor-pointer ${draft.welcomeStyle === st.id ? 'border-accent border-2' : 'border-paper-control hover:bg-paper-surface'}`}
+                >
+                  <span className="text-[16px] font-medium">{st.label[lang]}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {seg('photobox.orientation', 'orientation', [['landscape', 'photobox.landscape'], ['portrait', 'photobox.portrait']])}
+          {seg('photobox.flow', 'flow', [['frame_first', 'photobox.frameFirst'], ['photo_first', 'photobox.photoFirst'], ['unlimited', 'photobox.unlimited']])}
+          {draft.flow === 'unlimited' && num({ key: 'unlimitedMax', label: 'photobox.unlimitedMax', min: 2, max: 50 })}
+          {seg('photobox.customerForm', 'customerForm', [[false, 'photobox.off'], [true, 'photobox.on']])}
+          {seg('photobox.language', 'language', [['id', 'Bahasa Indonesia'], ['en', 'English']])}
+          {sub(
+            'photobox.colors',
+            <>
+              {color('photobox.accent', 'accentColor', '#1a4be0')}
+              {color('photobox.backdrop', 'backdropColor', '#111111')}
+              {color('photobox.ink', 'inkColor', '#ffffff')}
+            </>
+          )}
+          {sub(
+            'photobox.perScreen',
+            <>
+              <div className="col-span-full flex flex-wrap gap-2">
+                {SCREENS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={screen === k}
+                    onClick={() => setScreen(k)}
+                    className={`h-10 px-4 rounded border text-[15px] cursor-pointer ${screen === k ? 'bg-ink text-paper border-ink' : 'border-paper-control hover:bg-paper-surface'}`}
+                  >
+                    {t(`photobox.screen.${k}`)}
+                  </button>
+                ))}
+              </div>
+              {screen === 'welcome' ? (
+                <>
+                  {activeEvent ? (
+                    <p className="col-span-full text-[15px] text-muted">{t('photobox.fromEvent', { name: activeEvent.name })}</p>
+                  ) : (
+                    <>
+                      <label className="grid gap-1 text-[14px] text-muted">
+                        {t('photobox.title2')}
+                        <input value={draft.eventTitle} onChange={(e) => set('eventTitle', e.target.value)} className={input} />
+                      </label>
+                      <label className="grid gap-1 text-[14px] text-muted">
+                        {t('photobox.subtitle')}
+                        <input value={draft.eventSubtitle} onChange={(e) => set('eventSubtitle', e.target.value)} className={input} />
+                      </label>
+                      <label className="grid gap-1 text-[14px] text-muted">
+                        {t('photobox.startLabel')}
+                        <input value={draft.startLabel} onChange={(e) => set('startLabel', e.target.value)} className={input} />
+                      </label>
+                      <ImageField label={t('photobox.logo')} value={draft.logoUrl || undefined} kind="logo" onChange={(v) => set('logoUrl', v ?? '')} />
+                      <ImageField label={t('photobox.background')} value={draft.backgroundUrl || undefined} kind="background" onChange={(v) => set('backgroundUrl', v ?? '')} />
+                    </>
+                  )}
+                  <ImageField label={t('photobox.startImage')} value={draft.startImageUrl || undefined} kind="logo" onChange={(v) => set('startImageUrl', v ?? '')} />
+                  <ImageField label={t('photobox.idleAd')} value={draft.idleAdUrl || undefined} kind="background" onChange={(v) => set('idleAdUrl', v ?? '')} />
+                  {check2('welcomeLiveCamera', 'photobox.liveCamera')}
+                  {check2('hideLogo', 'photobox.hideLogo')}
+                  {check2('hideStartButton', 'photobox.hideStart')}
+                </>
+              ) : (
+                <>
+                  <label className="grid gap-1 text-[14px] text-muted">
+                    {t('photobox.title2')}
+                    <input value={draft.screenLook[`${screen}.title`] ?? ''} onChange={(e) => setLook(`${screen}.title`, e.target.value)} className={input} />
+                  </label>
+                  <ImageField label={t('photobox.background')} value={draft.screenLook[`${screen}.backgroundUrl`] || undefined} kind="background" onChange={(v) => setLook(`${screen}.backgroundUrl`, v ?? '')} />
+                </>
+              )}
+            </>
+          )}
+        </>
       )}
 
       {section(

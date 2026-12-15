@@ -56,7 +56,7 @@ const COPY: Record<WelcomeLanguage, {
     confirm: 'Payment done',
     staffPin: 'Staff PIN',
     back: 'Back',
-    names: { session: 'Session', bundle: 'Bundle' },
+    names: { session: 'Session', bundle: 'Bundle', 'sessions-2': '2 sessions', 'sessions-3': '3 sessions' },
     onePrint: (n) => `${n} print${n === 1 ? '' : 's'}`,
   },
   id: {
@@ -75,7 +75,7 @@ const COPY: Record<WelcomeLanguage, {
     confirm: 'Sudah dibayar',
     staffPin: 'PIN staf',
     back: 'Kembali',
-    names: { session: 'Sesi', bundle: 'Paket' },
+    names: { session: 'Sesi', bundle: 'Paket', 'sessions-2': '2 sesi', 'sessions-3': '3 sesi' },
     onePrint: (n) => `${n} cetakan`,
   },
 };

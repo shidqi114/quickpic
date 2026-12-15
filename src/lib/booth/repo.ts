@@ -11,6 +11,7 @@ import {
 } from './pairing';
 import { mergeFields, type FieldMap } from './settings';
 import { newBypassId, type BypassEntry } from './bypass';
+import { newTransactionId, type Transaction } from './transaction';
 import { getCachedUser } from '@/lib/firebase';
 import type { CameraExposure } from '@/lib/hardware/exposure';
 
@@ -196,5 +197,48 @@ export async function listBypassLog(ownerId: string) {
     }
   }
   for (const e of await localStore().list<BypassEntry>('bypassLog', [['ownerId', ownerId]])) if (!out.has(e.id)) out.set(e.id, e);
+  return [...out.values()].sort((a, b) => b.at - a.at);
+}
+
+/** Booth: saves a finished session's transaction. A failed cloud write waits locally and is retried by `flushTransactions`. */
+export async function logTransaction(kind: DocStore['kind'], tx: Transaction) {
+  const id = newTransactionId(tx.sessionId);
+  try {
+    await storeOf(kind).set(`transactions/${id}`, { ...tx });
+  } catch {
+    await localStore().set(`transactions/${id}`, { ...tx });
+  }
+  return id;
+}
+
+/** Booth: sends transactions that were saved locally while the cloud was out of reach. */
+export async function flushTransactions(ownerId: string) {
+  const cloud = storeOf('firestore');
+  if (cloud.kind !== 'firestore') return 0;
+  let sent = 0;
+  for (const t of await localStore().list<Transaction>('transactions', [['ownerId', ownerId]])) {
+    try {
+      const { id, ...rest } = t as Transaction & { id: string };
+      await cloud.set(`transactions/${id}`, rest);
+      await localStore().remove(`transactions/${id}`);
+      sent += 1;
+    } catch {
+      break;
+    }
+  }
+  return sent;
+}
+
+export async function listTransactions(ownerId: string) {
+  const out = new Map<string, Transaction & { id: string }>();
+  const cloud = storeOf('firestore');
+  if (cloud.kind === 'firestore') {
+    try {
+      for (const e of await cloud.list<Transaction>('transactions', [['ownerId', ownerId]])) out.set(e.id, e);
+    } catch (err) {
+      console.warn('Transactions read failed', err);
+    }
+  }
+  for (const e of await localStore().list<Transaction>('transactions', [['ownerId', ownerId]])) if (!out.has(e.id)) out.set(e.id, e);
   return [...out.values()].sort((a, b) => b.at - a.at);
 }
