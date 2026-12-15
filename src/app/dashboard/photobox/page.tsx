@@ -30,7 +30,7 @@ function ago(at: number | undefined, now = Date.now()) {
 }
 
 const btn = 'h-10 w-10 rounded border border-paper-control grid place-items-center cursor-pointer hover:bg-paper-surface';
-const cell = 'px-4 py-3 text-[15px] align-middle';
+const cell = 'px-4 py-3 text-[15px] align-middle whitespace-nowrap';
 
 export default function PhotoboxPage() {
   const { t } = useDashT();
