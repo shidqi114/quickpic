@@ -12,6 +12,7 @@ const ev = {
   startLabel: 'Tap',
   backgroundUrl: 'https://x/bg.jpg',
   frameIds: ['a', 'c'],
+  filterIds: ['flt-1'],
 };
 
 test('picking an event copies its look into the booth config', () => {
@@ -24,6 +25,7 @@ test('picking an event copies its look into the booth config', () => {
   assert.equal(c.startLabel, 'Tap');
   assert.equal(c.backgroundUrl, 'https://x/bg.jpg');
   assert.deepEqual(c.frameIds, ['a', 'c']);
+  assert.deepEqual(c.filterIds, ['flt-1']);
 });
 
 test('an explicit title wins over the event name', () => {

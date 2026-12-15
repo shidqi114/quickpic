@@ -13,6 +13,8 @@ import type { FrameTemplate, OutletEvent } from '@/types/photobooth';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { mergeFrames } from '@/lib/booth/customFrames';
 import { listFrames } from '@/lib/booth/frameRepo';
+import { listFilters } from '@/lib/booth/filterRepo';
+import { allFilters, type FilterDef } from '@/lib/booth/filters';
 import { currentOwnerId } from '@/lib/owner';
 import { useDashT } from '@/lib/dashStrings';
 import { boothStatus, type BoothDoc } from '@/lib/booth/pairing';
@@ -38,6 +40,7 @@ export default function PhotoboxPage() {
   const [openSettings, setOpenSettings] = useState<string | null>(null);
   const [events, setEvents] = useState<Record<string, OutletEvent[]>>({});
   const [frames, setFrames] = useState<FrameTemplate[]>(FRAME_TEMPLATES);
+  const [filters, setFilters] = useState<FilterDef[]>(allFilters());
 
   const load = useCallback(async (uid: string) => {
     const [o, b] = await Promise.all([getUserOutlets(uid), listBooths(uid)]);
@@ -46,6 +49,7 @@ export default function PhotoboxPage() {
     setEvents(Object.fromEntries(o.map((x, i) => [x.id, lists[i].filter((e) => e.outletId === x.id)])));
     setBooths(b);
     setFrames(mergeFrames(FRAME_TEMPLATES, await listFrames(uid).catch(() => [])));
+    setFilters(allFilters(await listFilters(uid).catch(() => [])));
   }, []);
 
   useEffect(() => {
@@ -213,6 +217,7 @@ export default function PhotoboxPage() {
               <EventList
                 events={events[outlet.id] ?? []}
                 frames={frames}
+                filters={filters}
                 blank={blankEvent(outlet)}
                 usage={(id) => boothsOn(id).length}
                 onSave={saveEvent}

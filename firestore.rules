@@ -86,6 +86,12 @@ service cloud.firestore {
       allow update, delete: if manages(resource.data.ownerId);
     }
 
+    match /filters/{filterId} {
+      allow get, list: if true;
+      allow create: if manages(request.resource.data.ownerId);
+      allow update, delete: if manages(resource.data.ownerId);
+    }
+
     match /frameGroups/{ownerId} {
       allow read, write: if manages(ownerId);
     }

@@ -35,6 +35,8 @@ export interface BoothConfig {
   backgroundUrl: string;
   /** Frames guests can pick; empty means all. */
   frameIds: string[];
+  /** Filters guests can pick; empty means all. */
+  filterIds: string[];
 }
 
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
@@ -64,6 +66,7 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   startLabel: '',
   backgroundUrl: '',
   frameIds: [],
+  filterIds: [],
 };
 
 export type BoothField = keyof BoothConfig;

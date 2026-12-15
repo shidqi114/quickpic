@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { BUILT_IN_FILTERS, allFilters, filterCss, filterName } from '../src/lib/booth/filters.ts';
+import { BUILT_IN_FILTERS, NEUTRAL_PARAMS, allFilters, clampParams, filterCss, filterGrain, filterName, filtersFor, paramsCss, toOwnerFilter } from '../src/lib/booth/filters.ts';
 
 describe('Filters', () => {
   it('lists the ten built-ins in order', () => {
@@ -32,5 +32,39 @@ describe('Filters', () => {
     const noir = BUILT_IN_FILTERS.find((f) => f.id === 'noir')!;
     assert.equal(filterName(bw, 'id'), 'Hitam Putih');
     assert.equal(filterName(noir, 'id'), 'Noir');
+  });
+});
+
+describe('owner filters', () => {
+  it('builds css from slider values and leaves neutral ones out', () => {
+    assert.equal(paramsCss(NEUTRAL_PARAMS), 'none');
+    assert.equal(
+      paramsCss({ ...NEUTRAL_PARAMS, brightness: 110, hue: -20, grayscale: 40 }),
+      'brightness(110%) hue-rotate(-20deg) grayscale(40%)'
+    );
+  });
+
+  it('clamps stored values into range', () => {
+    const p = clampParams({ brightness: 999, saturate: -5, hue: 'x', grain: 33.6 });
+    assert.equal(p.brightness, 150);
+    assert.equal(p.saturate, 0);
+    assert.equal(p.hue, 0);
+    assert.equal(p.grain, 34);
+  });
+
+  it('reads a stored doc and rejects one without an owner', () => {
+    const f = toOwnerFilter({ id: 'flt-1', ownerId: 'o1', name: ' Warm ', params: { sepia: 20, grain: 10 } });
+    assert.equal(f?.name, 'Warm');
+    assert.equal(f?.css, 'sepia(20%)');
+    assert.equal(filterGrain('flt-1', [f!]), 10);
+    assert.equal(filterCss('flt-1', [f!]), 'sepia(20%)');
+    assert.equal(toOwnerFilter({ id: 'flt-2', params: {} }), null);
+  });
+
+  it('limits guest filters to the ticked ones, keeping Original', () => {
+    const all = [{ id: 'none' }, { id: 'bw' }, { id: 'flt-1' }];
+    assert.deepEqual(filtersFor(all, ['flt-1']).map((f) => f.id), ['none', 'flt-1']);
+    assert.equal(filtersFor(all, []).length, 3);
+    assert.equal(filtersFor(all, ['gone']).length, 3);
   });
 });

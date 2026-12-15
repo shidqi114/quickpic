@@ -54,6 +54,7 @@ import { FRAME_TEMPLATES } from '@/lib/constants';
 import { framesFor } from '@/lib/booth/eventLook';
 import { mergeFrames } from '@/lib/booth/customFrames';
 import { useOwnerFrames } from '@/lib/booth/frameRepo';
+import { useOwnerFilters } from '@/lib/booth/filterRepo';
 import { renderCustomFrameSlotComposite, FRAME_THEMES } from '@/lib/compositor';
 import { photoboothAudio } from '@/lib/audio';
 import {
@@ -130,6 +131,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions' | 'settings'>(null);
   const { config: boothConfig } = boothSettings;
   const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
+  const ownerFilters = useOwnerFilters(pairing, IDLE_STEPS.includes(currentStep));
   const operatorSettings = useMemo<ExtendedOperatorSettings>(
     () => ({
       ...baseSettings,
@@ -677,7 +679,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         selectedTemplate,
         mergedAdjustments,
         operatorSettings.eventName,
-        operatorSettings.eventDate
+        operatorSettings.eventDate,
+        ownerFilters
       );
 
       const sessionId = 'session_' + Math.random().toString(36).substring(2, 9);
@@ -994,6 +997,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           eventDate={operatorSettings.eventDate}
           onBackToStep1={() => setCurrentStep('PHOTO_PICK_SLOTS')}
           onConfirm={() => setCurrentStep('CONSENT_MODAL')}
+          customFilters={ownerFilters}
+          filterIds={boothConfig.filterIds}
         />
       )}
 

@@ -288,6 +288,8 @@ export interface OutletEvent {
   backgroundUrl?: string;
   /** Frames guests can pick; empty means all. */
   frameIds?: string[];
+  /** Filters guests can pick; empty means all. */
+  filterIds?: string[];
   createdAt: number;
   updatedAt?: number;
 }

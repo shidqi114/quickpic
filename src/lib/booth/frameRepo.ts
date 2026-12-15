@@ -1,30 +1,10 @@
-import { useEffect, useState } from 'react';
-import { localStore, storeOf, stripUndefined, withFallback } from '@/lib/cloud';
+import { stripUndefined, withFallback } from '@/lib/cloud';
 import { toOwnerFrame, type OwnerFrame } from './customFrames';
+import { ownerDocs } from './ownerDocs';
 import type { LocalPairing } from './pairing';
 
-const cacheKey = (ownerId: string) => `quickpic_frames_${ownerId}`;
-
-function readCache(ownerId: string): OwnerFrame[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    return JSON.parse(localStorage.getItem(cacheKey(ownerId)) || '[]') as OwnerFrame[];
-  } catch {
-    return [];
-  }
-}
-
-function writeCache(ownerId: string, frames: OwnerFrame[]) {
-  try {
-    localStorage.setItem(cacheKey(ownerId), JSON.stringify(frames));
-  } catch {
-    // quota: the booth reads from the store next time
-  }
-}
-
-function parse(docs: Array<Record<string, unknown> & { id: string }>): OwnerFrame[] {
-  return docs.map(toOwnerFrame).filter((f): f is OwnerFrame => Boolean(f));
-}
+const docs = ownerDocs<OwnerFrame>('frames', toOwnerFrame);
+const parse = docs.parseAll;
 
 /** Dashboard: the owner's frames from the cloud, or this device's store when the cloud is unavailable. */
 export async function listFrames(ownerId: string): Promise<OwnerFrame[]> {
@@ -52,33 +32,7 @@ export async function saveGroups(ownerId: string, names: string[]) {
 }
 
 /** Booth: the owner's frames, cached for offline starts. */
-export async function loadBoothFrames(pairing: LocalPairing): Promise<OwnerFrame[]> {
-  const stores = pairing.source === 'firestore' ? [storeOf('firestore'), localStore()] : [localStore()];
-  for (const s of stores) {
-    try {
-      const frames = parse(await s.list<Record<string, unknown>>('frames', [['ownerId', pairing.ownerId]]));
-      writeCache(pairing.ownerId, frames);
-      return frames;
-    } catch (err) {
-      console.warn('Frame list failed', err);
-    }
-  }
-  return readCache(pairing.ownerId);
-}
+export const loadBoothFrames = (pairing: LocalPairing) => docs.load(pairing);
 
 /** Booth: owner frames, refreshed every few minutes and whenever the booth returns to its start screen. */
-export function useOwnerFrames(pairing: LocalPairing, idle: boolean): OwnerFrame[] {
-  const [frames, setFrames] = useState<OwnerFrame[]>(() => readCache(pairing.ownerId));
-  useEffect(() => {
-    if (!idle) return;
-    let live = true;
-    const load = () => void loadBoothFrames(pairing).then((f) => live && setFrames(f));
-    load();
-    const t = setInterval(load, 5 * 60_000);
-    return () => {
-      live = false;
-      clearInterval(t);
-    };
-  }, [pairing, idle]);
-  return frames;
-}
+export const useOwnerFrames = (pairing: LocalPairing, idle: boolean) => docs.useDocs(pairing, idle);

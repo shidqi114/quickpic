@@ -8,7 +8,8 @@ import {
   SlotAdjustment,
   WelcomeLanguage,
 } from '@/types/photobooth';
-import { allFilters, filterCss, filterName, FilterDef } from '@/lib/booth/filters';
+import { allFilters, filterCss, filterGrain, filterName, filtersFor, FilterDef } from '@/lib/booth/filters';
+import { grainStyle } from '@/lib/booth/grain';
 import {
   StickerCanvasLayer,
   StickerItem,
@@ -78,6 +79,8 @@ export interface SplitFrameEditorProps {
   onConfirm: () => void;
   /** Owner filters from the dashboard, shown after the built-ins */
   customFilters?: FilterDef[];
+  /** Filters this event allows; empty means all */
+  filterIds?: string[];
   /** Optional custom CSS classes */
   className?: string;
 }
@@ -95,10 +98,11 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
   onBackToStep1,
   onConfirm,
   customFilters = [],
+  filterIds = [],
   className = '',
 }) => {
   const copy = COPY[language];
-  const filters = allFilters(customFilters);
+  const filters = filtersFor(allFilters(customFilters), filterIds);
   const [activeSlotId, setActiveSlotId] = useState<string>(
     selectedTemplate.slots[0]?.id || 's1'
   );
@@ -120,6 +124,7 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
   const activePhotoUrl = capturedPhotos[activePhotoIndex] || capturedPhotos[0] || '';
   const currentFilter = currentSlotAdj.filter || 'none';
   const activeFilterCss = filterCss(currentFilter, customFilters);
+  const activeGrain = grainStyle(filterGrain(currentFilter, customFilters));
 
   // Local or parent stickers for the active slot
   const [localStickers, setLocalStickers] = useState<Record<string, StickerItem[]>>(stickersBySlot);
@@ -199,6 +204,7 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
             const photoIdx = slotAdj?.photoIndex ?? index;
             const photoUrl = capturedPhotos[photoIdx] || capturedPhotos[0];
             const slotFilterCss = filterCss(slotAdj?.filter, customFilters);
+            const slotGrain = grainStyle(filterGrain(slotAdj?.filter, customFilters));
             const stickersInSlot = localStickers[slot.id] || [];
 
             return (
@@ -225,6 +231,7 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
                 ) : (
                   <div className="w-full h-full bg-stage-3 flex items-center justify-center text-[14px] text-stage-muted">{copy.noPhoto}</div>
                 )}
+                {photoUrl && slotGrain && <div className="absolute inset-0" style={slotGrain} />}
 
                 {stickersInSlot.map((stk) => (
                   <div
@@ -318,6 +325,7 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
                 style={{ filter: activeFilterCss }}
                 className="w-full h-full object-cover pointer-events-none select-none"
               />
+              {activeGrain && <div className="absolute inset-0" style={activeGrain} />}
 
               <StickerCanvasLayer
                 stickers={currentStickers}
@@ -381,7 +389,10 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
                             <div className="relative w-full aspect-square overflow-hidden">
                               {activePhotoUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img src={activePhotoUrl} alt="" style={{ filter: filter.css }} className="w-full h-full object-cover" />
+                                <>
+                                  <img src={activePhotoUrl} alt="" style={{ filter: filter.css }} className="w-full h-full object-cover" />
+                                  {filter.grain ? <div className="absolute inset-0" style={grainStyle(filter.grain) ?? undefined} /> : null}
+                                </>
                               ) : (
                                 <div className="w-full h-full bg-stage-3" />
                               )}

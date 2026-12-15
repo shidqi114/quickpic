@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { ImagePlus, Pencil, Trash2, X } from 'lucide-react';
 import { useDashT } from '@/lib/dashStrings';
 import { FRAME_TEMPLATES } from '@/lib/constants';
+import { BUILT_IN_FILTERS, type FilterDef } from '@/lib/booth/filters';
 import { uploadBrandImage } from '@/lib/dashboard/imageUpload';
 import type { FrameTemplate, OutletEvent } from '@/types/photobooth';
 
@@ -51,12 +52,13 @@ function ImageField({ label, value, kind, onChange }: { label: string; value?: s
   );
 }
 
-function EventForm({ initial, frameList, onSave, onCancel }: { initial: OutletEvent; frameList: FrameTemplate[]; onSave: (e: OutletEvent) => Promise<void>; onCancel: () => void }) {
+function EventForm({ initial, frameList, filterList, onSave, onCancel }: { initial: OutletEvent; frameList: FrameTemplate[]; filterList: FilterDef[]; onSave: (e: OutletEvent) => Promise<void>; onCancel: () => void }) {
   const { t } = useDashT();
   const [ev, setEv] = useState<OutletEvent>(initial);
   const [state, setState] = useState<'idle' | 'saving' | 'error'>('idle');
   const set = <K extends keyof OutletEvent>(k: K, v: OutletEvent[K]) => setEv((e) => ({ ...e, [k]: v }));
   const frames = ev.frameIds ?? [];
+  const filterIds = ev.filterIds ?? [];
 
   return (
     <form
@@ -116,6 +118,23 @@ function EventForm({ initial, frameList, onSave, onCancel }: { initial: OutletEv
         </div>
         <p className="text-[13px] text-muted">{t('event.allFrames')}</p>
       </fieldset>
+      <fieldset className="grid gap-2">
+        <legend className="text-[14px] text-muted mb-1">{t('event.filters')}</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {filterList.filter((f) => f.id !== 'none').map((f) => (
+            <label key={f.id} className="flex items-center gap-2 text-[15px]">
+              <input
+                type="checkbox"
+                className="w-4 h-4 accent-accent"
+                checked={filterIds.includes(f.id)}
+                onChange={(e) => set('filterIds', e.target.checked ? [...filterIds, f.id] : filterIds.filter((x) => x !== f.id))}
+              />
+              {f.name}
+            </label>
+          ))}
+        </div>
+        <p className="text-[13px] text-muted">{t('event.allFilters')}</p>
+      </fieldset>
       <div className="flex items-center gap-3">
         <button type="submit" disabled={state === 'saving' || !ev.name.trim()} className="h-10 px-5 rounded bg-accent hover:bg-accent-press text-white text-[15px] font-medium cursor-pointer disabled:opacity-50">
           {t('common.save')}
@@ -133,6 +152,7 @@ function EventForm({ initial, frameList, onSave, onCancel }: { initial: OutletEv
 export function EventList({
   events,
   frames = FRAME_TEMPLATES,
+  filters = BUILT_IN_FILTERS,
   blank,
   usage,
   onSave,
@@ -140,6 +160,7 @@ export function EventList({
 }: {
   events: OutletEvent[];
   frames?: FrameTemplate[];
+  filters?: FilterDef[];
   blank: () => OutletEvent;
   usage: (id: string) => number;
   onSave: (e: OutletEvent) => Promise<void>;
@@ -162,7 +183,7 @@ export function EventList({
       <ul className="border border-paper-line rounded divide-y divide-paper-line">
         {isNew && editing && (
           <li>
-            <EventForm initial={editing} frameList={frames} onCancel={() => setEditing(null)} onSave={async (e) => { await onSave(e); setEditing(null); }} />
+            <EventForm initial={editing} frameList={frames} filterList={filters} onCancel={() => setEditing(null)} onSave={async (e) => { await onSave(e); setEditing(null); }} />
           </li>
         )}
         {events.length === 0 && !isNew && <li className="px-4 py-3 text-[15px] text-muted">{t('event.none')}</li>}
@@ -198,7 +219,7 @@ export function EventList({
                 </button>
               </div>
               {editing?.id === ev.id && !isNew && (
-                <EventForm key={ev.id} initial={ev} frameList={frames} onCancel={() => setEditing(null)} onSave={async (e) => { await onSave(e); setEditing(null); }} />
+                <EventForm key={ev.id} initial={ev} frameList={frames} filterList={filters} onCancel={() => setEditing(null)} onSave={async (e) => { await onSave(e); setEditing(null); }} />
               )}
             </li>
           );

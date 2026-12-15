@@ -8,7 +8,8 @@ import {
   StickerItem,
   PrintLayoutConfig,
 } from '@/types/photobooth';
-import { filterCss, FilterDef } from '@/lib/booth/filters';
+import { filterCss, filterGrain, FilterDef } from '@/lib/booth/filters';
+import { drawGrain } from '@/lib/booth/grain';
 
 export const FRAME_THEMES: FrameTheme[] = [
   {
@@ -436,6 +437,7 @@ export async function renderCustomFrameSlotComposite(
       // Apply per-slot filter overlay
       if (adj.filter && adj.filter !== 'none') {
         applyFilterToCanvas(slotCtx, slotCanvas.width, slotCanvas.height, adj.filter, customFilters);
+        drawGrain(slotCtx, slotCanvas.width, slotCanvas.height, filterGrain(adj.filter, customFilters));
       }
 
       // Render stickers on top of the slot photo
