@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, session, systemPreferences } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, session, systemPreferences, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execSync } = require('child_process');
@@ -468,12 +468,27 @@ async function loadPhotobooth() {
   });
 }
 
+// The booth locks the screen: full screen, no menu, no closing. Only the staff
+// menu's Exit quits. Set QUICKPIC_WINDOWED=1 to work on it in a normal window.
+const KIOSK = process.env.QUICKPIC_WINDOWED !== '1';
+let allowQuit = false;
+
+function lockScreen(lock) {
+  if (!KIOSK || !mainWindow) return;
+  mainWindow.setKiosk(lock);
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 1024,
     minHeight: 700,
+    fullscreen: KIOSK,
+    kiosk: KIOSK,
+    autoHideMenuBar: KIOSK,
+    minimizable: !KIOSK,
+    fullscreenable: true,
     title: 'QuickPic Photobooth',
     backgroundColor: '#09090b',
     show: true,
@@ -486,6 +501,14 @@ function createWindow() {
   });
 
   loadPhotobooth();
+
+  mainWindow.on('close', (e) => {
+    if (KIOSK && !allowQuit) e.preventDefault();
+  });
+  // Setup and error pages have no staff menu, so they must not trap the screen.
+  mainWindow.webContents.on('did-finish-load', () => {
+    lockScreen(!mainWindow.webContents.getURL().startsWith('data:'));
+  });
 
   // A reloaded page learns of an update found earlier.
   mainWindow.webContents.on('did-finish-load', () => {
@@ -550,9 +573,14 @@ function setupApplicationMenu() {
 
 // App lifecycle
 app.whenReady().then(async () => {
-  setupApplicationMenu();
+  if (KIOSK) Menu.setApplicationMenu(null);
+  else setupApplicationMenu();
   setupMediaPermissions();
   await ensureMacCameraAccess();
+  // A computer shutting down must not be held up by the lock.
+  powerMonitor.on('shutdown', () => {
+    allowQuit = true;
+  });
   createWindow(); // Create window IMMEDIATELY to prevent Windows closing on launch
   startHardwareDaemon().catch((err) => {
     console.warn('[Electron] Background daemon launch error:', err);
@@ -606,14 +634,18 @@ ipcMain.handle('reset-app-url', () => {
 });
 ipcMain.handle('toggle-fullscreen', () => {
   if (!mainWindow) return false;
-  mainWindow.setFullScreen(!mainWindow.isFullScreen());
+  if (!KIOSK) mainWindow.setFullScreen(!mainWindow.isFullScreen());
   return mainWindow.isFullScreen();
 });
-ipcMain.handle('quit-app', () => app.quit());
+ipcMain.handle('quit-app', () => {
+  allowQuit = true;
+  app.quit();
+});
 ipcMain.handle('check-for-update', () => checkForUpdates());
 ipcMain.handle('install-update', () => {
   if (updateState.status !== 'ready' || updaterBlocked()) return false;
   // Silent on Windows, and the app starts again once installed.
+  allowQuit = true;
   setImmediate(() => autoUpdater.quitAndInstall(true, true));
   return true;
 });

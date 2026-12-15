@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Delete, Settings, Images, Download, Maximize, LogOut, X, RefreshCw, Loader2 } from 'lucide-react';
+import { Delete, Settings, Images, Download, LogOut, X, RefreshCw, Loader2 } from 'lucide-react';
 import { electron, type UpdateCheck } from '@/lib/booth/electron';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
@@ -139,9 +139,6 @@ export function StaffMenu({ boothName, syncing, offline, update: reported, onSyn
               onClick={() => (update?.status === 'ready' && bridge.installUpdate ? void bridge.installUpdate() : void checkUpdate())}
             >
               {checking ? <Loader2 className="w-6 h-6 animate-spin" /> : <Download className="w-6 h-6" />} {updateLabel}
-            </button>
-            <button type="button" className={item} onClick={() => void bridge.toggleFullScreen()}>
-              <Maximize className="w-6 h-6" /> Full screen
             </button>
             <button type="button" className={`${item} text-negative`} onClick={() => void bridge.quitApp()}>
               <LogOut className="w-6 h-6" /> Exit

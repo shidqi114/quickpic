@@ -320,10 +320,11 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     }
 
     const video = document.querySelector('video') as HTMLVideoElement | null;
-    if (!video) return null;
+    // Before the first frame arrives the canvas would come out blank.
+    if (!video || video.readyState < 2 || !video.videoWidth) return null;
 
-    const width = video.videoWidth || 1280;
-    const height = video.videoHeight || 960;
+    const width = video.videoWidth;
+    const height = video.videoHeight;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -482,14 +483,26 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         ]);
         if (captureTokenRef.current !== captureToken) return; // cancelled meanwhile
         setShutterFiring(false);
-        const newFrame = fullSizeFrame || liveFrame;
+        let newFrame = fullSizeFrame || liveFrame;
+        // The first pose often fires while the camera is still warming up: wait for a frame.
+        for (let i = 0; i < 15 && !newFrame; i++) {
+          await new Promise((r) => setTimeout(r, 200));
+          if (captureTokenRef.current !== captureToken) return;
+          newFrame = captureFrameFromVideo();
+        }
+        if (!newFrame) {
+          // Still nothing: keep the slot empty and shoot it again.
+          setCountdown(null);
+          sequenceTimeoutRef.current = setTimeout(() => runUniversalCapture(activeSlot, autoAdvance), 500);
+          return;
+        }
 
         const currentPhotos = [...capturedPhotosRef.current];
         while (currentPhotos.length < totalShotsRequired) currentPhotos.push(null);
         const topEmptyAfter = currentPhotos.findIndex((p) => !p);
         const destinationSlot = topEmptyAfter !== -1 ? topEmptyAfter : activeSlot;
 
-        currentPhotos[destinationSlot] = newFrame || '';
+        currentPhotos[destinationSlot] = newFrame;
         capturedPhotosRef.current = currentPhotos;
         setCapturedPhotos(currentPhotos);
         setCurrentShotIndex(destinationSlot);
