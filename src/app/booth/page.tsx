@@ -69,6 +69,7 @@ import Link from 'next/link';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
 import { useBoothSettings } from '@/lib/booth/useBoothSettings';
+import { useCameraExposure } from '@/lib/booth/useCameraExposure';
 import { boothPackages, needsPayment } from '@/lib/booth/pricing';
 import { secondsLeft } from '@/lib/booth/sessionClock';
 import { fillSlotDefaults, timeoutConsent } from '@/lib/booth/timeout';
@@ -132,6 +133,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const boothSettings = useBoothSettings(pairing, booth, !IDLE_STEPS.includes(currentStep));
   const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions' | 'settings'>(null);
   const { config: boothConfig } = boothSettings;
+  const cameraExposure = useCameraExposure(pairing, booth, boothConfig);
   const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
   const ownerFilters = useOwnerFilters(pairing, IDLE_STEPS.includes(currentStep));
   const ownerVouchers = useOwnerVouchers(pairing, IDLE_STEPS.includes(currentStep));
@@ -867,7 +869,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         <StaffSessions pairing={pairing} pin={boothConfig.pin} copies={boothConfig.printCopies} onBack={() => setStaff('menu')} />
       )}
       {staff === 'settings' && (
-        <StaffSettings config={boothConfig} update={boothSettings.update} kioskId={pairing.boothId} onBack={() => setStaff('menu')} />
+        <StaffSettings config={boothConfig} update={boothSettings.update} kioskId={pairing.boothId} exposure={cameraExposure} onBack={() => setStaff('menu')} />
       )}
 
       {/* ========================================================================= */}

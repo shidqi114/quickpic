@@ -107,14 +107,14 @@ service cloud.firestore {
     }
 
     // 5. Booths. The 20-character id is the booth's secret: a paired kiosk
-    // (not signed in) may only touch its settings, last-seen time and pairing time.
+    // (not signed in) may only touch its settings, last-seen time, pairing time and camera report.
     match /booths/{boothId} {
       allow get: if true;
       allow list: if manages(resource.data.ownerId);
       allow create: if manages(request.resource.data.ownerId);
       allow delete: if manages(resource.data.ownerId);
       allow update: if manages(resource.data.ownerId)
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fields', 'lastSeenAt', 'pairedAt']);
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fields', 'lastSeenAt', 'pairedAt', 'camera']);
     }
 
     // 6. One-time 6-digit pairing codes (15 minutes).

@@ -44,6 +44,7 @@ rm -rf build dist-daemon
   --collect-submodules uvicorn \
   --hidden-import camera_controller \
   --hidden-import dnp_spooler \
+  --hidden-import exposure \
   app.py
 
 # PyInstaller skips libgphoto2's camera and USB drivers (camlibs/, iolibs/: plain .so

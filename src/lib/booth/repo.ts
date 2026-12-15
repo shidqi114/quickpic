@@ -12,6 +12,7 @@ import {
 import { mergeFields, type FieldMap } from './settings';
 import { newBypassId, type BypassEntry } from './bypass';
 import { getCachedUser } from '@/lib/firebase';
+import type { CameraExposure } from '@/lib/hardware/exposure';
 
 export type { BoothDoc, LocalPairing } from './pairing';
 
@@ -130,6 +131,11 @@ export function watchBooth(id: string, kind: DocStore['kind'], cb: (b: BoothDoc 
 /** Booth: marks itself online. The dashboard counts a booth as online for a few minutes after. */
 export async function touchBooth(id: string, kind: DocStore['kind']) {
   await storeOf(kind).set(`booths/${id}`, { lastSeenAt: Date.now() }, { merge: true });
+}
+
+/** Booth: tells the dashboard what its camera offers. */
+export async function reportCamera(id: string, kind: DocStore['kind'], camera: CameraExposure) {
+  await storeOf(kind).set(`booths/${id}`, { camera: { ...camera, at: Date.now() } }, { merge: true });
 }
 
 export async function getBooth(id: string, kind: DocStore['kind']) {

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Minus, Plus, Loader2 } from 'lucide-react';
 import { LiveBackdrop } from '@/components/ui/LiveBackdrop';
 import type { BoothConfig, BoothField } from '@/lib/booth/settings';
+import { EXPOSURE_KEYS, exposureLabel, NO_EXPOSURE, optionsFor, type CameraExposure } from '@/lib/hardware/exposure';
 
 type Tab = 'session' | 'camera' | 'printer';
 
@@ -12,7 +13,10 @@ interface StaffSettingsProps {
   update: <K extends BoothField>(key: K, value: BoothConfig[K]) => void;
   kioskId: string;
   onBack: () => void;
+  exposure?: CameraExposure;
 }
+
+const EXPOSURE_NAMES = { iso: 'ISO', shutterSpeed: 'Shutter', aperture: 'Aperture', whiteBalance: 'White balance' } as const;
 
 interface PrinterState {
   online: boolean;
@@ -62,7 +66,7 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
   );
 }
 
-export function StaffSettings({ config, update, kioskId, onBack }: StaffSettingsProps) {
+export function StaffSettings({ config, update, kioskId, onBack, exposure = NO_EXPOSURE }: StaffSettingsProps) {
   const [tab, setTab] = useState<Tab>('session');
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [printer, setPrinter] = useState<PrinterState | null>(null);
@@ -181,6 +185,26 @@ export function StaffSettings({ config, update, kioskId, onBack }: StaffSettings
                 </select>
               </label>
               <Toggle label="Mirror" value={config.mirror} onChange={(v) => update('mirror', v)} />
+              {config.preferDslr && exposure.available &&
+                EXPOSURE_KEYS.map(({ key, field }) => {
+                  const options = optionsFor(exposure.choices, field, config[key]);
+                  if (!options.length) return null;
+                  return (
+                    <label key={key} className={card}>
+                      <span className="text-[20px]">{EXPOSURE_NAMES[key]}</span>
+                      <select
+                        value={config[key]}
+                        onChange={(e) => update(key, e.target.value)}
+                        className="h-12 max-w-[60%] px-3 rounded bg-stage-3 border border-stage-line text-[18px] text-stage-ink cursor-pointer tabular-nums"
+                      >
+                        <option value="">Auto</option>
+                        {options.map((v) => (
+                          <option key={v} value={v}>{exposureLabel(field, v)}</option>
+                        ))}
+                      </select>
+                    </label>
+                  );
+                })}
             </>
           )}
 

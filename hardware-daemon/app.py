@@ -24,8 +24,10 @@ if os.name == "posix":
 
 from camera_controller import canon_camera
 from dnp_spooler import dnp_spooler
+from exposure import make_router as exposure_router
 
 app = FastAPI(title="QuickPic Local Hardware Controller", version="2.0.0")
+app.include_router(exposure_router(canon_camera))
 
 
 @app.on_event("shutdown")

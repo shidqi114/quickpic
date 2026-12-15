@@ -6,9 +6,12 @@ import { DEFAULT_BOOTH_CONFIG, mergeFields, setField, toConfig, type BoothConfig
 import { eventLookFields } from '@/lib/booth/eventLook';
 import { pushBoothFields, type BoothDoc } from '@/lib/booth/repo';
 import type { OutletEvent } from '@/types/photobooth';
+import { EXPOSURE_KEYS, exposureLabel, optionsFor } from '@/lib/hardware/exposure';
 
 type Row = BoothDoc & { id: string; kind: 'firestore' | 'local' };
 type NumField = { key: BoothField; label: string; min: number; max: number; step?: number };
+
+const EXPOSURE_LABELS = { iso: 'booth.iso', shutterSpeed: 'booth.shutter', aperture: 'booth.aperture', whiteBalance: 'booth.wb' } as const;
 
 const input = 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]';
 
@@ -140,6 +143,22 @@ export function BoothSettingsForm({ booth, events, onSaved }: { booth: Row; even
         <>
           {check('preferDslr', 'booth.dslr')}
           {check('mirror', 'booth.mirror')}
+          {draft.preferDslr && booth.camera?.available &&
+            EXPOSURE_KEYS.map(({ key, field }) => {
+              const options = optionsFor(booth.camera?.choices ?? {}, field, draft[key]);
+              if (!options.length) return null;
+              return (
+                <label key={key} className="grid gap-1 text-[14px] text-muted">
+                  {t(EXPOSURE_LABELS[key])}
+                  <select value={draft[key]} onChange={(e) => set(key, e.target.value)} className={`${input} tabular-nums`}>
+                    <option value="">{t('booth.auto')}</option>
+                    {options.map((v) => (
+                      <option key={v} value={v}>{exposureLabel(field, v)}</option>
+                    ))}
+                  </select>
+                </label>
+              );
+            })}
           <label className="grid gap-1 text-[14px] text-muted sm:col-span-2">
             {t('booth.daemon')}
             <input value={draft.daemonUrl} onChange={(e) => set('daemonUrl', e.target.value.trim())} className={input} />

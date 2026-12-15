@@ -37,6 +37,11 @@ export interface BoothConfig {
   frameIds: string[];
   /** Filters guests can pick; empty means all. */
   filterIds: string[];
+  /** Photo exposure sent to the DSLR; '' leaves it to the camera. */
+  iso: string;
+  shutterSpeed: string;
+  aperture: string;
+  whiteBalance: string;
 }
 
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
@@ -67,6 +72,10 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   backgroundUrl: '',
   frameIds: [],
   filterIds: [],
+  iso: '',
+  shutterSpeed: '',
+  aperture: '',
+  whiteBalance: '',
 };
 
 export type BoothField = keyof BoothConfig;
