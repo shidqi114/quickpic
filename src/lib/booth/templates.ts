@@ -15,7 +15,20 @@ export function mergeTemplates(lists: OutletEvent[][], drop: Set<string> = new S
   return [...seen.values()].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 }
 
-/** Distinct locations typed on booths, sorted. */
+const key = (s: string) => s.trim().toLowerCase();
+
+/** Distinct locations typed on booths, sorted. Spellings that differ only in case count once; the first one wins. */
 export function boothLocations(booths: Array<{ location?: string }>): string[] {
-  return [...new Set(booths.map((b) => (b.location ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const seen = new Map<string, string>();
+  for (const b of booths) {
+    const l = (b.location ?? '').trim();
+    if (l && !seen.has(key(l))) seen.set(key(l), l);
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+/** Booth id to its location as listed by `boothLocations`; '' when none is typed. */
+export function locationByBooth(booths: Array<{ id: string; location?: string }>): Map<string, string> {
+  const list = boothLocations(booths);
+  return new Map(booths.map((b) => [b.id, list.find((l) => key(l) === key(b.location ?? '')) ?? '']));
 }

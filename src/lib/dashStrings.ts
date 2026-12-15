@@ -376,6 +376,7 @@ const EN = {
   'bio.err.reserved': 'That address is reserved.',
   'bio.err.taken': 'That address is taken.',
   'home.byLocation': 'By location',
+  'home.noLocation': 'No location',
   'home.recent': 'Recent sessions',
 } as const;
 
@@ -754,6 +755,7 @@ const ID: Record<DashKey, string> = {
   'bio.err.reserved': 'Alamat itu dicadangkan.',
   'bio.err.taken': 'Alamat itu sudah dipakai.',
   'home.byLocation': 'Per lokasi',
+  'home.noLocation': 'Tanpa lokasi',
   'home.recent': 'Sesi terbaru',
 };
 

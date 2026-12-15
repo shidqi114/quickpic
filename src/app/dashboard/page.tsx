@@ -7,7 +7,8 @@ import { currentOwnerId } from '@/lib/owner';
 import { listBooths } from '@/lib/booth/repo';
 import { getSessionsSince } from '@/lib/firebase';
 import { outletStats, recentSessions, startOfDay, todayStats, type OutletStats, type TodayStats } from '@/lib/dashboard/stats';
-import { getUserOutlets, type ExtendedPhotoSession } from '@/lib/firebase';
+import { type ExtendedPhotoSession } from '@/lib/firebase';
+import { boothLocations, locationByBooth } from '@/lib/booth/templates';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { listFrames } from '@/lib/booth/frameRepo';
 
@@ -24,15 +25,19 @@ export default function DashboardHome() {
     const load = async () => {
       const now = Date.now();
       const owner = currentOwnerId();
-      const [booths, sessions, outlets, frames] = await Promise.all([
+      const [booths, sessions, frames] = await Promise.all([
         listBooths(owner),
         getSessionsSince(startOfDay(now)),
-        getUserOutlets(owner),
         listFrames(owner).catch(() => []),
       ]);
       if (!live) return;
       setStats(todayStats(sessions, booths, now));
-      setByOutlet(outletStats(sessions, booths, outlets.map((o) => o.id), now).map((s) => ({ ...s, name: outlets.find((o) => o.id === s.outletId)?.name ?? s.outletId })));
+      const loc = locationByBooth(booths);
+      const places = boothLocations(booths);
+      // Booths with no location get their own card, but only when other booths have one.
+      if (places.length && booths.some((b) => !loc.get(b.id))) places.push('');
+      const placed = booths.map((b) => ({ ...b, outletId: loc.get(b.id) ?? '' }));
+      setByOutlet(outletStats(sessions, placed, places, now).map((s) => ({ ...s, name: s.outletId })));
       const names = new Map<string, string>([...FRAME_TEMPLATES, ...frames].map((f) => [f.id, f.name]));
       const boothName = new Map(booths.map((b) => [b.id, b.name]));
       setRecent(
@@ -78,7 +83,7 @@ export default function DashboardHome() {
           <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
             {byOutlet.map((o) => (
               <div key={o.outletId} className="rounded border border-paper-line px-5 py-4 grid gap-2">
-                <p className="text-[16px] font-medium truncate">{o.name}</p>
+                <p className="text-[16px] font-medium truncate">{o.name || t('home.noLocation')}</p>
                 <p className="text-[15px] text-muted tabular-nums">
                   {t('home.sessions')} {o.sessions} · {t('home.prints')} {o.prints} · {t('home.online')} {o.online}/{o.booths}
                 </p>

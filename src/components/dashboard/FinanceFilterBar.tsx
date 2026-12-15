@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDashT } from '@/lib/dashStrings';
 import { currentOwnerId } from '@/lib/owner';
-import { getUserOutlets, type Outlet } from '@/lib/firebase';
+import { boothLocations, locationByBooth } from '@/lib/booth/templates';
 import { listBooths, listTransactions } from '@/lib/booth/repo';
 import { DEFAULT_FILTER, FILTER_KEY, filterTx, parseFilter, rangeDays, type FinanceFilter, type RangeKey, type Tx } from '@/lib/dashboard/finance';
 
@@ -14,17 +14,19 @@ const RANGES: RangeKey[] = ['today', 'yesterday', '7d', '30d', 'custom'];
 export function useFinance() {
   const [filter, setFilterState] = useState<FinanceFilter>(DEFAULT_FILTER);
   const [all, setAll] = useState<Tx[] | null>(null);
-  const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [locations, setLocations] = useState<string[]>([]);
   const [booths, setBooths] = useState<Array<{ id: string; name: string; outletId: string }>>([]);
 
   useEffect(() => {
     setFilterState(parseFilter(sessionStorage.getItem(FILTER_KEY)));
     const owner = currentOwnerId();
     void (async () => {
-      const [tx, o, b] = await Promise.all([listTransactions(owner), getUserOutlets(owner), listBooths(owner)]);
-      setAll(tx);
-      setOutlets(o);
-      setBooths(b.map((x) => ({ id: x.id, name: x.name, outletId: x.outletId })));
+      const [tx, b] = await Promise.all([listTransactions(owner), listBooths(owner)]);
+      // Locations are typed per booth, so each sale takes its booth's current location.
+      const loc = locationByBooth(b);
+      setAll(tx.map((x) => ({ ...x, outletId: loc.get(x.boothId) ?? '' })));
+      setLocations(boothLocations(b));
+      setBooths(b.map((x) => ({ id: x.id, name: x.name, outletId: loc.get(x.id) ?? '' })));
     })();
   }, []);
 
@@ -33,14 +35,16 @@ export function useFinance() {
     sessionStorage.setItem(FILTER_KEY, JSON.stringify(f));
   }, []);
 
-  const txs = useMemo(() => (all ? filterTx(all, filter) : null), [all, filter]);
-  const days = rangeDays(filter);
-  const outletName = (id: string) => outlets.find((o) => o.id === id)?.name ?? id;
+  // A saved filter may name a location that no booth has any more.
+  const live = useMemo(() => (filter.outletId && all && !locations.includes(filter.outletId) ? { ...filter, outletId: '', boothId: '' } : filter), [filter, all, locations]);
+  const txs = useMemo(() => (all ? filterTx(all, live) : null), [all, live]);
+  const days = rangeDays(live);
+  const outletName = (id: string) => id || '—';
   const boothName = (id: string) => booths.find((b) => b.id === id)?.name ?? id;
-  return { filter, setFilter, txs, days, outlets, booths, outletName, boothName };
+  return { filter: live, setFilter, txs, days, locations, booths, outletName, boothName };
 }
 
-export function FinanceFilterBar({ filter, setFilter, outlets, booths }: { filter: FinanceFilter; setFilter: (f: FinanceFilter) => void; outlets: Outlet[]; booths: Array<{ id: string; name: string; outletId: string }> }) {
+export function FinanceFilterBar({ filter, setFilter, locations, booths }: { filter: FinanceFilter; setFilter: (f: FinanceFilter) => void; locations: string[]; booths: Array<{ id: string; name: string; outletId: string }> }) {
   const { t } = useDashT();
   const set = (p: Partial<FinanceFilter>) => setFilter({ ...filter, ...p });
   return (
@@ -74,8 +78,8 @@ export function FinanceFilterBar({ filter, setFilter, outlets, booths }: { filte
       </label>
       <select value={filter.outletId} onChange={(e) => set({ outletId: e.target.value, boothId: '' })} className={input} aria-label={t('fin.location')}>
         <option value="">{t('fin.allLocations')}</option>
-        {outlets.map((o) => (
-          <option key={o.id} value={o.id}>{o.name}</option>
+        {locations.map((l) => (
+          <option key={l} value={l}>{l}</option>
         ))}
       </select>
       <select value={filter.boothId} onChange={(e) => set({ boothId: e.target.value })} className={input} aria-label={t('fin.booth')}>

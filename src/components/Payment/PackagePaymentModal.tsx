@@ -19,6 +19,8 @@ interface PackagePaymentModalProps {
   pin: string;
   staff?: StaffMember[];
   outletId?: string;
+  /** This booth's typed location. Undefined while the booth record hasn't loaded. */
+  location?: string;
   vouchers?: VoucherCode[];
   onBack: () => void;
   onPaymentSuccess: (packageSelected: PhotoboothPackage, payment: PaymentDetails, extraCopies: number, staffId?: string) => void;
@@ -93,6 +95,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   pin,
   staff,
   outletId,
+  location,
   vouchers,
   onBack,
   onPaymentSuccess,
@@ -121,7 +124,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
 
   const handleApplyVoucher = () => {
     // Owners with no codes of their own yet still take the starter codes.
-    const res = checkVoucher(vouchers?.length ? vouchers : INITIAL_VOUCHERS, voucherCodeInput, baseTotal, undefined, { outletId });
+    const res = checkVoucher(vouchers?.length ? vouchers : INITIAL_VOUCHERS, voucherCodeInput, baseTotal, undefined, { outletId, location });
     setAppliedVoucher(res.valid ? res.voucher : null);
     setVoucherMessage(res.valid ? copy.voucherOk(res.voucher.description) : copy.voucherBad[res.reason]);
   };

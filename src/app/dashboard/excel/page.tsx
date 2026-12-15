@@ -62,7 +62,7 @@ export default function ExcelPage() {
           </button>
         )}
       </PageHeader>
-      <FinanceFilterBar filter={f.filter} setFilter={f.setFilter} outlets={f.outlets} booths={f.booths} />
+      <FinanceFilterBar filter={f.filter} setFilter={f.setFilter} locations={f.locations} booths={f.booths} />
       <h2 className="mt-6 text-[18px] font-semibold">{t('fin.raw')}</h2>
       {!f.txs ? (
         <Loader2 className="mt-4 w-5 h-5 animate-spin text-muted" />

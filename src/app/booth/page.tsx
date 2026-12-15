@@ -1178,6 +1178,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         pin={boothConfig.pin}
         staff={ownerStaff}
         outletId={pairing.outletId}
+        location={booth ? booth.location ?? '' : undefined}
         vouchers={ownerVouchers}
         onBack={() => setCurrentStep(boothConfig.customerForm ? 'CUSTOMER_FORM' : 'WELCOME')}
         onPaymentSuccess={(pkg, payment, extraCopies, staffId) => {

@@ -12,8 +12,8 @@ export const UPDATES: UpdateEntry[] = [
     date: '2026-12-16',
     title: { en: 'Location and templates per photobox', id: 'Lokasi dan template per photobox' },
     body: {
-      en: 'Type each photobox’s location on its edit page. Events are now templates, managed from the same page.',
-      id: 'Ketik lokasi tiap photobox di halaman edit. Event kini menjadi template, dikelola dari halaman yang sama.',
+      en: 'Type each photobox’s location on its edit page. Events are now templates, managed from the same page. Home, finance and vouchers use these locations.',
+      id: 'Ketik lokasi tiap photobox di halaman edit. Event kini menjadi template, dikelola dari halaman yang sama. Beranda, keuangan dan voucher memakai lokasi ini.',
     },
   },
   {

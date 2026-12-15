@@ -72,7 +72,7 @@ export default function AnalyticsPage() {
   return (
     <>
       <PageHeader title={t('nav.analytics')} />
-      <FinanceFilterBar filter={f.filter} setFilter={f.setFilter} outlets={f.outlets} booths={f.booths} />
+      <FinanceFilterBar filter={f.filter} setFilter={f.setFilter} locations={f.locations} booths={f.booths} />
       {!sum ? (
         <Loader2 className="mt-6 w-5 h-5 animate-spin text-muted" />
       ) : (

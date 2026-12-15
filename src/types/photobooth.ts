@@ -134,8 +134,10 @@ export interface VoucherCode {
   maxUses?: number;
   /** Locks the guest's frame to this one. */
   frameId?: string;
-  /** Works only at this outlet. Missing: all outlets. */
+  /** Works only at this outlet. Missing: all outlets. Older vouchers only. */
   outletId?: string;
+  /** Works only at booths with this location, as typed on the booth. Missing: everywhere. */
+  location?: string;
 }
 
 export interface PaymentDetails {

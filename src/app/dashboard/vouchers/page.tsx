@@ -6,13 +6,15 @@ import { PageHeader } from '@/components/dashboard/PageHeader';
 import { useDashT } from '@/lib/dashStrings';
 import { currentOwnerId } from '@/lib/owner';
 import { rupiah } from '@/lib/booth/pricing';
-import { makeCodes, normalizeCode, todayKey, voucherStatus, type OwnerVoucher, type VoucherStatus, type VoucherType } from '@/lib/booth/vouchers';
+import { makeCodes, normalizeCode, sameLocation, todayKey, voucherStatus, type OwnerVoucher, type VoucherStatus, type VoucherType } from '@/lib/booth/vouchers';
 import { getUserOutlets, type Outlet } from '@/lib/firebase';
 import { listFrames } from '@/lib/booth/frameRepo';
 import { mergeFrames } from '@/lib/booth/customFrames';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { downloadXlsx } from '@/lib/dashboard/xlsx';
 import { deleteVoucher, listVouchers, saveVoucher } from '@/lib/booth/voucherRepo';
+import { listBooths } from '@/lib/booth/repo';
+import { boothLocations } from '@/lib/booth/templates';
 
 const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
 const ghost = 'h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface';
@@ -37,16 +39,18 @@ export default function VouchersPage() {
   const [query, setQuery] = useState('');
   const [place, setPlace] = useState('');
   const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [locations, setLocations] = useState<string[]>([]);
   const [frames, setFrames] = useState<Array<{ id: string; name: string }>>(FRAME_TEMPLATES);
   const [from, setFrom] = useState('');
   const [maxUses, setMaxUses] = useState(0);
   const [frameId, setFrameId] = useState('');
-  const [outletId, setOutletId] = useState('');
+  const [location, setLocation] = useState('');
   const [bulk, setBulk] = useState<{ prefix: string; n: number } | null>(null);
 
   const load = useCallback(async (owner: string) => {
     setVouchers(await listVouchers(owner));
     setOutlets(await getUserOutlets(owner));
+    setLocations(boothLocations(await listBooths(owner).catch(() => [])));
     setFrames(mergeFrames(FRAME_TEMPLATES, await listFrames(owner).catch(() => [])));
   }, []);
 
@@ -72,7 +76,7 @@ export default function VouchersPage() {
       ...(from ? { validFrom: from } : {}),
       ...(maxUses > 0 ? { maxUses } : {}),
       ...(frameId ? { frameId } : {}),
-      ...(outletId ? { outletId } : {}),
+      ...(location ? { location } : {}),
     };
     v.description ||= describe(v);
     return v;
@@ -102,10 +106,12 @@ export default function VouchersPage() {
     await load(ownerId);
   };
 
+  /** Typed location, or the outlet name on vouchers made before locations were typed. */
+  const placeOf = (v: OwnerVoucher) => v.location ?? outlets.find((o) => o.id === v.outletId)?.name ?? '';
   const today = todayKey();
   const STATUS: VoucherStatus[] = ['active', 'used', 'scheduled', 'expired', 'off'];
   const inScope = vouchers.filter(
-    (v) => (!place || v.outletId === place) && (!query.trim() || v.code.includes(normalizeCode(query)) || v.description.toLowerCase().includes(query.trim().toLowerCase()))
+    (v) => (!place || sameLocation(placeOf(v), place)) && (!query.trim() || v.code.includes(normalizeCode(query)) || v.description.toLowerCase().includes(query.trim().toLowerCase()))
   );
   const count = (k: VoucherStatus) => inScope.filter((v) => voucherStatus(v, today) === k).length;
   const shown = inScope.filter((v) => voucherStatus(v, today) === tab);
@@ -125,7 +131,7 @@ export default function VouchersPage() {
         { header: 'From', key: 'from' },
         { header: 'Until', key: 'until' },
         { header: 'Frame', key: 'frame', width: 20 },
-        { header: 'Outlet', key: 'outlet', width: 20 },
+        { header: 'Location', key: 'outlet', width: 20 },
       ],
       inScope.map((v) => ({
         code: v.code,
@@ -137,7 +143,7 @@ export default function VouchersPage() {
         from: v.validFrom ?? '',
         until: v.validUntil,
         frame: frameName(v.frameId),
-        outlet: outlets.find((o) => o.id === v.outletId)?.name ?? '',
+        outlet: placeOf(v),
       }))
     );
 
@@ -223,10 +229,10 @@ export default function VouchersPage() {
             </label>
             <label className={label}>
               {t('photobox.location')}
-              <select value={outletId} onChange={(e) => setOutletId(e.target.value)} className={input}>
+              <select value={location} onChange={(e) => setLocation(e.target.value)} className={input}>
                 <option value="">{t('voucher.allPlaces')}</option>
-                {outlets.map((o) => (
-                  <option key={o.id} value={o.id}>{o.name}</option>
+                {locations.map((l) => (
+                  <option key={l} value={l}>{l}</option>
                 ))}
               </select>
             </label>
@@ -264,11 +270,11 @@ export default function VouchersPage() {
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('photobox.search')} className={`${input} pl-9 w-48`} />
           </label>
-          {outlets.length > 1 && (
+          {locations.length > 1 && (
             <select value={place} onChange={(e) => setPlace(e.target.value)} aria-label={t('photobox.location')} className={input}>
               <option value="">{t('voucher.allPlaces')}</option>
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
+              {locations.map((l) => (
+                <option key={l} value={l}>{l}</option>
               ))}
             </select>
           )}
@@ -290,7 +296,7 @@ export default function VouchersPage() {
                     {v.code}
                     <span className={`ml-3 text-[14px] font-normal ${v.isActive && !expired ? 'text-positive' : 'text-muted'}`}>{state}</span>
                   </p>
-                  <p className="text-[15px] text-muted mt-1">{[v.description || describe(v), frameName(v.frameId), outlets.find((o) => o.id === v.outletId)?.name].filter(Boolean).join(' · ')}</p>
+                  <p className="text-[15px] text-muted mt-1">{[v.description || describe(v), frameName(v.frameId), placeOf(v)].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="text-right text-[15px] tabular-nums">
                   <p>{v.maxUses ? `${v.usageCount}/${v.maxUses}` : t('voucher.used', { n: v.usageCount })}</p>

@@ -68,6 +68,17 @@ test('a voucher is refused before its start, after its uses, and at another outl
   assert.equal(checkVoucher([{ ...vbase, outletId: 'x1' }], 'a', 1000, today, { outletId: 'x1' }).valid, true);
 });
 
+test('a voucher with a location works only at booths with that location', () => {
+  const today = '2026-12-15';
+  const v = [{ ...vbase, location: 'Grand Indonesia' }];
+  assert.equal(checkVoucher(v, 'a', 1000, today, { location: ' grand indonesia ' }).valid, true);
+  assert.deepEqual(checkVoucher(v, 'a', 1000, today, { location: 'Senayan City' }), { valid: false, reason: 'place' });
+  assert.deepEqual(checkVoucher(v, 'a', 1000, today, { location: '' }), { valid: false, reason: 'place' });
+  // Booth record not loaded yet.
+  assert.equal(checkVoucher(v, 'a', 1000, today, {}).valid, true);
+  assert.equal(checkVoucher([vbase], 'a', 1000, today, { location: 'Anywhere' }).valid, true);
+});
+
 test('bulk codes are unique, prefixed, capped at 500, and skip taken ones', () => {
   const codes = makeCodes('promo', 200, ['PROMO-AAAAA']);
   assert.equal(codes.length, 200);

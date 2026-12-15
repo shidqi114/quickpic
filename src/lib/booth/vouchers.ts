@@ -52,8 +52,11 @@ export function discountFor(v: Pick<VoucherCode, 'type' | 'value'>, total: numbe
   return Math.min(total, Math.max(0, v.value));
 }
 
+/** Locations are typed by hand, so case and extra spaces don't count. */
+export const sameLocation = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** The voucher is good through the whole of its last day. */
-export function checkVoucher(list: VoucherCode[], code: string, total: number, today = todayKey(), where: { outletId?: string } = {}): VoucherCheck {
+export function checkVoucher(list: VoucherCode[], code: string, total: number, today = todayKey(), where: { outletId?: string; location?: string } = {}): VoucherCheck {
   const clean = normalizeCode(code);
   const voucher = clean ? list.find((v) => v.code === clean) : undefined;
   if (!voucher) return { valid: false, reason: 'unknown' };
@@ -62,6 +65,7 @@ export function checkVoucher(list: VoucherCode[], code: string, total: number, t
   if (voucher.validFrom && voucher.validFrom > today) return { valid: false, reason: 'early' };
   if (voucher.maxUses && voucher.usageCount >= voucher.maxUses) return { valid: false, reason: 'used' };
   if (voucher.outletId && where.outletId && voucher.outletId !== where.outletId) return { valid: false, reason: 'place' };
+  if (voucher.location && where.location !== undefined && !sameLocation(voucher.location, where.location)) return { valid: false, reason: 'place' };
   const discount = discountFor(voucher, total);
   return { valid: true, voucher, discount, total: Math.max(0, total - discount) };
 }
@@ -87,6 +91,7 @@ export function toOwnerVoucher(raw: Record<string, unknown> & { id: string }): O
     ...(Number(raw.maxUses) > 0 ? { maxUses: Math.floor(Number(raw.maxUses)) } : {}),
     ...(typeof raw.frameId === 'string' && raw.frameId ? { frameId: raw.frameId } : {}),
     ...(typeof raw.outletId === 'string' && raw.outletId ? { outletId: raw.outletId } : {}),
+    ...(typeof raw.location === 'string' && raw.location.trim() ? { location: raw.location.trim() } : {}),
   };
 }
 
