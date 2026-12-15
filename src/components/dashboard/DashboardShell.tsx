@@ -15,6 +15,9 @@ import {
   ShieldCheck,
   Settings,
   Megaphone,
+  Wallet,
+  BarChart3,
+  FileSpreadsheet,
   LogOut,
   type LucideIcon,
 } from 'lucide-react';
@@ -37,6 +40,9 @@ const ICONS: Record<NavKey, LucideIcon> = {
   bypass: ShieldCheck,
   settings: Settings,
   updates: Megaphone,
+  income: Wallet,
+  analytics: BarChart3,
+  excel: FileSpreadsheet,
 };
 
 /** Sign-in gate and sidebar for every /dashboard page. */
@@ -87,7 +93,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           {items.map(({ key, path, group }, i) => {
             const Icon = ICONS[key];
             const on = key === active;
-            const heading = group !== items[i - 1]?.group && (group === 'ops' || group === 'setup');
+            const heading = group !== items[i - 1]?.group && (group === 'finance' || group === 'ops' || group === 'setup');
             return (
               <React.Fragment key={key}>
                 {heading && <p className="hidden md:block px-3 pt-5 pb-1 text-[13px] uppercase tracking-wide text-muted">{t(`nav.group.${group}`)}</p>}

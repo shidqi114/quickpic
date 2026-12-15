@@ -14,13 +14,19 @@ export type NavKey =
   | 'sharing'
   | 'bypass'
   | 'settings'
-  | 'updates';
+  | 'updates'
+  | 'income'
+  | 'analytics'
+  | 'excel';
 
-export type NavGroup = 'top' | 'ops' | 'setup' | 'bottom';
+export type NavGroup = 'top' | 'finance' | 'ops' | 'setup' | 'bottom';
 
 /** Sidebar order. `path` is relative to /dashboard. */
 export const NAV: Array<{ key: NavKey; path: string; group: NavGroup }> = [
   { key: 'home', path: '', group: 'top' },
+  { key: 'income', path: '/income', group: 'finance' },
+  { key: 'analytics', path: '/analytics', group: 'finance' },
+  { key: 'excel', path: '/excel', group: 'finance' },
   { key: 'gallery', path: '/gallery', group: 'ops' },
   { key: 'bypass', path: '/bypass', group: 'ops' },
   { key: 'photobox', path: '/photobox', group: 'setup' },

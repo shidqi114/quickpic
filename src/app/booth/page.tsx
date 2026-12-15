@@ -825,6 +825,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
             frame: { id: selectedTemplate.id, name: selectedTemplate.name },
             pkg: selectedPackage,
             extraPrints: extraPrintsCount,
+            extraPrintPrice: boothConfig.extraPrintPrice,
             staffId: bypassStaff || undefined,
             customer,
             consent: consent.granted,

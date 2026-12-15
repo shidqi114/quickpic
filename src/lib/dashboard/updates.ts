@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-15',
+    title: { en: 'Income, Analytics and Excel', id: 'Pemasukan, Analitik, dan Excel' },
+    body: {
+      en: 'Three new pages under Finance share one filter for dates, paid or bypass, location and photobox. Income totals by location, Analytics shows the daily trend, and Excel exports every transaction. Sessions from before this update are not included.',
+      id: 'Tiga halaman baru di Keuangan memakai satu filter untuk tanggal, dibayar atau bypass, lokasi, dan photobox. Pemasukan merangkum per lokasi, Analitik menampilkan tren harian, dan Excel mengekspor semua transaksi. Sesi sebelum pembaruan ini tidak termasuk.',
+    },
+  },
+  {
+    date: '2026-12-15',
     title: { en: 'Socials and reviews on the guest page', id: 'Sosmed dan ulasan di halaman tamu' },
     body: {
       en: 'Add your Instagram and TikTok to Sharing, and switch on a Google Maps review button for guests.',

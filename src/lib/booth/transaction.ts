@@ -27,6 +27,8 @@ export interface Transaction {
   sessions: number;
   prints: number;
   extraPrints: number;
+  /** Rupiah of the amount that came from extra prints. */
+  extraAmount: number;
   /** Staff member who skipped the payment, on a bypass. */
   staffId?: string;
   customer?: Customer;
@@ -44,6 +46,7 @@ export interface TxInput {
   frame?: { id: string; name: string };
   pkg?: { id: string; sessions?: number; physicalPrintsCount: number };
   extraPrints?: number;
+  extraPrintPrice?: number;
   staffId?: string;
   customer?: Customer | null;
   consent?: boolean;
@@ -72,6 +75,7 @@ export function makeTransaction(i: TxInput): Transaction {
     sessions: Math.max(1, i.pkg?.sessions ?? 1),
     prints: (i.pkg?.physicalPrintsCount ?? 0) + Math.max(0, i.extraPrints ?? 0),
     extraPrints: Math.max(0, i.extraPrints ?? 0),
+    extraAmount: method === 'event' || method === 'bypass' ? 0 : Math.min(amount, Math.max(0, i.extraPrints ?? 0) * Math.max(0, i.extraPrintPrice ?? 0)),
   };
   if (i.payment?.voucherApplied?.code) tx.voucherCode = i.payment.voucherApplied.code;
   if (i.frame) {

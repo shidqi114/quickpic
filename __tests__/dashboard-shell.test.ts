@@ -13,7 +13,7 @@ test('an account without ownerId is an owner; members need admin or staff', () =
 
 test('staff see only gallery and bypass', () => {
   assert.deepEqual(navFor('staff').map((n) => n.key), ['gallery', 'bypass']);
-  assert.equal(navFor('owner').length, 11);
+  assert.equal(navFor('owner').length, 14);
   assert.equal(canOpen('staff', '/dashboard/gallery/abc'), true);
   assert.equal(canOpen('staff', '/dashboard/photobox'), false);
   assert.equal(canOpen('staff', '/dashboard'), false);
