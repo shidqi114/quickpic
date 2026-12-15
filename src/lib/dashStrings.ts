@@ -375,6 +375,8 @@ const EN = {
   'bio.err.short': 'Use at least 3 letters or digits.',
   'bio.err.reserved': 'That address is reserved.',
   'bio.err.taken': 'That address is taken.',
+  'home.byLocation': 'By location',
+  'home.recent': 'Recent sessions',
 } as const;
 
 export type DashKey = keyof typeof EN;
@@ -751,6 +753,8 @@ const ID: Record<DashKey, string> = {
   'bio.err.short': 'Pakai minimal 3 huruf atau angka.',
   'bio.err.reserved': 'Alamat itu dicadangkan.',
   'bio.err.taken': 'Alamat itu sudah dipakai.',
+  'home.byLocation': 'Per lokasi',
+  'home.recent': 'Sesi terbaru',
 };
 
 const DICT = { en: EN as Record<DashKey, string>, id: ID };

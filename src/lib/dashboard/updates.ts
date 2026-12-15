@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-15',
+    title: { en: 'Today by location', id: 'Hari ini per lokasi' },
+    body: {
+      en: 'The home page now shows sessions, prints and online booths for each location, with the latest sessions and their frames.',
+      id: 'Beranda kini menampilkan sesi, cetak, dan booth online per lokasi, beserta sesi terbaru dan framenya.',
+    },
+  },
+  {
+    date: '2026-12-15',
     title: { en: 'Link-in-Bio', id: 'Link-in-Bio' },
     body: {
       en: 'Make one page with your logo, Instagram, TikTok and any links, at a short address you choose.',

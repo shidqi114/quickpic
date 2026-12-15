@@ -50,3 +50,34 @@ export function todayStats(
     booths: booths.length,
   };
 }
+
+export interface OutletStats {
+  outletId: string;
+  sessions: number;
+  prints: number;
+  online: number;
+  booths: number;
+}
+
+/** Today's numbers for each outlet, in the order the outlets are given. */
+export function outletStats(
+  sessions: SessionLike[],
+  booths: Array<{ id: string; outletId: string; lastSeenAt?: number }>,
+  outletIds: string[],
+  now: number,
+): OutletStats[] {
+  return outletIds.map((outletId) => {
+    const mine = booths.filter((b) => b.outletId === outletId);
+    return { outletId, ...todayStats(sessions, mine, now) };
+  });
+}
+
+/** Newest sessions of these booths, each session once. */
+export function recentSessions<T extends SessionLike>(sessions: T[], boothIds: string[], limit = 8): T[] {
+  const ids = new Set(boothIds);
+  const seen = new Set<string>();
+  return [...sessions]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .filter((s) => s.boothId && ids.has(s.boothId) && !seen.has(s.id) && !!seen.add(s.id))
+    .slice(0, limit);
+}

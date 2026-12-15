@@ -59,3 +59,22 @@ test('an update is new for 14 days', async () => {
   assert.equal(isNewUpdate('2026-12-15', day - 1), false);
   assert.equal(isNewUpdate('nope', day), false);
 });
+
+test('outlet stats split today by outlet; recent sessions are unique and newest first', async () => {
+  const { outletStats, recentSessions } = await import('../src/lib/dashboard/stats.ts');
+  const now = new Date(2026, 11, 15, 14).getTime();
+  const t0 = new Date(2026, 11, 15, 9).getTime();
+  const sessions = [
+    { id: 'a', createdAt: t0, boothId: 'b1', prints: 1 },
+    { id: 'b', createdAt: t0 + 1000, boothId: 'b2', prints: 2 },
+    { id: 'b', createdAt: t0 + 1000, boothId: 'b2', prints: 2 },
+    { id: 'c', createdAt: t0 + 2000, boothId: 'zz', prints: 9 },
+  ];
+  const booths = [
+    { id: 'b1', outletId: 'x1', lastSeenAt: now - 1000 },
+    { id: 'b2', outletId: 'x2' },
+  ];
+  const o = outletStats(sessions, booths, ['x1', 'x2'], now);
+  assert.deepEqual(o.map((x) => [x.outletId, x.sessions, x.prints, x.online, x.booths]), [['x1', 1, 1, 1, 1], ['x2', 1, 2, 0, 1]]);
+  assert.deepEqual(recentSessions(sessions, ['b1', 'b2']).map((s) => s.id), ['b', 'a']);
+});
