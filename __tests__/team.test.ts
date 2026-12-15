@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mergeTeam, searchUsers, tabRoles, userProblem, type PersonRecord } from '../src/lib/dashboard/team.ts';
+
+const rec = (userId: string, o: Partial<PersonRecord> = {}): PersonRecord => ({ userId, email: '', roleId: 'staff', pin: '', canBypass: false, createdAt: 1, ...o });
+
+test('a member takes the User ID from the start of their email', () => {
+  const u = mergeTeam({ owner: null, members: [{ uid: 'u1', email: 'Rina.S@mail.com', role: 'admin' }], invites: [], records: [] });
+  assert.equal(u[0].userId, 'rina.s');
+  assert.equal(u[0].pin, '');
+  assert.equal(u[0].status, 'active');
+});
+
+test('a kiosk staff entry with the same User ID merges into the member', () => {
+  const u = mergeTeam({
+    owner: null,
+    members: [{ uid: 'u1', email: 'dewa@mail.com', role: 'staff' }],
+    invites: [],
+    records: [rec('dewa', { pin: '123456', canBypass: true })],
+  });
+  assert.equal(u.length, 1);
+  assert.equal(u[0].pin, '123456');
+  assert.equal(u[0].canBypass, true);
+});
+
+test('a record with an email joins the account with that email', () => {
+  const u = mergeTeam({
+    owner: null,
+    members: [{ uid: 'u1', email: 'a@mail.com', role: 'staff' }],
+    invites: [],
+    records: [rec('nick', { email: 'A@mail.com', pin: '111111' })],
+  });
+  assert.equal(u.length, 1);
+  assert.equal(u[0].userId, 'nick');
+});
+
+test('the owner is an admin and cannot lose that', () => {
+  const u = mergeTeam({ owner: { uid: 'o', email: 'nizar@mail.com' }, members: [], invites: [], records: [] });
+  assert.equal(u[0].role, 'admin');
+  assert.equal(u[0].isOwner, true);
+});
+
+test('staff with no email stay in the list and need one', () => {
+  const u = mergeTeam({ owner: null, members: [], invites: [], records: [rec('kasir', { pin: '222222' })] });
+  assert.equal(u[0].status, 'none');
+  assert.equal(u[0].email, '');
+});
+
+test('two accounts with the same email start get different User IDs', () => {
+  const u = mergeTeam({ owner: null, members: [{ uid: '1', email: 'a@x.com', role: 'staff' }, { uid: '2', email: 'a@y.com', role: 'staff' }], invites: [], records: [] });
+  assert.deepEqual(u.map((x) => x.userId), ['a', 'a2']);
+});
+
+test('invites appear as invited users', () => {
+  const u = mergeTeam({ owner: null, members: [], invites: [{ email: 'new@x.com', role: 'staff' }], records: [] });
+  assert.equal(u[0].status, 'invited');
+});
+
+test('search matches User ID and email; Admin tab comes first', () => {
+  const u = mergeTeam({ owner: null, members: [{ uid: '1', email: 'rina@x.com', role: 'staff' }], invites: [], records: [] });
+  assert.equal(searchUsers(u, 'RIN').length, 1);
+  assert.equal(searchUsers(u, 'zzz').length, 0);
+  assert.deepEqual(tabRoles([{ id: 'x', createdAt: 5 }, { id: 'staff', createdAt: 1 }, { id: 'admin', createdAt: 9 }]).map((r) => r.id), ['admin', 'staff', 'x']);
+});
+
+test('problems: id, taken, pin, email, role', () => {
+  const others = mergeTeam({ owner: null, members: [{ uid: '1', email: 'rina@x.com', role: 'staff' }], invites: [], records: [rec('rina', { email: 'rina@x.com', pin: '111111' })] });
+  const ok = { userId: 'dewa', pin: '222222', email: 'dewa@x.com', role: 'staff' };
+  const roles = ['admin', 'staff'];
+  assert.equal(userProblem(ok, others, roles), null);
+  assert.equal(userProblem({ ...ok, userId: 'a' }, others, roles), 'userId');
+  assert.equal(userProblem({ ...ok, userId: 'new' }, others, roles), 'userId');
+  assert.equal(userProblem({ ...ok, userId: 'rina' }, others, roles), 'userTaken');
+  assert.equal(userProblem({ ...ok, pin: '12' }, others, roles), 'pin');
+  assert.equal(userProblem({ ...ok, pin: '111111' }, others, roles), 'pinTaken');
+  assert.equal(userProblem({ ...ok, pin: '' }, others, roles), null);
+  assert.equal(userProblem({ ...ok, email: 'nope' }, others, roles), 'email');
+  assert.equal(userProblem({ ...ok, email: 'RINA@x.com' }, others, roles), 'emailTaken');
+  assert.equal(userProblem({ ...ok, role: 'ghost' }, others, roles), 'role');
+});

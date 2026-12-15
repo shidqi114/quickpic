@@ -8,6 +8,8 @@ const docs = ownerDocs<StaffMember>('staff', toStaff);
 /** Dashboard: a staff member with the PIN the owner can read back. */
 export interface StaffEntry extends StaffMember {
   pin: string;
+  email: string;
+  roleId: string;
 }
 
 /** Saves the booth-readable record (hash only) and the owner-only record (the PIN). */
@@ -25,13 +27,28 @@ export async function deleteStaff(ownerId: string, userId: string) {
   await withFallback((s) => s.remove(`staffPins/${id}`));
 }
 
+/** Everyone with a booth PIN record or an owner-side profile, PIN-less users included. */
 export async function listStaff(ownerId: string): Promise<StaffEntry[]> {
   const read = async (col: string) => (await withFallback((s) => s.list<Record<string, unknown>>(col, [['ownerId', ownerId]]))).result;
   const [members, pins] = await Promise.all([read('staff'), read('staffPins')]);
-  const pinOf = new Map(pins.map((p) => [String(p.userId), String(p.pin ?? '')]));
-  return docs
-    .parseAll(members)
-    .map((m) => ({ ...m, pin: pinOf.get(m.userId) ?? '' }))
+  const booth = new Map(docs.parseAll(members).map((m) => [m.userId, m]));
+  const profile = new Map(pins.map((p) => [normalizeUserId(String(p.userId ?? '')), p]));
+  const ids = new Set([...booth.keys(), ...profile.keys()].filter(Boolean));
+  return [...ids]
+    .map((userId) => {
+      const m = booth.get(userId);
+      const p = profile.get(userId);
+      return {
+        ownerId,
+        userId,
+        pinHash: m?.pinHash ?? '',
+        canBypass: m ? m.canBypass : p?.canBypass === true,
+        createdAt: m?.createdAt ?? (Number(p?.createdAt) || 0),
+        pin: String(p?.pin ?? ''),
+        email: typeof p?.email === 'string' ? p.email : '',
+        roleId: typeof p?.roleId === 'string' ? p.roleId : '',
+      };
+    })
     .sort((a, b) => a.userId.localeCompare(b.userId));
 }
 
