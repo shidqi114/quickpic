@@ -1,32 +1,11 @@
 import { VoucherCode, PhotoboothPackage, PaymentDetails } from '@/types/photobooth';
 import { INITIAL_VOUCHERS, STAFF_BYPASS_PIN } from '@/lib/constants';
+import { checkVoucher } from '@/lib/booth/vouchers';
 
-export function validateVoucher(code: string, currentTotal: number): { valid: boolean; discountAmount: number; finalTotal: number; voucher?: VoucherCode; message: string } {
-  const cleanCode = code.trim().toUpperCase();
-  const voucher = INITIAL_VOUCHERS.find((v) => v.code === cleanCode && v.isActive);
-
-  if (!voucher) {
-    return { valid: false, discountAmount: 0, finalTotal: currentTotal, message: 'Invalid or expired voucher code' };
-  }
-
-  let discount = 0;
-  if (voucher.type === 'free') {
-    discount = currentTotal;
-  } else if (voucher.type === 'percentage') {
-    discount = Math.round((currentTotal * voucher.value) / 100);
-  } else if (voucher.type === 'fixed') {
-    discount = Math.min(voucher.value, currentTotal);
-  }
-
-  const finalTotal = Math.max(0, currentTotal - discount);
-
-  return {
-    valid: true,
-    discountAmount: discount,
-    finalTotal,
-    voucher,
-    message: `Voucher applied: ${voucher.description}`,
-  };
+export function validateVoucher(code: string, currentTotal: number, list: VoucherCode[] = INITIAL_VOUCHERS): { valid: boolean; discountAmount: number; finalTotal: number; voucher?: VoucherCode; message: string } {
+  const res = checkVoucher(list, code, currentTotal);
+  if (!res.valid) return { valid: false, discountAmount: 0, finalTotal: currentTotal, message: 'Invalid or expired voucher code' };
+  return { valid: true, discountAmount: res.discount, finalTotal: res.total, voucher: res.voucher, message: `Voucher applied: ${res.voucher.description}` };
 }
 
 export function generateDynamicQRIS(amount: number, transactionId: string): string {

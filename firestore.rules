@@ -92,6 +92,16 @@ service cloud.firestore {
       allow update, delete: if manages(resource.data.ownerId);
     }
 
+    // Booths are not signed in: they read codes and may only add one to the use count.
+    match /vouchers/{voucherId} {
+      allow get, list: if true;
+      allow create: if manages(request.resource.data.ownerId);
+      allow delete: if manages(resource.data.ownerId);
+      allow update: if manages(resource.data.ownerId)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usageCount'])
+            && request.resource.data.usageCount == resource.data.usageCount + 1);
+    }
+
     match /frameGroups/{ownerId} {
       allow read, write: if manages(ownerId);
     }

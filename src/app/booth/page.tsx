@@ -55,6 +55,7 @@ import { framesFor } from '@/lib/booth/eventLook';
 import { mergeFrames } from '@/lib/booth/customFrames';
 import { useOwnerFrames } from '@/lib/booth/frameRepo';
 import { useOwnerFilters } from '@/lib/booth/filterRepo';
+import { countVoucherUse, useOwnerVouchers } from '@/lib/booth/voucherRepo';
 import { renderCustomFrameSlotComposite, FRAME_THEMES } from '@/lib/compositor';
 import { photoboothAudio } from '@/lib/audio';
 import {
@@ -132,6 +133,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const { config: boothConfig } = boothSettings;
   const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
   const ownerFilters = useOwnerFilters(pairing, IDLE_STEPS.includes(currentStep));
+  const ownerVouchers = useOwnerVouchers(pairing, IDLE_STEPS.includes(currentStep));
   const operatorSettings = useMemo<ExtendedOperatorSettings>(
     () => ({
       ...baseSettings,
@@ -1011,11 +1013,14 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         packages={packages}
         extraPrintPrice={boothConfig.extraPrintPrice}
         pin={boothConfig.pin}
+        vouchers={ownerVouchers}
         onBack={() => setCurrentStep('WELCOME')}
         onPaymentSuccess={(pkg, payment, extraCopies) => {
           if (payment.status === 'bypassed') {
             void logBypass(pairing.source, makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id }));
           }
+          const used = ownerVouchers.find((v) => v.code === payment.voucherApplied?.code);
+          if (used) void countVoucherUse(used).catch(() => {});
           setSelectedPackage(pkg);
           setPaymentDetails(payment);
           setExtraPrintsCount(extraCopies);

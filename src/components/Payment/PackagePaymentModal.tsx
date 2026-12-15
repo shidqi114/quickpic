@@ -3,7 +3,9 @@
 import React, { useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PhotoboothPackage, PaymentDetails, VoucherCode } from '@/types/photobooth';
-import { validateVoucher, generateDynamicQRIS } from '@/lib/payments';
+import { generateDynamicQRIS } from '@/lib/payments';
+import { checkVoucher, discountFor } from '@/lib/booth/vouchers';
+import { INITIAL_VOUCHERS } from '@/lib/constants';
 import { paymentTotal, rupiah } from '@/lib/booth/pricing';
 import { StaffPinPad } from '@/components/ux/StaffAccess';
 import type { WelcomeLanguage } from '@/types/photobooth';
@@ -14,6 +16,7 @@ interface PackagePaymentModalProps {
   packages: PhotoboothPackage[];
   extraPrintPrice: number;
   pin: string;
+  vouchers?: VoucherCode[];
   onBack: () => void;
   onPaymentSuccess: (packageSelected: PhotoboothPackage, payment: PaymentDetails, extraCopies: number) => void;
 }
@@ -26,6 +29,8 @@ const COPY: Record<WelcomeLanguage, {
   promoLabel: string;
   promoPlaceholder: string;
   apply: string;
+  voucherOk: (d: string) => string;
+  voucherBad: Record<'unknown' | 'off' | 'expired', string>;
   payDue: string;
   qrisLabel: string;
   scanHint: string;
@@ -43,6 +48,8 @@ const COPY: Record<WelcomeLanguage, {
     promoLabel: 'Promo or voucher code',
     promoPlaceholder: 'e.g. VIPFREE',
     apply: 'Apply',
+    voucherOk: (d) => `Voucher applied${d ? `: ${d}` : ''}`,
+    voucherBad: { unknown: 'Code not found', off: 'This code is turned off', expired: 'This code has expired' },
     payDue: 'To pay',
     qrisLabel: 'Scan to pay with QRIS',
     scanHint: 'GoPay, OVO, DANA, BCA or any banking app',
@@ -60,6 +67,8 @@ const COPY: Record<WelcomeLanguage, {
     promoLabel: 'Kode promo atau voucher',
     promoPlaceholder: 'contoh: VIPFREE',
     apply: 'Pakai',
+    voucherOk: (d) => `Voucher dipakai${d ? `: ${d}` : ''}`,
+    voucherBad: { unknown: 'Kode tidak ditemukan', off: 'Kode ini dinonaktifkan', expired: 'Kode ini sudah kedaluwarsa' },
     payDue: 'Total bayar',
     qrisLabel: 'Pindai untuk bayar dengan QRIS',
     scanHint: 'GoPay, OVO, DANA, BCA, atau aplikasi bank apa pun',
@@ -79,6 +88,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   packages,
   extraPrintPrice,
   pin,
+  vouchers,
   onBack,
   onPaymentSuccess,
 }) => {
@@ -99,29 +109,16 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
 
   const baseTotal = paymentTotal(selectedPackage.price, extraPrints, extraPrintPrice);
 
-  let finalTotal = baseTotal;
-  if (appliedVoucher) {
-    if (appliedVoucher.type === 'free') {
-      finalTotal = 0;
-    } else if (appliedVoucher.type === 'percentage') {
-      finalTotal = Math.max(0, baseTotal - Math.round((baseTotal * appliedVoucher.value) / 100));
-    } else if (appliedVoucher.type === 'fixed') {
-      finalTotal = Math.max(0, baseTotal - appliedVoucher.value);
-    }
-  }
+  const finalTotal = appliedVoucher ? baseTotal - discountFor(appliedVoucher, baseTotal) : baseTotal;
 
   const qrisString = generateDynamicQRIS(finalTotal, transactionId);
   const priceText = rupiah;
 
   const handleApplyVoucher = () => {
-    const res = validateVoucher(voucherCodeInput, baseTotal);
-    if (res.valid && res.voucher) {
-      setAppliedVoucher(res.voucher);
-      setVoucherMessage(res.message);
-    } else {
-      setAppliedVoucher(null);
-      setVoucherMessage(res.message);
-    }
+    // Owners with no codes of their own yet still take the starter codes.
+    const res = checkVoucher(vouchers?.length ? vouchers : INITIAL_VOUCHERS, voucherCodeInput, baseTotal);
+    setAppliedVoucher(res.valid ? res.voucher : null);
+    setVoucherMessage(res.valid ? copy.voucherOk(res.voucher.description) : copy.voucherBad[res.reason]);
   };
 
   const handleStaffBypassSubmit = () => {

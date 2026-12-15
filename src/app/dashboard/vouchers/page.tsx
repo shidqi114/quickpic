@@ -1,150 +1,181 @@
 'use client';
 
-import React, { useState } from 'react';
-import { VoucherCode } from '@/types/photobooth';
-import { INITIAL_VOUCHERS } from '@/lib/constants';
-import { useOperatorT } from '@/lib/operatorStrings';
-import { Plus, ArrowLeft, Trash2 } from 'lucide-react';
-import Link from 'next/link';
-import { dashboardHref } from '@/lib/routes';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import { PageHeader } from '@/components/dashboard/PageHeader';
+import { useDashT } from '@/lib/dashStrings';
+import { currentOwnerId } from '@/lib/owner';
+import { rupiah } from '@/lib/booth/pricing';
+import { normalizeCode, todayKey, type OwnerVoucher, type VoucherType } from '@/lib/booth/vouchers';
+import { deleteVoucher, listVouchers, saveVoucher } from '@/lib/booth/voucherRepo';
 
-export default function VoucherManagerPage() {
-  const { t } = useOperatorT();
-  const [vouchers, setVouchers] = useState<VoucherCode[]>(INITIAL_VOUCHERS);
-  const [isCreating, setIsCreating] = useState(false);
-  const [newCode, setNewCode] = useState('');
-  const [newType, setNewType] = useState<'percentage' | 'fixed' | 'free'>('percentage');
-  const [newValue, setNewValue] = useState<number>(20);
-  const [newDesc, setNewDesc] = useState('');
-  const [newDate, setNewDate] = useState('2026-12-31');
+const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
+const ghost = 'h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface';
+const label = 'grid gap-1 text-[14px] text-muted';
 
-  const handleCreateVoucher = (e: React.FormEvent) => {
+function nextYearEnd() {
+  return `${new Date().getFullYear()}-12-31`;
+}
+
+export default function VouchersPage() {
+  const { t } = useDashT();
+  const [ownerId, setOwnerId] = useState('');
+  const [vouchers, setVouchers] = useState<OwnerVoucher[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [code, setCode] = useState('');
+  const [type, setType] = useState<VoucherType>('percentage');
+  const [value, setValue] = useState(20);
+  const [until, setUntil] = useState(nextYearEnd);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+
+  const load = useCallback(async (owner: string) => setVouchers(await listVouchers(owner)), []);
+
+  useEffect(() => {
+    const id = currentOwnerId();
+    setOwnerId(id);
+    void load(id);
+  }, [load]);
+
+  const describe = (v: Pick<OwnerVoucher, 'type' | 'value'>) =>
+    v.type === 'free' ? t('voucher.free') : v.type === 'percentage' ? `${v.value}%` : rupiah(v.value);
+
+  const create = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCode.trim()) return;
-
-    const voucher: VoucherCode = {
-      code: newCode.trim().toUpperCase(),
-      type: newType,
-      value: newType === 'free' ? 100 : newValue,
-      description: newDesc || (newType === 'free' ? 'Free Session Pass' : `${newValue}% OFF`),
-      validUntil: newDate,
+    const clean = normalizeCode(code);
+    if (!clean) return;
+    if (vouchers.some((v) => v.code === clean)) {
+      setError(t('voucher.taken', { code: clean }));
+      return;
+    }
+    const v: OwnerVoucher = {
+      ownerId,
+      code: clean,
+      type,
+      value: type === 'free' ? 100 : value,
+      description: note.trim(),
+      validUntil: until,
       isActive: true,
       usageCount: 0,
     };
-
-    setVouchers([voucher, ...vouchers]);
-    setIsCreating(false);
-    setNewCode('');
-    setNewDesc('');
+    v.description ||= describe(v);
+    await saveVoucher(v);
+    setCreating(false);
+    setCode('');
+    setNote('');
+    setError('');
+    await load(ownerId);
   };
 
-  const handleToggleActive = (code: string) => {
-    setVouchers(
-      vouchers.map((v) => (v.code === code ? { ...v, isActive: !v.isActive } : v))
-    );
-  };
-
-  const handleDelete = (code: string) => {
-    setVouchers(vouchers.filter((v) => v.code !== code));
-  };
-
-  const field = 'h-11 w-full px-3 rounded border border-paper-control bg-paper text-[16px] text-ink focus:outline-2 focus:outline-accent';
-  const label = 'grid gap-2 text-[14px] font-medium';
-  const btnS = 'h-10 px-4 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface';
+  const today = todayKey();
 
   return (
-    <main className="min-h-screen bg-paper text-ink font-display select-none">
-      <div className="max-w-5xl mx-auto px-5 md:px-10 py-8 flex flex-col gap-8">
-        <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-paper-line">
-          <div className="flex items-start gap-4">
-            <Link href={dashboardHref()} aria-label={t('vouchers.back')} className="w-11 h-11 rounded border border-paper-control flex items-center justify-center hover:bg-paper-surface shrink-0">
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
-            <div>
-              <h1 className="text-[clamp(26px,2.6vw,36px)] leading-none font-semibold tracking-[-0.02em]">{t('vouchers.title')}</h1>
-              <p className="text-[15px] text-muted mt-2 max-w-[60ch]">
-                {t('vouchers.subtitle')}
-              </p>
-            </div>
+    <>
+      <PageHeader title={t('nav.vouchers')}>
+        {!creating && (
+          <button type="button" onClick={() => setCreating(true)} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer inline-flex items-center gap-2">
+            <Plus className="w-4 h-4" /> {t('voucher.add')}
+          </button>
+        )}
+      </PageHeader>
+
+      {creating && (
+        <form onSubmit={create} className="py-6 grid gap-4 border-b border-paper-line">
+          <div className="flex flex-wrap items-end gap-4">
+            <label className={label}>
+              {t('voucher.code')}
+              <input autoFocus required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className={`${input} w-44 tabular-nums`} />
+            </label>
+            <label className={label}>
+              {t('voucher.type')}
+              <select value={type} onChange={(e) => setType(e.target.value as VoucherType)} className={input}>
+                <option value="percentage">{t('voucher.pct')}</option>
+                <option value="fixed">{t('voucher.fixed')}</option>
+                <option value="free">{t('voucher.free')}</option>
+              </select>
+            </label>
+            {type !== 'free' && (
+              <label className={label}>
+                {t('voucher.value')}
+                <input
+                  type="number"
+                  min={1}
+                  max={type === 'percentage' ? 100 : undefined}
+                  value={value}
+                  onChange={(e) => setValue(Math.max(0, parseInt(e.target.value) || 0))}
+                  className={`${input} w-32 tabular-nums`}
+                />
+              </label>
+            )}
+            <label className={label}>
+              {t('voucher.until')}
+              <input type="date" required value={until} onChange={(e) => setUntil(e.target.value)} className={input} />
+            </label>
+            <label className={`${label} flex-1 min-w-[220px]`}>
+              {t('voucher.note')}
+              <input value={note} onChange={(e) => setNote(e.target.value)} className={input} />
+            </label>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => setIsCreating(true)} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer">
-              <span className="inline-flex items-center gap-2"><Plus className="w-4 h-4" /> {t('vouchers.new')}</span>
+          {error && <p role="alert" className="text-[15px] text-negative">{error}</p>}
+          <div className="flex gap-3">
+            <button type="submit" className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer">
+              {t('common.save')}
+            </button>
+            <button type="button" onClick={() => { setCreating(false); setError(''); }} className="h-11 px-4 rounded border border-paper-control text-[16px] cursor-pointer hover:bg-paper-surface">
+              {t('common.cancel')}
             </button>
           </div>
-        </header>
+        </form>
+      )}
 
-        {isCreating && (
-          <form onSubmit={handleCreateVoucher} className="border border-paper-control p-6 grid gap-5">
-            <h2 className="text-[20px] font-semibold tracking-tight">{t('vouchers.new')}</h2>
-
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <label className={label}>
-                {t('vouchers.code')}
-                <input type="text" required value={newCode} onChange={(e) => setNewCode(e.target.value.toUpperCase())} placeholder={t('vouchers.codeHint')} className={`${field} tabular-nums`} />
-              </label>
-              <label className={label}>
-                {t('vouchers.type')}
-                <select value={newType} onChange={(e) => setNewType(e.target.value as 'percentage' | 'fixed' | 'free')} className={field}>
-                  <option value="percentage">{t('vouchers.typePct')}</option>
-                  <option value="fixed">{t('vouchers.typeFixed')}</option>
-                  <option value="free">{t('vouchers.typeFree')}</option>
-                </select>
-              </label>
-              {newType !== 'free' && (
-                <label className={label}>
-                  {newType === 'percentage' ? t('vouchers.percentOff') : t('vouchers.amountOff')}
-                  <input type="number" min={1} value={newValue} onChange={(e) => setNewValue(parseInt(e.target.value) || 0)} className={`${field} tabular-nums`} />
-                </label>
-              )}
-              <label className={label}>
-                {t('vouchers.validUntil')}
-                <input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} className={field} />
-              </label>
-            </div>
-
-            <label className={label}>
-              {t('vouchers.description')}
-              <input type="text" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder={t('vouchers.descHint')} className={field} />
-            </label>
-
-            <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setIsCreating(false)} className={btnS}>{t('vouchers.cancel')}</button>
-              <button type="submit" className="h-10 px-5 rounded bg-accent hover:bg-accent-press text-white text-[15px] font-medium cursor-pointer">{t('vouchers.save')}</button>
-            </div>
-          </form>
-        )}
-
-        <section className="flex flex-col gap-3">
-          <h2 className="text-[20px] font-semibold tracking-tight">{t('vouchers.all', { n: vouchers.length })}</h2>
-          <ul className="divide-y divide-paper-line border-y border-paper-line">
-            {vouchers.map((v) => (
-              <li key={v.code} className="py-4 flex flex-wrap items-center justify-between gap-4">
-                <div className="min-w-0">
+      {vouchers.length === 0 ? (
+        <p className="py-6 text-[16px] text-muted">{t('voucher.none')}</p>
+      ) : (
+        <ul className="divide-y divide-paper-line">
+          {vouchers.map((v) => {
+            const expired = Boolean(v.validUntil) && v.validUntil < today;
+            const state = expired ? t('voucher.expired') : v.isActive ? t('voucher.on') : t('voucher.off');
+            return (
+              <li key={v.code} className="py-4 flex flex-wrap items-center gap-4">
+                <div className="flex-1 min-w-[200px]">
                   <p className="text-[17px] font-medium tabular-nums">
                     {v.code}
-                    <span className={`ml-3 text-[14px] font-normal ${v.isActive ? 'text-positive' : 'text-muted'}`}>{v.isActive ? t('vouchers.active') : t('vouchers.off')}</span>
+                    <span className={`ml-3 text-[14px] font-normal ${v.isActive && !expired ? 'text-positive' : 'text-muted'}`}>{state}</span>
                   </p>
-                  <p className="text-[15px] text-muted mt-1">{v.description}</p>
+                  <p className="text-[15px] text-muted mt-1">{v.description || describe(v)}</p>
                 </div>
-
-                <div className="flex items-center gap-6">
-                  <div className="text-right text-[15px] tabular-nums">
-                    <p>{t('vouchers.used', { n: v.usageCount })}</p>
-                    <p className="text-[14px] text-muted">{t('vouchers.until', { date: v.validUntil })}</p>
-                  </div>
-                  <button type="button" onClick={() => handleToggleActive(v.code)} className={btnS}>
-                    {v.isActive ? t('vouchers.turnOff') : t('vouchers.turnOn')}
-                  </button>
-                  <button type="button" onClick={() => handleDelete(v.code)} aria-label={t('vouchers.deleteCode', { code: v.code })} title={t('vouchers.delete')} className="w-10 h-10 rounded flex items-center justify-center text-muted hover:text-negative hover:bg-paper-surface cursor-pointer">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                <div className="text-right text-[15px] tabular-nums">
+                  <p>{t('voucher.used', { n: v.usageCount })}</p>
+                  <p className="text-[14px] text-muted">{v.validUntil}</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await saveVoucher({ ...v, isActive: !v.isActive });
+                    await load(ownerId);
+                  }}
+                  className={ghost}
+                >
+                  {v.isActive ? t('voucher.turnOff') : t('voucher.turnOn')}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!confirm(t('voucher.confirmDelete', { code: v.code }))) return;
+                    await deleteVoucher(ownerId, v.code);
+                    await load(ownerId);
+                  }}
+                  aria-label={t('voucher.confirmDelete', { code: v.code }).replace('?', '')}
+                  title={t('filter.delete')}
+                  className="w-10 h-10 rounded flex items-center justify-center text-muted hover:text-negative hover:bg-paper-surface cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-    </main>
+            );
+          })}
+        </ul>
+      )}
+    </>
   );
 }
