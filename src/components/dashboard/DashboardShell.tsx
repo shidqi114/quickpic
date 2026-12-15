@@ -89,7 +89,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen md:h-screen md:overflow-hidden bg-paper text-ink font-display md:grid md:grid-cols-[232px_1fr]">
-      <aside className="md:h-screen md:min-h-0 border-b md:border-b-0 md:border-r border-paper-line flex md:flex-col">
+      <aside className="sticky top-0 z-10 bg-paper md:static md:z-auto md:h-screen md:min-h-0 border-b md:border-b-0 md:border-r border-paper-line flex md:flex-col">
         <p className="hidden md:block px-6 pt-7 pb-6 text-[20px] font-semibold tracking-[-0.01em]">QuickPic</p>
         <nav className="flex md:flex-col gap-1 px-3 py-2 md:py-0 overflow-x-auto md:overflow-x-visible md:overflow-y-auto md:min-h-0 md:overscroll-contain flex-1 [scrollbar-width:thin] [scrollbar-color:var(--color-paper-control)_transparent]">
           {items.map(({ key, path, group }, i) => {
