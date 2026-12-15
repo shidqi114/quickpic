@@ -58,6 +58,12 @@ service cloud.firestore {
       allow delete: if runs(resource.data.ownerId) || (isAuthenticated() && myEmail() == email);
     }
 
+    // Guest gallery look and consent question, read by booths and /g pages.
+    match /sharing/{ownerId} {
+      allow get, list: if true;
+      allow write: if runs(ownerId);
+    }
+
     match /users/{userId} {
       // A new account owns its own booths, or joins the team its email was invited to.
       allow create: if request.auth.uid == userId && (

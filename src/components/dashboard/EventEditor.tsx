@@ -10,7 +10,7 @@ import type { FrameTemplate, OutletEvent } from '@/types/photobooth';
 
 const input = 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]';
 
-function ImageField({ label, value, kind, onChange }: { label: string; value?: string; kind: 'logo' | 'background'; onChange: (v: string | undefined) => void }) {
+export function ImageField({ label, value, kind, onChange }: { label: string; value?: string; kind: 'logo' | 'background'; onChange: (v: string | undefined) => void }) {
   const { t } = useDashT();
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);

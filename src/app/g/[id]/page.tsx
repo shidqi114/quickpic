@@ -8,6 +8,8 @@ import { PhotoSession, WelcomeLanguage } from '@/types/photobooth';
 import Link from 'next/link';
 import { boothHref } from '@/lib/routes';
 import confetti from 'canvas-confetti';
+import { getSharing } from '@/lib/booth/sharingRepo';
+import { lookVars, type SharingLook } from '@/lib/sharing';
 
 const COPY: Record<WelcomeLanguage, {
   loadingTitle: string;
@@ -93,6 +95,15 @@ export default function GuestGalleryPage() {
   const queryImg = searchParams?.get('img') || '';
 
   const [session, setSession] = useState<PhotoSession | null>(null);
+  const [look, setLook] = useState<SharingLook | null>(null);
+  const ownerId = (session as { ownerId?: string } | null)?.ownerId;
+
+  useEffect(() => {
+    if (!ownerId) return;
+    let live = true;
+    getSharing(ownerId).then((found) => { if (live) setLook(found); }).catch(() => {});
+    return () => { live = false; };
+  }, [ownerId]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -293,7 +304,8 @@ export default function GuestGalleryPage() {
             type="button"
             onClick={handleManualRetry}
             disabled={retrying}
-            className="h-14 rounded bg-accent hover:bg-accent-press disabled:opacity-50 text-white text-[18px] font-medium cursor-pointer"
+            className="h-14 rounded bg-accent hover:bg-accent-press disabled:opacity-50 text-[18px] font-medium cursor-pointer"
+            style={{ color: 'var(--on-accent, #fff)' }}
           >
             {retrying ? copy.retrying : copy.retry}
           </button>
@@ -308,14 +320,19 @@ export default function GuestGalleryPage() {
   const hasLivePhotos = session.livePhotos && session.livePhotos.length > 0;
   const hasRawPhotos = session.rawPhotos && session.rawPhotos.length > 0;
   const tabClass = (active: boolean) =>
-    `flex-1 h-12 rounded text-[16px] font-medium cursor-pointer ${active ? 'bg-ink text-white' : 'bg-paper-surface text-ink hover:bg-paper-control/40'}`;
+    `flex-1 h-12 rounded text-[16px] font-medium cursor-pointer ${active ? 'bg-ink text-paper' : 'bg-paper-surface text-ink hover:bg-paper-control/40'}`;
 
   return (
-    <main className="min-h-screen bg-paper text-ink font-display select-none">
+    <main className="min-h-screen bg-paper text-ink font-display select-none" style={look ? lookVars(look) : undefined}>
       <div className="max-w-md mx-auto px-5 py-6 flex flex-col gap-6 min-h-screen">
         <header className="flex items-center justify-between">
           <Link href={boothHref()} className="text-[16px] text-muted no-underline">{copy.back}</Link>
-          <span className="text-[16px] font-semibold tracking-tight">{copy.footer}</span>
+          {look?.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={look.logoUrl} alt="" className="h-8 w-auto object-contain" />
+          ) : (
+            <span className="text-[16px] font-semibold tracking-tight">{copy.footer}</span>
+          )}
         </header>
 
         {(hasLivePhotos || hasRawPhotos) && (
@@ -343,7 +360,8 @@ export default function GuestGalleryPage() {
             <button
               type="button"
               onClick={() => handleDownload(session.compositeUrl, `quickpic-${session.id}.jpg`)}
-              className="w-full h-14 rounded bg-accent hover:bg-accent-press text-white text-[18px] font-medium cursor-pointer"
+              className="w-full h-14 rounded bg-accent hover:bg-accent-press text-[18px] font-medium cursor-pointer"
+              style={{ color: 'var(--on-accent, #fff)' }}
             >
               {copy.save}
             </button>

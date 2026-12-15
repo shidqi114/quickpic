@@ -7,6 +7,8 @@ interface ConsentModalProps {
   isOpen: boolean;
   language?: WelcomeLanguage;
   onConfirmConsent: (consent: SocialConsent) => void;
+  /** The owner's own question, from the dashboard. */
+  body?: string;
 }
 
 const COPY: Record<WelcomeLanguage, {
@@ -39,6 +41,7 @@ export const ConsentModal: React.FC<ConsentModalProps> = ({
   isOpen,
   language = 'en',
   onConfirmConsent,
+  body,
 }) => {
   const [handle, setHandle] = useState('');
   const copy = COPY[language];
@@ -50,7 +53,7 @@ export const ConsentModal: React.FC<ConsentModalProps> = ({
       <div className="w-full max-w-[640px] grid gap-8">
         <div className="grid gap-4">
           <h2 className="text-[clamp(36px,4vw,56px)] leading-none font-semibold tracking-[-0.03em]">{copy.title}</h2>
-          <p className="text-[clamp(18px,1.5vw,22px)] text-stage-muted leading-normal">{copy.body}</p>
+          <p className="text-[clamp(18px,1.5vw,22px)] text-stage-muted leading-normal">{body || copy.body}</p>
         </div>
 
         <label className="sr-only" htmlFor="consent-handle">{copy.handlePlaceholder}</label>

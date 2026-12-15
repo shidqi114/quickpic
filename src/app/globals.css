@@ -10,6 +10,10 @@
 
 @theme inline {
   --font-display: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Colours stay variables so an owner's gallery look can override them. */
+@theme {
   --color-paper: #ffffff;
   --color-paper-surface: #f4f4f4;
   --color-paper-line: #e6e6e6;

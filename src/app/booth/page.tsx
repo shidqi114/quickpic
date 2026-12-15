@@ -56,6 +56,7 @@ import { mergeFrames } from '@/lib/booth/customFrames';
 import { useOwnerFrames } from '@/lib/booth/frameRepo';
 import { useOwnerFilters } from '@/lib/booth/filterRepo';
 import { countVoucherUse, useOwnerVouchers } from '@/lib/booth/voucherRepo';
+import { useOwnerSharing } from '@/lib/booth/sharingRepo';
 import { renderCustomFrameSlotComposite, FRAME_THEMES } from '@/lib/compositor';
 import { photoboothAudio } from '@/lib/audio';
 import {
@@ -134,6 +135,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
   const ownerFilters = useOwnerFilters(pairing, IDLE_STEPS.includes(currentStep));
   const ownerVouchers = useOwnerVouchers(pairing, IDLE_STEPS.includes(currentStep));
+  const ownerSharing = useOwnerSharing(pairing, IDLE_STEPS.includes(currentStep));
   const operatorSettings = useMemo<ExtendedOperatorSettings>(
     () => ({
       ...baseSettings,
@@ -1036,6 +1038,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         isOpen={currentStep === 'CONSENT_MODAL'}
         language={guestLanguage}
         onConfirmConsent={handleFinalizeSession}
+        body={ownerSharing?.consentText}
       />
 
       {/* ========================================================================= */}
