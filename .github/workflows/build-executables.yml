@@ -63,7 +63,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: quickpic-windows
-          path: dist/*.exe
+          # latest.yml and the blockmap let installed apps update themselves.
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -98,7 +102,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: quickpic-mac
-          path: dist/*.dmg
+          # The app updates from the zip, listed in latest-mac.yml.
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.blockmap
+            dist/latest-mac.yml
           if-no-files-found: warn
           retention-days: 7
 
@@ -162,6 +171,7 @@ jobs:
             Official desktop application release for QuickPic Photobooth:
             - **Windows**: Download the `.exe` installer (NSIS setup) or portable `.exe` below.
             - **macOS**: Download the `.dmg` installer below (if available).
+            - Installed apps (not the portable `.exe`) update themselves between sessions.
 
             ### Included Features
             - Native Canon DSLR direct USB tethering & live viewfinder control

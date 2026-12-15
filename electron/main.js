@@ -13,6 +13,60 @@ if (!gotTheLock) {
 let mainWindow = null;
 let daemonProcess = null;
 
+// Updates come from the newest published GitHub release (drafts and
+// pre-releases are skipped). They download in the background; the booth
+// installs one only between sessions (installUpdate from the page).
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require('electron-updater'));
+} catch (err) {
+  console.warn('[Electron] electron-updater not available:', err.message);
+}
+let updateState = { status: 'none', version: app.getVersion() };
+const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
+
+function updaterBlocked() {
+  if (!app.isPackaged || !autoUpdater) return 'Not an installed build';
+  if (process.env.PORTABLE_EXECUTABLE_DIR) return 'Portable build';
+  if (process.platform !== 'darwin' && process.platform !== 'win32') return 'Unsupported system';
+  return null;
+}
+
+function setUpdate(next) {
+  updateState = next;
+  mainWindow?.webContents.send('update-status', updateState);
+}
+
+function setupUpdater() {
+  if (updaterBlocked()) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.on('update-available', (info) => setUpdate({ status: 'available', version: info.version }));
+  autoUpdater.on('update-not-available', () => setUpdate({ status: 'none', version: app.getVersion() }));
+  autoUpdater.on('download-progress', (p) => setUpdate({ status: 'downloading', version: updateState.version, progress: p.percent }));
+  autoUpdater.on('update-downloaded', (info) => setUpdate({ status: 'ready', version: info.version }));
+  autoUpdater.on('error', (err) => {
+    console.warn('[Electron] Update error:', err?.message);
+    setUpdate({ status: 'error', message: err?.message });
+  });
+  checkForUpdates();
+  setInterval(checkForUpdates, UPDATE_EVERY_MS);
+}
+
+async function checkForUpdates() {
+  const blocked = updaterBlocked();
+  if (blocked) return app.isPackaged ? { status: 'error', message: blocked } : { status: 'none', version: app.getVersion() };
+  // A download in progress or waiting to install is the answer already.
+  if (updateState.status === 'available' || updateState.status === 'downloading' || updateState.status === 'ready') return updateState;
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (err) {
+    setUpdate({ status: 'error', message: err?.message });
+  }
+  return updateState;
+}
+
 // Catch unexpected exceptions to prevent crash/force-close
 process.on('uncaughtException', (err) => {
   console.error('[Electron] Uncaught Exception:', err);
@@ -433,6 +487,11 @@ function createWindow() {
 
   loadPhotobooth();
 
+  // A reloaded page learns of an update found earlier.
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (updateState.status !== 'none') mainWindow?.webContents.send('update-status', updateState);
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -498,6 +557,7 @@ app.whenReady().then(async () => {
   startHardwareDaemon().catch((err) => {
     console.warn('[Electron] Background daemon launch error:', err);
   });
+  setupUpdater();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -550,7 +610,13 @@ ipcMain.handle('toggle-fullscreen', () => {
   return mainWindow.isFullScreen();
 });
 ipcMain.handle('quit-app', () => app.quit());
-ipcMain.handle('check-for-update', () => ({ status: 'none', version: app.getVersion() }));
+ipcMain.handle('check-for-update', () => checkForUpdates());
+ipcMain.handle('install-update', () => {
+  if (updateState.status !== 'ready' || updaterBlocked()) return false;
+  // Silent on Windows, and the app starts again once installed.
+  setImmediate(() => autoUpdater.quitAndInstall(true, true));
+  return true;
+});
 ipcMain.handle('get-camera-status', async () => ({
   permission: await ensureMacCameraAccess()
 }));

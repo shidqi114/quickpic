@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Delete, Settings, Images, Download, Maximize, LogOut, X, RefreshCw, Loader2 } from 'lucide-react';
 import { electron, type UpdateCheck } from '@/lib/booth/electron';
 
@@ -71,16 +71,20 @@ interface StaffMenuProps {
   boothName?: string;
   syncing: boolean;
   offline: boolean;
+  /** The app's update state as last reported (a download may already be underway). */
+  update?: UpdateCheck | null;
   onSync: () => void;
   onSettings: () => void;
   onSessions: () => void;
   onClose: () => void;
 }
 
-export function StaffMenu({ boothName, syncing, offline, onSync, onSettings, onSessions, onClose }: StaffMenuProps) {
+export function StaffMenu({ boothName, syncing, offline, update: reported, onSync, onSettings, onSessions, onClose }: StaffMenuProps) {
   const bridge = electron();
-  const [update, setUpdate] = useState<UpdateCheck | null>(null);
+  const [update, setUpdate] = useState<UpdateCheck | null>(reported && reported.status !== 'none' ? reported : null);
   const [checking, setChecking] = useState(false);
+
+  useEffect(() => electron()?.onUpdate?.(setUpdate), []);
 
   const checkUpdate = async () => {
     if (!bridge) return;

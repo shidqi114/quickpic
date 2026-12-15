@@ -70,6 +70,7 @@ import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
 import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { useCameraExposure } from '@/lib/booth/useCameraExposure';
+import { useBoothUpdate } from '@/lib/booth/useBoothUpdate';
 import { boothPackages, needsPayment } from '@/lib/booth/pricing';
 import { secondsLeft } from '@/lib/booth/sessionClock';
 import { fillSlotDefaults, timeoutConsent } from '@/lib/booth/timeout';
@@ -134,6 +135,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions' | 'settings'>(null);
   const { config: boothConfig } = boothSettings;
   const cameraExposure = useCameraExposure(pairing, booth, boothConfig);
+  const appUpdate = useBoothUpdate(currentStep, staff !== null);
   const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
   const ownerFilters = useOwnerFilters(pairing, IDLE_STEPS.includes(currentStep));
   const ownerVouchers = useOwnerVouchers(pairing, IDLE_STEPS.includes(currentStep));
@@ -859,6 +861,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           boothName={booth?.name}
           syncing={boothSettings.syncing}
           offline={boothSettings.offline}
+          update={appUpdate}
           onSync={boothSettings.sync}
           onSettings={() => setStaff('settings')}
           onSessions={() => setStaff('sessions')}

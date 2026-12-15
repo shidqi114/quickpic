@@ -12,5 +12,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   resetAppUrl: () => ipcRenderer.invoke('reset-app-url'),
   toggleFullScreen: () => ipcRenderer.invoke('toggle-fullscreen'),
   quitApp: () => ipcRenderer.invoke('quit-app'),
-  checkForUpdate: () => ipcRenderer.invoke('check-for-update')
+  checkForUpdate: () => ipcRenderer.invoke('check-for-update'),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  onUpdate: (cb) => {
+    const handler = (_e, update) => cb(update);
+    ipcRenderer.on('update-status', handler);
+    return () => ipcRenderer.removeListener('update-status', handler);
+  }
 });
