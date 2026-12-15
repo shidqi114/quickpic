@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-15',
+    title: { en: 'More ways to run vouchers', id: 'Lebih banyak cara memakai voucher' },
+    body: {
+      en: 'Limit a voucher to a number of uses, a start date, one frame or one location. Create up to 500 codes at once, filter by status, and export to Excel.',
+      id: 'Batasi voucher dengan jumlah pakai, tanggal mulai, satu frame, atau satu lokasi. Buat hingga 500 kode sekaligus, saring berdasarkan status, dan ekspor ke Excel.',
+    },
+  },
+  {
+    date: '2026-12-15',
     title: { en: 'Frames you can schedule and reorder', id: 'Frame bisa dijadwalkan dan diurutkan' },
     body: {
       en: 'Switch a frame off or give it start and end dates. Drag frames to set the order guests see. Category tabs show how many are live. Filters can be previewed on your own sample photo.',

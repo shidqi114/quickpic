@@ -951,7 +951,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   type Pickable = FrameTemplate & { order?: number; active?: boolean; activeFrom?: string; activeUntil?: string };
   const guestFrames = framesFor(byOrder(mergeFrames(FRAME_TEMPLATES, ownerFrames) as Pickable[]), boothConfig.frameIds)
     .filter((f) => frameIsLive(f, todayKey()))
-    .filter((f) => !selectedPackage.category || (f.group || f.category) === selectedPackage.category);
+    .filter((f) => !selectedPackage.category || (f.group || f.category) === selectedPackage.category)
+    .filter((f) => !paymentDetails?.voucherApplied?.frameId || f.id === paymentDetails.voucherApplied.frameId);
 
   // Per screen background and title set from the dashboard.
   const lookKey: Partial<Record<KioskStep, string>> = {
@@ -1175,6 +1176,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         extraPrintPrice={boothConfig.extraPrintPrice}
         pin={boothConfig.pin}
         staff={ownerStaff}
+        outletId={pairing.outletId}
         vouchers={ownerVouchers}
         onBack={() => setCurrentStep(boothConfig.customerForm ? 'CUSTOMER_FORM' : 'WELCOME')}
         onPaymentSuccess={(pkg, payment, extraCopies, staffId) => {

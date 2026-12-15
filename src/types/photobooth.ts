@@ -128,6 +128,14 @@ export interface VoucherCode {
   validUntil: string;
   isActive: boolean;
   usageCount: number;
+  /** Works from this day (YYYY-MM-DD). Missing: from the start. */
+  validFrom?: string;
+  /** Uses allowed in total. Missing or 0: unlimited. */
+  maxUses?: number;
+  /** Locks the guest's frame to this one. */
+  frameId?: string;
+  /** Works only at this outlet. Missing: all outlets. */
+  outletId?: string;
 }
 
 export interface PaymentDetails {

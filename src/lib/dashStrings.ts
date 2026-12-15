@@ -292,6 +292,19 @@ const EN = {
   'frame.until': 'Until',
   'frame.hidden': 'Hidden',
   'filter.sample': 'Change sample photo',
+  'voucher.bulk': 'Create many',
+  'voucher.prefix': 'Prefix',
+  'voucher.howMany': 'How many',
+  'voucher.from': 'Valid from',
+  'voucher.maxUses': 'Max uses (0 = unlimited)',
+  'voucher.frame': 'Frame',
+  'voucher.anyFrame': 'Any frame',
+  'voucher.allPlaces': 'All locations',
+  'voucher.s.active': 'Active',
+  'voucher.s.used': 'Used up',
+  'voucher.s.scheduled': 'Scheduled',
+  'voucher.s.expired': 'Expired',
+  'voucher.s.off': 'Off',
 } as const;
 
 export type DashKey = keyof typeof EN;
@@ -585,6 +598,19 @@ const ID: Record<DashKey, string> = {
   'frame.until': 'Sampai',
   'frame.hidden': 'Tersembunyi',
   'filter.sample': 'Ganti foto contoh',
+  'voucher.bulk': 'Buat banyak',
+  'voucher.prefix': 'Awalan',
+  'voucher.howMany': 'Jumlah',
+  'voucher.from': 'Berlaku mulai',
+  'voucher.maxUses': 'Maks. pakai (0 = tanpa batas)',
+  'voucher.frame': 'Frame',
+  'voucher.anyFrame': 'Semua frame',
+  'voucher.allPlaces': 'Semua lokasi',
+  'voucher.s.active': 'Aktif',
+  'voucher.s.used': 'Habis',
+  'voucher.s.scheduled': 'Terjadwal',
+  'voucher.s.expired': 'Kedaluwarsa',
+  'voucher.s.off': 'Nonaktif',
 };
 
 const DICT = { en: EN as Record<DashKey, string>, id: ID };

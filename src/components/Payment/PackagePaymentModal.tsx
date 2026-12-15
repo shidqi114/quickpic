@@ -18,6 +18,7 @@ interface PackagePaymentModalProps {
   extraPrintPrice: number;
   pin: string;
   staff?: StaffMember[];
+  outletId?: string;
   vouchers?: VoucherCode[];
   onBack: () => void;
   onPaymentSuccess: (packageSelected: PhotoboothPackage, payment: PaymentDetails, extraCopies: number, staffId?: string) => void;
@@ -32,7 +33,7 @@ const COPY: Record<WelcomeLanguage, {
   promoPlaceholder: string;
   apply: string;
   voucherOk: (d: string) => string;
-  voucherBad: Record<'unknown' | 'off' | 'expired', string>;
+  voucherBad: Record<'unknown' | 'off' | 'expired' | 'early' | 'used' | 'place', string>;
   payDue: string;
   qrisLabel: string;
   scanHint: string;
@@ -51,7 +52,7 @@ const COPY: Record<WelcomeLanguage, {
     promoPlaceholder: 'e.g. VIPFREE',
     apply: 'Apply',
     voucherOk: (d) => `Voucher applied${d ? `: ${d}` : ''}`,
-    voucherBad: { unknown: 'Code not found', off: 'This code is turned off', expired: 'This code has expired' },
+    voucherBad: { unknown: 'Code not found', off: 'This code is turned off', expired: 'This code has expired', early: 'This code is not valid yet', used: 'This code has been used up', place: 'This code is not valid here' },
     payDue: 'To pay',
     qrisLabel: 'Scan to pay with QRIS',
     scanHint: 'GoPay, OVO, DANA, BCA or any banking app',
@@ -70,7 +71,7 @@ const COPY: Record<WelcomeLanguage, {
     promoPlaceholder: 'contoh: VIPFREE',
     apply: 'Pakai',
     voucherOk: (d) => `Voucher dipakai${d ? `: ${d}` : ''}`,
-    voucherBad: { unknown: 'Kode tidak ditemukan', off: 'Kode ini dinonaktifkan', expired: 'Kode ini sudah kedaluwarsa' },
+    voucherBad: { unknown: 'Kode tidak ditemukan', off: 'Kode ini dinonaktifkan', expired: 'Kode ini sudah kedaluwarsa', early: 'Kode ini belum berlaku', used: 'Kode ini sudah habis dipakai', place: 'Kode ini tidak berlaku di sini' },
     payDue: 'Total bayar',
     qrisLabel: 'Pindai untuk bayar dengan QRIS',
     scanHint: 'GoPay, OVO, DANA, BCA, atau aplikasi bank apa pun',
@@ -91,6 +92,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   extraPrintPrice,
   pin,
   staff,
+  outletId,
   vouchers,
   onBack,
   onPaymentSuccess,
@@ -119,7 +121,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
 
   const handleApplyVoucher = () => {
     // Owners with no codes of their own yet still take the starter codes.
-    const res = checkVoucher(vouchers?.length ? vouchers : INITIAL_VOUCHERS, voucherCodeInput, baseTotal);
+    const res = checkVoucher(vouchers?.length ? vouchers : INITIAL_VOUCHERS, voucherCodeInput, baseTotal, undefined, { outletId });
     setAppliedVoucher(res.valid ? res.voucher : null);
     setVoucherMessage(res.valid ? copy.voucherOk(res.voucher.description) : copy.voucherBad[res.reason]);
   };

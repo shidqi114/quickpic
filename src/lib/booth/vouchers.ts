@@ -7,7 +7,36 @@ export interface OwnerVoucher extends VoucherCode {
 
 export type VoucherCheck =
   | { valid: true; voucher: VoucherCode; discount: number; total: number }
-  | { valid: false; reason: 'unknown' | 'off' | 'expired' };
+  | { valid: false; reason: 'unknown' | 'off' | 'expired' | 'early' | 'used' | 'place' };
+
+export type VoucherStatus = 'active' | 'used' | 'scheduled' | 'expired' | 'off';
+
+/** Where a voucher stands today. Off beats everything else. */
+export function voucherStatus(v: VoucherCode, today = todayKey()): VoucherStatus {
+  if (!v.isActive) return 'off';
+  if (v.validUntil && v.validUntil < today) return 'expired';
+  if (v.validFrom && v.validFrom > today) return 'scheduled';
+  if (v.maxUses && v.usageCount >= v.maxUses) return 'used';
+  return 'active';
+}
+
+/** `n` new codes with a prefix, unique among themselves and `taken`. */
+export function makeCodes(prefix: string, n: number, taken: string[] = [], rand: () => number = Math.random, length = 5): string[] {
+  const clean = normalizeCode(prefix).replace(/[^A-Z0-9]/g, '');
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const seen = new Set(taken.map(normalizeCode));
+  const out: string[] = [];
+  const want = Math.max(0, Math.min(500, Math.floor(n)));
+  let guard = want * 50 + 100;
+  while (out.length < want && guard-- > 0) {
+    const tail = Array.from({ length }, () => alphabet[Math.floor(rand() * alphabet.length)]).join('');
+    const code = `${clean}${clean ? '-' : ''}${tail}`;
+    if (seen.has(code)) continue;
+    seen.add(code);
+    out.push(code);
+  }
+  return out;
+}
 
 export const normalizeCode = (code: string) => code.trim().toUpperCase().replace(/\s+/g, '');
 
@@ -24,12 +53,15 @@ export function discountFor(v: Pick<VoucherCode, 'type' | 'value'>, total: numbe
 }
 
 /** The voucher is good through the whole of its last day. */
-export function checkVoucher(list: VoucherCode[], code: string, total: number, today = todayKey()): VoucherCheck {
+export function checkVoucher(list: VoucherCode[], code: string, total: number, today = todayKey(), where: { outletId?: string } = {}): VoucherCheck {
   const clean = normalizeCode(code);
   const voucher = clean ? list.find((v) => v.code === clean) : undefined;
   if (!voucher) return { valid: false, reason: 'unknown' };
   if (!voucher.isActive) return { valid: false, reason: 'off' };
   if (voucher.validUntil && voucher.validUntil < today) return { valid: false, reason: 'expired' };
+  if (voucher.validFrom && voucher.validFrom > today) return { valid: false, reason: 'early' };
+  if (voucher.maxUses && voucher.usageCount >= voucher.maxUses) return { valid: false, reason: 'used' };
+  if (voucher.outletId && where.outletId && voucher.outletId !== where.outletId) return { valid: false, reason: 'place' };
   const discount = discountFor(voucher, total);
   return { valid: true, voucher, discount, total: Math.max(0, total - discount) };
 }
@@ -51,6 +83,10 @@ export function toOwnerVoucher(raw: Record<string, unknown> & { id: string }): O
     validUntil: typeof raw.validUntil === 'string' ? raw.validUntil : '',
     isActive: raw.isActive !== false,
     usageCount: Math.max(0, Math.floor(Number(raw.usageCount) || 0)),
+    ...(typeof raw.validFrom === 'string' && raw.validFrom ? { validFrom: raw.validFrom } : {}),
+    ...(Number(raw.maxUses) > 0 ? { maxUses: Math.floor(Number(raw.maxUses)) } : {}),
+    ...(typeof raw.frameId === 'string' && raw.frameId ? { frameId: raw.frameId } : {}),
+    ...(typeof raw.outletId === 'string' && raw.outletId ? { outletId: raw.outletId } : {}),
   };
 }
 

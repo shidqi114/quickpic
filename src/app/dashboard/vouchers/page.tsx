@@ -1,12 +1,17 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Download, Plus, Trash2, Layers, Search } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { useDashT } from '@/lib/dashStrings';
 import { currentOwnerId } from '@/lib/owner';
 import { rupiah } from '@/lib/booth/pricing';
-import { normalizeCode, todayKey, type OwnerVoucher, type VoucherType } from '@/lib/booth/vouchers';
+import { makeCodes, normalizeCode, todayKey, voucherStatus, type OwnerVoucher, type VoucherStatus, type VoucherType } from '@/lib/booth/vouchers';
+import { getUserOutlets, type Outlet } from '@/lib/firebase';
+import { listFrames } from '@/lib/booth/frameRepo';
+import { mergeFrames } from '@/lib/booth/customFrames';
+import { FRAME_TEMPLATES } from '@/lib/constants';
+import { downloadXlsx } from '@/lib/dashboard/xlsx';
 import { deleteVoucher, listVouchers, saveVoucher } from '@/lib/booth/voucherRepo';
 
 const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
@@ -28,8 +33,22 @@ export default function VouchersPage() {
   const [until, setUntil] = useState(nextYearEnd);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<VoucherStatus>('active');
+  const [query, setQuery] = useState('');
+  const [place, setPlace] = useState('');
+  const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [frames, setFrames] = useState<Array<{ id: string; name: string }>>(FRAME_TEMPLATES);
+  const [from, setFrom] = useState('');
+  const [maxUses, setMaxUses] = useState(0);
+  const [frameId, setFrameId] = useState('');
+  const [outletId, setOutletId] = useState('');
+  const [bulk, setBulk] = useState<{ prefix: string; n: number } | null>(null);
 
-  const load = useCallback(async (owner: string) => setVouchers(await listVouchers(owner)), []);
+  const load = useCallback(async (owner: string) => {
+    setVouchers(await listVouchers(owner));
+    setOutlets(await getUserOutlets(owner));
+    setFrames(mergeFrames(FRAME_TEMPLATES, await listFrames(owner).catch(() => [])));
+  }, []);
 
   useEffect(() => {
     const id = currentOwnerId();
@@ -40,14 +59,7 @@ export default function VouchersPage() {
   const describe = (v: Pick<OwnerVoucher, 'type' | 'value'>) =>
     v.type === 'free' ? t('voucher.free') : v.type === 'percentage' ? `${v.value}%` : rupiah(v.value);
 
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = normalizeCode(code);
-    if (!clean) return;
-    if (vouchers.some((v) => v.code === clean)) {
-      setError(t('voucher.taken', { code: clean }));
-      return;
-    }
+  const build = (clean: string): OwnerVoucher => {
     const v: OwnerVoucher = {
       ownerId,
       code: clean,
@@ -57,9 +69,32 @@ export default function VouchersPage() {
       validUntil: until,
       isActive: true,
       usageCount: 0,
+      ...(from ? { validFrom: from } : {}),
+      ...(maxUses > 0 ? { maxUses } : {}),
+      ...(frameId ? { frameId } : {}),
+      ...(outletId ? { outletId } : {}),
     };
     v.description ||= describe(v);
-    await saveVoucher(v);
+    return v;
+  };
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (bulk) {
+      const codes = makeCodes(bulk.prefix, bulk.n, vouchers.map((v) => v.code));
+      await Promise.all(codes.map((c) => saveVoucher(build(c))));
+      setBulk(null);
+      setCreating(false);
+      await load(ownerId);
+      return;
+    }
+    const clean = normalizeCode(code);
+    if (!clean) return;
+    if (vouchers.some((v) => v.code === clean)) {
+      setError(t('voucher.taken', { code: clean }));
+      return;
+    }
+    await saveVoucher(build(clean));
     setCreating(false);
     setCode('');
     setNote('');
@@ -68,24 +103,82 @@ export default function VouchersPage() {
   };
 
   const today = todayKey();
+  const STATUS: VoucherStatus[] = ['active', 'used', 'scheduled', 'expired', 'off'];
+  const inScope = vouchers.filter(
+    (v) => (!place || v.outletId === place) && (!query.trim() || v.code.includes(normalizeCode(query)) || v.description.toLowerCase().includes(query.trim().toLowerCase()))
+  );
+  const count = (k: VoucherStatus) => inScope.filter((v) => voucherStatus(v, today) === k).length;
+  const shown = inScope.filter((v) => voucherStatus(v, today) === tab);
+  const frameName = (id?: string) => frames.find((f) => f.id === id)?.name ?? '';
+
+  const exportXlsx = () =>
+    downloadXlsx(
+      'vouchers',
+      'Vouchers',
+      [
+        { header: 'Code', key: 'code', width: 22 },
+        { header: 'Type', key: 'type' },
+        { header: 'Value', key: 'value', money: true },
+        { header: 'Status', key: 'status' },
+        { header: 'Used', key: 'used' },
+        { header: 'Max uses', key: 'max' },
+        { header: 'From', key: 'from' },
+        { header: 'Until', key: 'until' },
+        { header: 'Frame', key: 'frame', width: 20 },
+        { header: 'Outlet', key: 'outlet', width: 20 },
+      ],
+      inScope.map((v) => ({
+        code: v.code,
+        type: v.type,
+        value: v.value,
+        status: voucherStatus(v, today),
+        used: v.usageCount,
+        max: v.maxUses ?? 0,
+        from: v.validFrom ?? '',
+        until: v.validUntil,
+        frame: frameName(v.frameId),
+        outlet: outlets.find((o) => o.id === v.outletId)?.name ?? '',
+      }))
+    );
 
   return (
     <>
       <PageHeader title={t('nav.vouchers')}>
         {!creating && (
-          <button type="button" onClick={() => setCreating(true)} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer inline-flex items-center gap-2">
-            <Plus className="w-4 h-4" /> {t('voucher.add')}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => void exportXlsx()} className={`${ghost} h-11 inline-flex items-center gap-2`}>
+              <Download className="w-4 h-4" /> Excel
+            </button>
+            <button type="button" onClick={() => { setBulk({ prefix: '', n: 20 }); setCreating(true); }} className={`${ghost} h-11 inline-flex items-center gap-2`}>
+              <Layers className="w-4 h-4" /> {t('voucher.bulk')}
+            </button>
+            <button type="button" onClick={() => { setBulk(null); setCreating(true); }} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer inline-flex items-center gap-2">
+              <Plus className="w-4 h-4" /> {t('voucher.add')}
+            </button>
+          </div>
         )}
       </PageHeader>
 
       {creating && (
         <form onSubmit={create} className="py-6 grid gap-4 border-b border-paper-line">
           <div className="flex flex-wrap items-end gap-4">
-            <label className={label}>
-              {t('voucher.code')}
-              <input autoFocus required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className={`${input} w-44 tabular-nums`} />
-            </label>
+            {bulk ? (
+              <>
+                <label className={label}>
+                  {t('voucher.prefix')}
+                  <input autoFocus value={bulk.prefix} onChange={(e) => setBulk({ ...bulk, prefix: e.target.value.toUpperCase() })} className={`${input} w-36 tabular-nums`} />
+                </label>
+                <label className={label}>
+                  {t('voucher.howMany')}
+                  <input type="number" min={1} max={500} value={bulk.n} onChange={(e) => setBulk({ ...bulk, n: Math.max(1, Math.min(500, parseInt(e.target.value) || 1)) })} className={`${input} w-28 tabular-nums`} />
+                </label>
+              </>
+            ) : (
+              <label className={label}>
+                {t('voucher.code')}
+                <input autoFocus required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className={`${input} w-44 tabular-nums`} />
+              </label>
+            )}
             <label className={label}>
               {t('voucher.type')}
               <select value={type} onChange={(e) => setType(e.target.value as VoucherType)} className={input}>
@@ -111,6 +204,32 @@ export default function VouchersPage() {
               {t('voucher.until')}
               <input type="date" required value={until} onChange={(e) => setUntil(e.target.value)} className={input} />
             </label>
+            <label className={label}>
+              {t('voucher.from')}
+              <input type="date" value={from} max={until} onChange={(e) => setFrom(e.target.value)} className={input} />
+            </label>
+            <label className={label}>
+              {t('voucher.maxUses')}
+              <input type="number" min={0} value={maxUses} onChange={(e) => setMaxUses(Math.max(0, parseInt(e.target.value) || 0))} className={`${input} w-28 tabular-nums`} />
+            </label>
+            <label className={label}>
+              {t('voucher.frame')}
+              <select value={frameId} onChange={(e) => setFrameId(e.target.value)} className={input}>
+                <option value="">{t('voucher.anyFrame')}</option>
+                {frames.map((f) => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className={label}>
+              {t('photobox.location')}
+              <select value={outletId} onChange={(e) => setOutletId(e.target.value)} className={input}>
+                <option value="">{t('voucher.allPlaces')}</option>
+                {outlets.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+            </label>
             <label className={`${label} flex-1 min-w-[220px]`}>
               {t('voucher.note')}
               <input value={note} onChange={(e) => setNote(e.target.value)} className={input} />
@@ -128,13 +247,42 @@ export default function VouchersPage() {
         </form>
       )}
 
-      {vouchers.length === 0 ? (
+      {!creating && (
+        <div className="flex flex-wrap items-center gap-2 py-5">
+          {STATUS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={tab === k}
+              onClick={() => setTab(k)}
+              className={`h-10 px-4 rounded text-[15px] cursor-pointer ${tab === k ? 'bg-ink text-paper font-medium' : 'border border-paper-control hover:bg-paper-surface'}`}
+            >
+              {t(`voucher.s.${k}`)} <span className="tabular-nums opacity-70">{count(k)}</span>
+            </button>
+          ))}
+          <label className="relative ml-auto">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('photobox.search')} className={`${input} pl-9 w-48`} />
+          </label>
+          {outlets.length > 1 && (
+            <select value={place} onChange={(e) => setPlace(e.target.value)} aria-label={t('photobox.location')} className={input}>
+              <option value="">{t('voucher.allPlaces')}</option>
+              {outlets.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+
+      {shown.length === 0 ? (
         <p className="py-6 text-[16px] text-muted">{t('voucher.none')}</p>
       ) : (
         <ul className="divide-y divide-paper-line">
-          {vouchers.map((v) => {
-            const expired = Boolean(v.validUntil) && v.validUntil < today;
-            const state = expired ? t('voucher.expired') : v.isActive ? t('voucher.on') : t('voucher.off');
+          {shown.map((v) => {
+            const st = voucherStatus(v, today);
+            const expired = st !== 'active';
+            const state = t(`voucher.s.${st}`);
             return (
               <li key={v.code} className="py-4 flex flex-wrap items-center gap-4">
                 <div className="flex-1 min-w-[200px]">
@@ -142,10 +290,10 @@ export default function VouchersPage() {
                     {v.code}
                     <span className={`ml-3 text-[14px] font-normal ${v.isActive && !expired ? 'text-positive' : 'text-muted'}`}>{state}</span>
                   </p>
-                  <p className="text-[15px] text-muted mt-1">{v.description || describe(v)}</p>
+                  <p className="text-[15px] text-muted mt-1">{[v.description || describe(v), frameName(v.frameId), outlets.find((o) => o.id === v.outletId)?.name].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="text-right text-[15px] tabular-nums">
-                  <p>{t('voucher.used', { n: v.usageCount })}</p>
+                  <p>{v.maxUses ? `${v.usageCount}/${v.maxUses}` : t('voucher.used', { n: v.usageCount })}</p>
                   <p className="text-[14px] text-muted">{v.validUntil}</p>
                 </div>
                 <button

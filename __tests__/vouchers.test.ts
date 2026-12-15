@@ -1,6 +1,6 @@
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkVoucher, discountFor, normalizeCode, todayKey, toOwnerVoucher, voucherDocId } from '../src/lib/booth/vouchers.ts';
+import { checkVoucher, discountFor, makeCodes, normalizeCode, todayKey, toOwnerVoucher, voucherDocId, voucherStatus } from '../src/lib/booth/vouchers.ts';
 
 const base = { description: '', isActive: true, usageCount: 0, validUntil: '2026-12-31' };
 const list = [
@@ -45,4 +45,36 @@ describe('vouchers', () => {
     assert.equal(normalizeCode(' a b '), 'AB');
     assert.equal(todayKey(new Date(2026, 0, 5)), '2026-01-05');
   });
+});
+
+
+const vbase = { code: 'A', type: 'percentage' as const, value: 10, description: '', validUntil: '2026-12-31', isActive: true, usageCount: 0 };
+
+test('voucher status: off, expired, scheduled, used up, active', () => {
+  const today = '2026-12-15';
+  assert.equal(voucherStatus(vbase, today), 'active');
+  assert.equal(voucherStatus({ ...vbase, isActive: false, validUntil: '2020-01-01' }, today), 'off');
+  assert.equal(voucherStatus({ ...vbase, validUntil: '2026-12-14' }, today), 'expired');
+  assert.equal(voucherStatus({ ...vbase, validFrom: '2026-12-16' }, today), 'scheduled');
+  assert.equal(voucherStatus({ ...vbase, maxUses: 3, usageCount: 3 }, today), 'used');
+  assert.equal(voucherStatus({ ...vbase, maxUses: 0, usageCount: 99 }, today), 'active');
+});
+
+test('a voucher is refused before its start, after its uses, and at another outlet', () => {
+  const today = '2026-12-15';
+  assert.deepEqual(checkVoucher([{ ...vbase, validFrom: '2026-12-16' }], 'a', 1000, today), { valid: false, reason: 'early' });
+  assert.deepEqual(checkVoucher([{ ...vbase, maxUses: 1, usageCount: 1 }], 'a', 1000, today), { valid: false, reason: 'used' });
+  assert.deepEqual(checkVoucher([{ ...vbase, outletId: 'x1' }], 'a', 1000, today, { outletId: 'x2' }), { valid: false, reason: 'place' });
+  assert.equal(checkVoucher([{ ...vbase, outletId: 'x1' }], 'a', 1000, today, { outletId: 'x1' }).valid, true);
+});
+
+test('bulk codes are unique, prefixed, capped at 500, and skip taken ones', () => {
+  const codes = makeCodes('promo', 200, ['PROMO-AAAAA']);
+  assert.equal(codes.length, 200);
+  assert.equal(new Set(codes).size, 200);
+  assert.ok(codes.every((c) => /^PROMO-[A-Z2-9]{5}$/.test(c)));
+  assert.equal(makeCodes('x', 9999).length, 500);
+  assert.equal(makeCodes('', 3).every((c) => /^[A-Z2-9]{5}$/.test(c)), true);
+  // A random source that always repeats cannot loop forever.
+  assert.equal(makeCodes('z', 5, [], () => 0).length, 1);
 });
