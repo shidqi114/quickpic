@@ -167,3 +167,19 @@ git status
    - The working tree must be clean with zero uncommitted or dangling changes before any task is certified as complete.
 3. **Hardware Daemon & Cloud Fallbacks:**
    - Always maintain simulated fallback paths in client and API routes so physical kiosks and local tests never crash if hardware devices or cloud networks are temporarily offline.
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on shidqi114/quickpic, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-label vocabulary. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context. See `docs/agents/domain.md`.
