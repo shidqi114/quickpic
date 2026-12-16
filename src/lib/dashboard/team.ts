@@ -136,3 +136,8 @@ export function userProblem(
   if (!roleIds.includes(form.role)) return 'role';
   return null;
 }
+
+/** A user's sessions: the ones where their PIN skipped the payment, newest first. */
+export function userHistory<T extends { staffId?: string; at: number }>(txs: T[], userId: string): T[] {
+  return txs.filter((x) => x.staffId === userId).sort((a, b) => b.at - a.at);
+}

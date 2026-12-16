@@ -1,7 +1,7 @@
 // Team members and invites. Pure module: unit tests import it directly.
 
-export type MemberRole = 'admin' | 'staff';
-export const MEMBER_ROLES: MemberRole[] = ['admin', 'staff'];
+/** 'admin', 'staff', or the id of a role the owner made (starts with r_). */
+export type MemberRole = string;
 
 /** An invite waits under the invited email until that person creates an account. */
 export interface Invite {
@@ -26,7 +26,7 @@ export function isEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-const isRole = (r: unknown): r is MemberRole => r === 'admin' || r === 'staff';
+const isRole = (r: unknown): r is MemberRole => r === 'admin' || r === 'staff' || (typeof r === 'string' && /^r_[a-z0-9]+$/.test(r));
 
 export function toInvite(raw: Record<string, unknown>): Invite | null {
   const email = typeof raw.email === 'string' ? normalizeEmail(raw.email) : '';

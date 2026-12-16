@@ -1,7 +1,7 @@
 // Who may open which dashboard page.
 // Pure module: unit tests import it directly.
 
-export type DashRole = 'owner' | 'admin' | 'staff';
+export type DashRole = 'owner' | 'admin' | 'staff' | 'custom';
 
 export type NavKey =
   | 'home'
@@ -55,12 +55,19 @@ export function dashRole(profile: ProfileLike | null | undefined): DashRole | nu
   if (!profile.ownerId) return 'owner';
   if (profile.role === 'admin') return 'admin';
   if (profile.role === 'staff') return 'staff';
+  if (typeof profile.role === 'string' && /^r_[a-z0-9]+$/.test(profile.role)) return 'custom';
   return null;
 }
 
-export function navFor(role: DashRole | null) {
+/** Pages Staff opens until the owner changes them. */
+export const STAFF_PAGES = STAFF;
+
+/** `pages` are the role's pages; Staff falls back to its default, a custom role to none. */
+export function navFor(role: DashRole | null, pages?: NavKey[]) {
   if (!role) return [];
-  return role === 'staff' ? NAV.filter((n) => STAFF.includes(n.key)) : NAV;
+  if (role === 'owner' || role === 'admin') return NAV;
+  const allowed = pages ?? (role === 'staff' ? STAFF : []);
+  return NAV.filter((n) => allowed.includes(n.key));
 }
 
 /** Matches a pathname under /dashboard to its sidebar item. */
@@ -72,9 +79,10 @@ export function navKeyOf(pathname: string, base = '/dashboard'): NavKey | null {
   return hit[0]?.key ?? null;
 }
 
-export function canOpen(role: DashRole | null, pathname: string, base = '/dashboard'): boolean {
+export function canOpen(role: DashRole | null, pathname: string, base = '/dashboard', pages?: NavKey[]): boolean {
   if (!role) return false;
-  if (role !== 'staff') return true;
+  if (role === 'owner' || role === 'admin') return true;
+  const allowed = pages ?? (role === 'staff' ? STAFF : []);
   const key = navKeyOf(pathname, base);
-  return key !== null && STAFF.includes(key);
+  return key !== null && allowed.includes(key);
 }

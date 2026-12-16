@@ -1,46 +1,30 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, EyeOff, RefreshCw, Search } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { Eye, EyeOff, History, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/dashboard/PageHeader';
+import { useRoleLabel } from '@/components/dashboard/RolesDialog';
 import { useDashT } from '@/lib/dashStrings';
-import { currentOwnerId } from '@/lib/owner';
-import { getCachedUser } from '@/lib/firebase';
-import { listInvites, listMembers } from '@/lib/dashboard/memberRepo';
-import { listStaff } from '@/lib/booth/staffRepo';
-import { ADMIN, STAFF, mergeTeam, searchUsers, type TeamUser } from '@/lib/dashboard/team';
+import { dashboardHref } from '@/lib/routes';
+import { ADMIN, searchUsers } from '@/lib/dashboard/team';
+import { removeUser } from '@/lib/dashboard/teamRepo';
+import { useTeam } from '@/lib/dashboard/useTeam';
 
 const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
-const ROLES = [ADMIN, STAFF];
+const icon = 'w-10 h-10 rounded border border-paper-control grid place-items-center cursor-pointer hover:bg-paper-surface';
 
 export default function UsersPage() {
   const { t } = useDashT();
-  const [users, setUsers] = useState<TeamUser[]>([]);
+  const roleLabel = useRoleLabel();
+  const { users, roles, ownerId, reload } = useTeam();
   const [tab, setTab] = useState(ADMIN);
   const [q, setQ] = useState('');
   const [shown, setShown] = useState<string[]>([]);
 
-  const load = useCallback(async () => {
-    const ownerId = currentOwnerId();
-    const me = getCachedUser();
-    const [members, invites, records] = await Promise.all([listMembers(ownerId), listInvites(ownerId), listStaff(ownerId)]);
-    const isOwner = !me?.ownerId;
-    setUsers(
-      mergeTeam({
-        owner: isOwner && me?.email ? { uid: me.uid, email: me.email } : null,
-        members,
-        invites,
-        records: records.map((r) => ({ userId: r.userId, email: r.email, roleId: r.roleId, pin: r.pin, canBypass: r.canBypass, createdAt: r.createdAt })),
-      })
-    );
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   const found = useMemo(() => searchUsers(users, q), [users, q]);
-  const rows = found.filter((u) => u.role === tab);
+  const current = roles.some((r) => r.id === tab) ? tab : ADMIN;
+  const rows = found.filter((u) => u.role === current);
   const count = (r: string) => users.filter((u) => u.role === r).length;
 
   return (
@@ -51,23 +35,26 @@ export default function UsersPage() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('users.search')} aria-label={t('users.search')} className={`${input} w-full pl-9`} />
         </label>
-        <button type="button" onClick={() => void load()} aria-label={t('users.refresh')} title={t('users.refresh')} className="w-10 h-10 rounded border border-paper-control grid place-items-center cursor-pointer hover:bg-paper-surface">
+        <button type="button" onClick={() => void reload()} aria-label={t('users.refresh')} title={t('users.refresh')} className={icon}>
           <RefreshCw className="w-4 h-4" />
         </button>
+        <Link href={`${dashboardHref('/users/new')}?role=${current}`} className="ml-auto h-10 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium inline-flex items-center gap-2">
+          <Plus className="w-4 h-4" /> {t('users.add')}
+        </Link>
       </div>
 
       <div role="tablist" className="flex gap-6 mt-4 border-b border-paper-line">
-        {ROLES.map((r) => (
+        {roles.map((r) => (
           <button
-            key={r}
+            key={r.id}
             type="button"
             role="tab"
-            aria-selected={tab === r}
-            onClick={() => setTab(r)}
-            className={`h-11 inline-flex items-center gap-2 text-[16px] cursor-pointer -mb-px border-b-2 ${tab === r ? 'border-accent text-ink font-medium' : 'border-transparent text-muted hover:text-ink'}`}
+            aria-selected={current === r.id}
+            onClick={() => setTab(r.id)}
+            className={`h-11 inline-flex items-center gap-2 text-[16px] cursor-pointer -mb-px border-b-2 ${current === r.id ? 'border-accent text-ink font-medium' : 'border-transparent text-muted hover:text-ink'}`}
           >
-            {t(`users.${r}`)}
-            <span className="min-w-6 h-6 px-2 rounded-full bg-paper-surface text-[13px] grid place-items-center tabular-nums">{count(r)}</span>
+            {roleLabel(r)}
+            <span className="min-w-6 h-6 px-2 rounded-full bg-paper-surface text-[13px] grid place-items-center tabular-nums">{count(r.id)}</span>
           </button>
         ))}
       </div>
@@ -78,6 +65,7 @@ export default function UsersPage() {
             <th className="py-3 pr-4 font-medium">{t('staff.userId')}</th>
             <th className="py-3 pr-4 font-medium">{t('staff.pin')}</th>
             <th className="py-3 pr-4 font-medium">{t('staff.bypass')}</th>
+            <th />
           </tr>
         </thead>
         <tbody className="divide-y divide-paper-line">
@@ -103,12 +91,37 @@ export default function UsersPage() {
                   )}
                 </td>
                 <td className="py-3 pr-4 text-[15px]">{u.canBypass ? t('photobox.on') : t('photobox.off')}</td>
+                <td className="py-3">
+                  <div className="flex justify-end gap-2">
+                    <Link href={dashboardHref(`/users/${u.userId}/history`)} aria-label={t('users.history')} title={t('users.history')} className={icon}>
+                      <History className="w-4 h-4" />
+                    </Link>
+                    <Link href={dashboardHref(`/users/${u.userId}`)} aria-label={t('common.edit')} title={t('common.edit')} className={icon}>
+                      <Pencil className="w-4 h-4" />
+                    </Link>
+                    {!u.isOwner && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!confirm(t('users.confirmDelete', { name: u.userId }))) return;
+                          await removeUser(ownerId, u);
+                          await reload();
+                        }}
+                        aria-label={t('users.delete')}
+                        title={t('users.delete')}
+                        className={`${icon} text-negative`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </td>
               </tr>
             );
           })}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={3} className="py-8 text-[15px] text-muted">{t('common.soon')}</td>
+              <td colSpan={4} className="py-8 text-[15px] text-muted">{t('common.soon')}</td>
             </tr>
           )}
         </tbody>

@@ -27,6 +27,8 @@ import { canOpen, dashRole, navFor, navKeyOf, type NavKey } from '@/lib/dashboar
 import { useDashT } from '@/lib/dashStrings';
 import { setOperatorLang } from '@/lib/operatorLang';
 import { dashboardHref, DASHBOARD_PATH } from '@/lib/routes';
+import { listRoles } from '@/lib/dashboard/rolesRepo';
+import { pagesOf } from '@/lib/dashboard/roles';
 import { SignInForm } from './SignInForm';
 
 const ICONS: Record<NavKey, LucideIcon> = {
@@ -52,6 +54,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { t, lang } = useDashT();
   const pathname = usePathname() || DASHBOARD_PATH;
   const [user, setUser] = useState<UserProfile | null | undefined>(undefined);
+  const [pages, setPages] = useState<NavKey[] | undefined>(undefined);
 
   useEffect(() => {
     // Without Firebase (local dev, offline demo) the demo owner signs in.
@@ -61,6 +64,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     }
     return subscribeToAuth(setUser);
   }, []);
+
+  // Staff and custom roles open the pages their role lists.
+  useEffect(() => {
+    if (!user?.ownerId || !user.role || user.role === 'admin') return;
+    let live = true;
+    void listRoles(user.ownerId).then((rs) => live && setPages(pagesOf(rs, user.role)));
+    return () => {
+      live = false;
+    };
+  }, [user]);
 
   if (user === undefined) return <main className="min-h-screen bg-paper" />;
   if (user === null) return <SignInForm onSignedIn={setUser} />;
@@ -84,8 +97,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  if (role === 'custom' && !pages) return <main className="min-h-screen bg-paper" />;
   const active = navKeyOf(pathname, DASHBOARD_PATH);
-  const items = navFor(role);
+  const items = navFor(role, pages);
 
   return (
     <div className="min-h-screen md:h-screen md:overflow-hidden bg-paper text-ink font-display md:grid md:grid-cols-[200px_1fr] lg:grid-cols-[232px_1fr]">
@@ -143,7 +157,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </aside>
       <main className="min-w-0 md:h-screen md:overflow-y-auto md:overscroll-contain [scrollbar-width:thin] [scrollbar-color:var(--color-paper-control)_transparent]">
         <div className="max-w-7xl mx-auto px-5 md:px-6 lg:px-10 py-8">
-          {canOpen(role, pathname, DASHBOARD_PATH) ? children : <p className="text-[18px]">{t('auth.pageDenied')}</p>}
+          {canOpen(role, pathname, DASHBOARD_PATH, pages) ? children : <p className="text-[18px]">{t('auth.pageDenied')}</p>}
         </div>
       </main>
     </div>

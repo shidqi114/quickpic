@@ -216,7 +216,7 @@ async function loadProfile(fbUser: FirebaseUser, email = ''): Promise<UserProfil
         const inviteRef = doc(db, 'invites', profile.email.trim().toLowerCase());
         const invite = await getDoc(inviteRef).catch(() => null);
         const data = invite?.exists() ? invite.data() : null;
-        if (data && typeof data.ownerId === 'string' && (data.role === 'admin' || data.role === 'staff')) {
+        if (data && typeof data.ownerId === 'string' && typeof data.role === 'string' && /^(admin|staff|r_[a-z0-9]+)$/.test(data.role)) {
           profile.ownerId = data.ownerId;
           profile.role = data.role;
         }

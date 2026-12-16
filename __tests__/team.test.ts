@@ -78,3 +78,51 @@ test('problems: id, taken, pin, email, role', () => {
   assert.equal(userProblem({ ...ok, email: 'RINA@x.com' }, others, roles), 'emailTaken');
   assert.equal(userProblem({ ...ok, role: 'ghost' }, others, roles), 'role');
 });
+
+import { canOpen, dashRole, navFor } from '../src/lib/dashboard/access.ts';
+import { toInvite } from '../src/lib/dashboard/members.ts';
+import { roleProblem, toRole, withBuiltins, newRoleId } from '../src/lib/dashboard/roles.ts';
+import { userHistory } from '../src/lib/dashboard/team.ts';
+
+test('a custom role opens exactly its pages', () => {
+  assert.equal(dashRole({ role: 'r_ab12cd34', ownerId: 'o' }), 'custom');
+  assert.equal(dashRole({ role: 'operator', ownerId: 'o' }), null);
+  assert.deepEqual(navFor('custom', ['income', 'gallery']).map((n) => n.key), ['income', 'gallery']);
+  assert.deepEqual(navFor('custom'), []);
+  assert.equal(canOpen('custom', '/dashboard/income', '/dashboard', ['income']), true);
+  assert.equal(canOpen('custom', '/dashboard/users', '/dashboard', ['income']), false);
+});
+
+test('Staff can be edited and falls back to gallery and bypass', () => {
+  assert.deepEqual(navFor('staff', ['frames']).map((n) => n.key), ['frames']);
+  assert.deepEqual(navFor('staff').map((n) => n.key), ['gallery', 'bypass']);
+});
+
+test('invites accept custom role ids', () => {
+  assert.equal(toInvite({ email: 'a@b.co', ownerId: 'o', role: 'r_ab12cd34' })?.role, 'r_ab12cd34');
+  assert.equal(toInvite({ email: 'a@b.co', ownerId: 'o', role: 'boss' }), null);
+});
+
+test('roles: Admin first and locked to every page, Staff default, custom by creation', () => {
+  const stored = [toRole({ roleId: 'r_bbbbbbbb', name: 'Cashier', pages: ['income', 'nope'], createdAt: 5 })!, toRole({ roleId: 'r_aaaaaaaa', name: 'Auditor', pages: [], createdAt: 2 })!];
+  const roles = withBuiltins(stored);
+  assert.deepEqual(roles.map((r) => r.id), ['admin', 'staff', 'r_aaaaaaaa', 'r_bbbbbbbb']);
+  assert.equal(roles[0].pages.length, 15);
+  assert.deepEqual(roles[3].pages, ['income']);
+  assert.equal(toRole({ roleId: 'admin' }), null);
+  assert.match(newRoleId(), /^r_[a-z0-9]{8}$/);
+  assert.equal(roleProblem('', []), 'name');
+  assert.equal(roleProblem('cashier ', ['Cashier']), 'nameTaken');
+  assert.equal(roleProblem('Boss', ['Cashier']), null);
+});
+
+test('history lists only that user’s sessions, newest first', () => {
+  const tx = [{ at: 1, staffId: 'rina' }, { at: 3, staffId: 'rina' }, { at: 2, staffId: 'dewa' }, { at: 4 }];
+  assert.deepEqual(userHistory(tx, 'rina').map((x) => x.at), [3, 1]);
+  assert.deepEqual(userHistory(tx, 'nobody'), []);
+});
+
+test('a deleted Staff role stays gone', () => {
+  const roles = withBuiltins([toRole({ roleId: 'staff', deleted: true, pages: [] })!]);
+  assert.deepEqual(roles.map((r) => r.id), ['admin']);
+});

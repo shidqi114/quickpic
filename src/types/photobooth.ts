@@ -259,7 +259,8 @@ export interface BoothSettings {
 // Schema: users/{userId} -> outlets/{outletId} -> events/{eventId}
 // ============================================================================
 
-export type UserRole = 'owner' | 'operator' | 'admin' | 'staff';
+/** Or the id of a role the owner made (r_…). */
+export type UserRole = 'owner' | 'operator' | 'admin' | 'staff' | (string & {});
 
 export interface UserProfile {
   uid: string;

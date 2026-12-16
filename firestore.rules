@@ -54,7 +54,7 @@ service cloud.firestore {
       allow list: if manages(resource.data.ownerId);
       allow create, update: if runs(request.resource.data.ownerId)
         && request.resource.data.email == email
-        && request.resource.data.role in ['admin', 'staff'];
+        && request.resource.data.role.matches('admin|staff|r_[a-z0-9]+');
       allow delete: if runs(resource.data.ownerId) || (isAuthenticated() && myEmail() == email);
     }
 
@@ -77,7 +77,7 @@ service cloud.firestore {
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'role']))
         || (request.auth.uid != userId && runs(resource.data.ownerId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
-          && request.resource.data.role in ['admin', 'staff', 'removed'])
+          && request.resource.data.role.matches('admin|staff|removed|r_[a-z0-9]+'))
         || ('role' in request.auth.token && request.auth.token.role == 'admin');
       allow delete: if 'role' in request.auth.token && request.auth.token.role == 'admin';
 
@@ -154,6 +154,13 @@ service cloud.firestore {
     // Link-in-Bio pages: public to read. The page name is the document id, so it is taken once.
     match /bioPages/{slug} {
       allow get, list: if true;
+      allow create: if runs(request.resource.data.ownerId);
+      allow update, delete: if runs(resource.data.ownerId);
+    }
+
+    // Roles the owner made: a name and the dashboard pages it opens. The owner's team reads; owner and admins write.
+    match /roles/{roleId} {
+      allow read: if manages(resource.data.ownerId);
       allow create: if runs(request.resource.data.ownerId);
       allow update, delete: if runs(resource.data.ownerId);
     }

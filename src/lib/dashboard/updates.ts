@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-16',
+    title: { en: 'Users and roles', id: 'Pengguna dan peran' },
+    body: {
+      en: 'Everyone on the team is now one user with an email, User ID, PIN and role. Each user has an edit page and a history of bypassed sessions. Add your own roles and pick the pages each can open.',
+      id: 'Semua orang di tim kini satu pengguna dengan email, User ID, PIN, dan peran. Tiap pengguna punya halaman ubah dan riwayat sesi bypass. Buat peran sendiri dan pilih halaman yang boleh dibuka.',
+    },
+  },
+  {
+    date: '2026-12-16',
     title: { en: 'Location and templates per photobox', id: 'Lokasi dan template per photobox' },
     body: {
       en: 'Type each photobox’s location on its edit page. Events are now templates, managed from the same page. Home, finance and vouchers use these locations.',
