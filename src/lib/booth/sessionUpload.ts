@@ -3,6 +3,7 @@
 import type { ExtendedPhotoSession } from '@/lib/firebase';
 import { savePhotoSession } from '@/lib/firebase';
 import type { SessionAsset } from '@/types/photobooth';
+import { authHeader, safeSegment } from '@/lib/authHeader';
 import {
   applyAssets,
   assetName,
@@ -34,7 +35,7 @@ async function post(path: string, body: unknown): Promise<{ url?: string; public
   try {
     const res = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => null);
@@ -57,7 +58,8 @@ export async function uploadSession(
   boothId: string | undefined,
   retentionDays: number,
 ): Promise<UploadOutcome> {
-  const folder = `quickpic/${input.eventId || 'default'}/${input.id}`;
+  // The server adds the Owner's own folder in front.
+  const folder = `${safeSegment(input.eventId || '')}/${safeSegment(input.id, 'session')}`;
   const expiry = expiryTag(input.createdAt, retentionDays);
   const assets: SessionAsset[] = [...(input.assets || [])];
   let session = { ...input, expiresAt: expiresAt(input.createdAt, retentionDays) };

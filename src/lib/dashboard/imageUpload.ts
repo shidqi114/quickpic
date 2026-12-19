@@ -1,3 +1,5 @@
+import { authHeader } from '@/lib/authHeader';
+
 /** Reads an image file, shrinks it to `max` px on the long side, and returns a data URL. */
 export async function shrinkImage(file: File, max: number, type: 'image/png' | 'image/jpeg'): Promise<string> {
   const url = URL.createObjectURL(file);
@@ -22,8 +24,9 @@ export async function uploadDataUrl(data: string, folder: string, tags: string[]
   try {
     const res = await fetch('/api/upload', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: data, folder, tags }),
+      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+      // The server files it under the Owner's own brand folder.
+      body: JSON.stringify({ image: data, folder: folder === 'quickpic_brand' ? '' : folder, tags }),
     });
     const json = (await res.json()) as { url?: string | null };
     if (json.url) return json.url;

@@ -1,3 +1,5 @@
+import { authHeader, safeSegment } from '@/lib/authHeader';
+
 export interface CloudinaryUploadResult {
   url: string;
   publicId?: string;
@@ -67,11 +69,11 @@ export async function uploadToCloudinary(
 
     const res = await fetch(uploadEndpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
       body: JSON.stringify({
         image: base64DataUrl,
-        folder: `quickpic/${eventId || 'default'}`,
-        publicId: sessionId,
+        folder: safeSegment(eventId || ''),
+        publicId: safeSegment(sessionId, 'session'),
       }),
     });
 
