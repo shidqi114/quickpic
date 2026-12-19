@@ -30,7 +30,7 @@ on:
     types: [published]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows-installer:
@@ -38,7 +38,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup NSIS Compiler
         shell: powershell
@@ -71,7 +71,7 @@ jobs:
           Get-ChildItem -Path hardware-daemon\*.exe
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-installer
           path: hardware-daemon/*.exe
@@ -79,20 +79,24 @@ jobs:
           retention-days: 7
 
   publish-release:
+    permissions:
+      contents: write
     name: Publish Release
     needs: [build-windows-installer]
     if: always() && !cancelled() && needs.build-windows-installer.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Determine Release Tag
         id: release_info
         shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
         run: |
-          if [ -n "${{ inputs.tag_name }}" ]; then
-            TAG="${{ inputs.tag_name }}"
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
           elif [ "${{ startsWith(github.ref, 'refs/tags/daemon-v') }}" = "true" ]; then
             TAG="${GITHUB_REF#refs/tags/}"
           elif [ "${{ startsWith(github.ref, 'refs/tags/v') }}" = "true" ]; then
@@ -101,11 +105,12 @@ jobs:
             TAG="daemon-v2.0.0"
           fi
 
+          if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]{1,64}$'; then echo "Bad tag name"; exit 1; fi
           echo "tag_name=${TAG}" >> $GITHUB_OUTPUT
           echo "Release Tag: ${TAG}"
 
       - name: Download All Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: release-artifacts
 
@@ -119,7 +124,7 @@ jobs:
 
       - name: Create or Update GitHub Release
         if: success() && (hashFiles('release-files/*') != '')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.release_info.outputs.tag_name }}
           name: "QuickPic Hardware Daemon ${{ steps.release_info.outputs.tag_name }}"

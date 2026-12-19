@@ -1,5 +1,6 @@
 'use client';
 
+import { trustedImageUrl } from '@/lib/safeUrl';
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { getPhotoSession as getFirebasePhotoSession } from '@/lib/firebase';
@@ -107,7 +108,7 @@ export default function GuestGalleryPage() {
   const params = useParams();
   const searchParams = useSearchParams();
   const id = typeof params?.id === 'string' ? params.id : '';
-  const queryImg = searchParams?.get('img') || '';
+  const queryImg = trustedImageUrl(searchParams?.get('img'));
 
   const [session, setSession] = useState<PhotoSession | null>(null);
   const [look, setLook] = useState<SharingLook | null>(null);
@@ -156,11 +157,8 @@ export default function GuestGalleryPage() {
       return;
     }
 
-    const isDirectImage = Boolean(
-      queryImg ||
-      (id && (id.startsWith('http') || id.includes('cloudinary') || id.includes('res.cloudinary.com')))
-    );
-    const directUrl = queryImg || (id && (id.startsWith('http') || id.includes('cloudinary')) ? id : '');
+    const directUrl = queryImg || trustedImageUrl(id);
+    const isDirectImage = Boolean(directUrl);
 
     // Immediately instantiate fallback session if direct image or cloudinary URL is provided
     if (directUrl) {
@@ -370,9 +368,9 @@ export default function GuestGalleryPage() {
 
   const header = (
     <header className="grid gap-1">
-      {look?.logoUrl ? (
+      {trustedImageUrl(look?.logoUrl, true) ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={look.logoUrl} alt="" className="h-8 w-auto object-contain justify-self-start" />
+        <img src={trustedImageUrl(look?.logoUrl, true)} alt="" className="h-8 w-auto object-contain justify-self-start" />
       ) : (
         <span className="text-[18px] font-semibold tracking-tight">{copy.footer}</span>
       )}

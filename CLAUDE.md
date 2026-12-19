@@ -12,7 +12,7 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
 - **Physical Kiosk First:** Designed to run on physical touchscreen kiosks (encapsulated via Electron) paired with real hardware: Canon DSLR cameras (via Canon EDSDK) and DNP dye-sublimation photo printers (DNP DS-RX1HS, QW410, Citizen CY-02).
 - **Dual Operating Modes:**
   - **Event Mode:** Zero-paywall guest experience for private corporate events, weddings, and parties.
-  - **Regular Mode:** Monetized retail experience with simulated QRIS payment and operator PIN bypass (`1144`).
+  - **Regular Mode:** Monetized retail experience with simulated QRIS payment and a Bypass by staff PIN (the Owner sets the PIN; none by default).
 - **Resilient Offline Architecture:** If venue Wi-Fi drops, kiosks buffer sessions and configuration locally in `LocalStorage` without interrupting paying customers.
 
 ---
@@ -63,7 +63,7 @@ The kiosk interface in [`src/app/booth/page.tsx`](file:///Users/fikruhelmi/.gemi
 flowchart TD
     SETUP["1. OPERATOR_SETUP\n(2-Page LumaBooth Wizard)"] --> WELCOME["2. WELCOME\n(Welcoming Screen & Theme)"]
     WELCOME --> CHECK_MODE{"Mode === 'regular'?"}
-    CHECK_MODE -- Yes --> PAY["3. PACKAGE_PAYMENT\n(Simulated QRIS / PIN 1144)"]
+    CHECK_MODE -- Yes --> PAY["3. PACKAGE_PAYMENT\n(Simulated QRIS / staff PIN)"]
     CHECK_MODE -- No (Event Mode) --> CAPTURE["4. CAMERA_SESSION\n(Shutter Countdown & Beeps)"]
     PAY --> CAPTURE
     CAPTURE -.-> RETAKE["Retake Trigger (Tap 'X')\nImmediate Auto-Restart Shutter"] -.-> CAPTURE
@@ -102,7 +102,7 @@ flowchart TD
 │   │   └── api/
 │   │       ├── upload/        # High-speed Cloudinary image upload route
 │   │       ├── hardware/      # DNP print dispatch & status route
-│   │       └── booths/        # Kiosk 6-digit PIN pairing & telemetry heartbeat routes
+│   │       └── booths/        # (removed: pairing now runs through Firestore with a signed-in device)
 │   ├── components/
 │   │   ├── ui/                # Presentational UI atomics (UI Engineer Scope)
 │   │   │   ├── HardwareStatusBar.tsx       # Live camera & DNP ribbon health badge
