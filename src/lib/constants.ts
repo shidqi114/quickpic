@@ -1,6 +1,4 @@
-import { PhotoboothPackage, FrameTemplate, VoucherCode, POSItem } from '@/types/photobooth';
-
-export const STAFF_BYPASS_PIN = '1144';
+import { PhotoboothPackage, FrameTemplate, POSItem } from '@/types/photobooth';
 
 export const PHOTOBOOTH_PACKAGES: PhotoboothPackage[] = [
   {
@@ -120,36 +118,6 @@ export const FRAME_TEMPLATES: FrameTemplate[] = [
       { id: 's3', x: 6, y: 49, width: 42, height: 40, aspectRatio: 4 / 3 },
       { id: 's4', x: 52, y: 49, width: 42, height: 40, aspectRatio: 4 / 3 },
     ],
-  },
-];
-
-export const INITIAL_VOUCHERS: VoucherCode[] = [
-  {
-    code: 'VIPFREE',
-    type: 'free',
-    value: 100,
-    description: '100% Free VIP Pass',
-    validUntil: '2026-12-31',
-    isActive: true,
-    usageCount: 12,
-  },
-  {
-    code: 'DISCOUNT20',
-    type: 'percentage',
-    value: 20,
-    description: '20% OFF Any Package',
-    validUntil: '2026-12-31',
-    isActive: true,
-    usageCount: 45,
-  },
-  {
-    code: 'PROMO10K',
-    type: 'fixed',
-    value: 10000,
-    description: 'Potongan Rp 10.000',
-    validUntil: '2026-12-31',
-    isActive: true,
-    usageCount: 88,
   },
 ];
 

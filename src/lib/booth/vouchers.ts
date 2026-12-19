@@ -97,3 +97,16 @@ export function toOwnerVoucher(raw: Record<string, unknown> & { id: string }): O
 
 /** Doc id per owner, so two owners can both have PROMO10K. */
 export const voucherDocId = (ownerId: string, code: string) => `${ownerId}_${normalizeCode(code)}`;
+
+/** Codes early builds copied into every Owner's list. The repo is public, so anyone can try them. */
+const STARTERS: Pick<VoucherCode, 'code' | 'type' | 'value' | 'description' | 'validUntil'>[] = [
+  { code: 'VIPFREE', type: 'free', value: 100, description: '100% Free VIP Pass', validUntil: '2026-12-31' },
+  { code: 'DISCOUNT20', type: 'percentage', value: 20, description: '20% OFF Any Package', validUntil: '2026-12-31' },
+  { code: 'PROMO10K', type: 'fixed', value: 10000, description: 'Potongan Rp 10.000', validUntil: '2026-12-31' },
+];
+
+/** A starter code still on and exactly as shipped: the Owner never chose it. */
+export const isUntouchedStarter = (v: VoucherCode) =>
+  v.isActive &&
+  !v.validFrom && !v.maxUses && !v.frameId && !v.outletId && !v.location &&
+  STARTERS.some((s) => s.code === v.code && s.type === v.type && s.value === v.value && s.description === v.description && s.validUntil === v.validUntil);

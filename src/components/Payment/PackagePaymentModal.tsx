@@ -6,7 +6,6 @@ import { QRCodeSVG } from 'qrcode.react';
 import { PhotoboothPackage, PaymentDetails, VoucherCode } from '@/types/photobooth';
 import { generateDynamicQRIS } from '@/lib/payments';
 import { checkVoucher, discountFor } from '@/lib/booth/vouchers';
-import { INITIAL_VOUCHERS } from '@/lib/constants';
 import { paymentTotal, rupiah } from '@/lib/booth/pricing';
 import { StaffPinPad } from '@/components/ux/StaffAccess';
 import type { WelcomeLanguage } from '@/types/photobooth';
@@ -32,7 +31,6 @@ const COPY: Record<WelcomeLanguage, {
   extraPrints: string;
   extraPrice: (price: string) => string;
   promoLabel: string;
-  promoPlaceholder: string;
   apply: string;
   voucherOk: (d: string) => string;
   voucherBad: Record<'unknown' | 'off' | 'expired' | 'early' | 'used' | 'place', string>;
@@ -51,7 +49,6 @@ const COPY: Record<WelcomeLanguage, {
     extraPrints: 'Extra prints',
     extraPrice: (p) => `${p} each`,
     promoLabel: 'Promo or voucher code',
-    promoPlaceholder: 'e.g. VIPFREE',
     apply: 'Apply',
     voucherOk: (d) => `Voucher applied${d ? `: ${d}` : ''}`,
     voucherBad: { unknown: 'Code not found', off: 'This code is turned off', expired: 'This code has expired', early: 'This code is not valid yet', used: 'This code has been used up', place: 'This code is not valid here' },
@@ -70,7 +67,6 @@ const COPY: Record<WelcomeLanguage, {
     extraPrints: 'Cetakan tambahan',
     extraPrice: (p) => `${p} per cetakan`,
     promoLabel: 'Kode promo atau voucher',
-    promoPlaceholder: 'contoh: VIPFREE',
     apply: 'Pakai',
     voucherOk: (d) => `Voucher dipakai${d ? `: ${d}` : ''}`,
     voucherBad: { unknown: 'Kode tidak ditemukan', off: 'Kode ini dinonaktifkan', expired: 'Kode ini sudah kedaluwarsa', early: 'Kode ini belum berlaku', used: 'Kode ini sudah habis dipakai', place: 'Kode ini tidak berlaku di sini' },
@@ -123,8 +119,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   const priceText = rupiah;
 
   const handleApplyVoucher = () => {
-    // Owners with no codes of their own yet still take the starter codes.
-    const res = checkVoucher(vouchers?.length ? vouchers : INITIAL_VOUCHERS, voucherCodeInput, baseTotal, undefined, { outletId, location });
+    const res = checkVoucher(vouchers ?? [], voucherCodeInput, baseTotal, undefined, { outletId, location });
     setAppliedVoucher(res.valid ? res.voucher : null);
     setVoucherMessage(res.valid ? copy.voucherOk(res.voucher.description) : copy.voucherBad[res.reason]);
   };
@@ -228,7 +223,6 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
                   type="text"
                   value={voucherCodeInput}
                   onChange={(e) => setVoucherCodeInput(e.target.value.toUpperCase())}
-                  placeholder={copy.promoPlaceholder}
                   className="flex-1 h-12 px-4 rounded border border-stage-line bg-stage-2 text-[18px] tracking-wider placeholder:text-stage-muted/60 focus:outline-2 focus:outline-accent"
                 />
                 <button

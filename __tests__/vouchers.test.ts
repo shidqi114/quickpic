@@ -1,6 +1,6 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkVoucher, discountFor, makeCodes, normalizeCode, todayKey, toOwnerVoucher, voucherDocId, voucherStatus } from '../src/lib/booth/vouchers.ts';
+import { checkVoucher, discountFor, isUntouchedStarter, makeCodes, normalizeCode, todayKey, toOwnerVoucher, voucherDocId, voucherStatus } from '../src/lib/booth/vouchers.ts';
 
 const base = { description: '', isActive: true, usageCount: 0, validUntil: '2026-12-31' };
 const list = [
@@ -12,12 +12,32 @@ const list = [
 ];
 
 describe('vouchers', () => {
-  it('keeps the starter codes working', () => {
+  it('applies free, percent and fixed codes', () => {
     const r = checkVoucher(list, ' discount20 ', 50000, '2026-06-01');
     assert.ok(r.valid);
     assert.equal(r.total, 40000);
     assert.equal((checkVoucher(list, 'vipfree', 50000, '2026-06-01') as { total: number }).total, 0);
     assert.equal((checkVoucher(list, 'PROMO10K', 8000, '2026-06-01') as { total: number }).total, 0);
+  });
+
+  it('refuses every code when the Owner has none', () => {
+    for (const code of ['VIPFREE', 'DISCOUNT20', 'PROMO10K']) assert.deepEqual(checkVoucher([], code, 50000, '2026-06-01'), { valid: false, reason: 'unknown' });
+  });
+
+  it('spots starter codes left exactly as shipped', () => {
+    const vip = { code: 'VIPFREE', type: 'free' as const, value: 100, description: '100% Free VIP Pass', validUntil: '2026-12-31', isActive: true, usageCount: 31 };
+    const d20 = { code: 'DISCOUNT20', type: 'percentage' as const, value: 20, description: '20% OFF Any Package', validUntil: '2026-12-31', isActive: true, usageCount: 45 };
+    const p10 = { code: 'PROMO10K', type: 'fixed' as const, value: 10000, description: 'Potongan Rp 10.000', validUntil: '2026-12-31', isActive: true, usageCount: 88 };
+    assert.ok(isUntouchedStarter(vip));
+    assert.ok(isUntouchedStarter(d20));
+    assert.ok(isUntouchedStarter(p10));
+    assert.equal(isUntouchedStarter({ ...vip, isActive: false }), false);
+    assert.equal(isUntouchedStarter({ ...vip, validUntil: '2027-03-01' }), false);
+    assert.equal(isUntouchedStarter({ ...d20, value: 25 }), false);
+    assert.equal(isUntouchedStarter({ ...p10, description: 'Flyer promo' }), false);
+    assert.equal(isUntouchedStarter({ ...p10, outletId: 'gi-01' }), false);
+    assert.equal(isUntouchedStarter({ ...vip, maxUses: 50 }), false);
+    assert.equal(isUntouchedStarter({ ...vip, code: 'VIPFREE2' }), false);
   });
 
   it('rejects unknown, paused and expired codes', () => {

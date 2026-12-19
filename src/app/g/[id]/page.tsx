@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
-import { getPhotoSession as getSupabasePhotoSession, getLocalSessions as getSupabaseLocalSessions } from '@/lib/supabase/client';
 import { getPhotoSession as getFirebasePhotoSession } from '@/lib/firebase';
 import { PhotoSession, WelcomeLanguage } from '@/types/photobooth';
 import Link from 'next/link';
@@ -204,31 +203,17 @@ export default function GuestGalleryPage() {
           }
         }
 
-        // Source 2: Cloud Fallback
-        if (!foundSession && id) {
+        // Source 2: Offline LocalStorage Cache
+        if (!foundSession && id && typeof window !== 'undefined') {
           try {
-            foundSession = await getSupabasePhotoSession(id);
-          } catch (cloudErr) {
-            console.warn(`[Gallery] Cloud fetch attempt ${attempt} failed:`, cloudErr);
-          }
-        }
-
-        // Source 3: Offline LocalStorage Cache
-        if (!foundSession && id) {
-          const localSupa = getSupabaseLocalSessions();
-          if (localSupa && localSupa[id]) {
-            foundSession = localSupa[id];
-          } else if (typeof window !== 'undefined') {
-            try {
-              const raw = localStorage.getItem('quickpic_sessions_cache');
-              if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed[id]) {
-                  foundSession = parsed[id];
-                }
+            const raw = localStorage.getItem('quickpic_sessions_cache');
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed[id]) {
+                foundSession = parsed[id];
               }
-            } catch {}
-          }
+            }
+          } catch {}
         }
 
         if (foundSession) {

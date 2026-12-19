@@ -1,11 +1,10 @@
 import { stripUndefined, withFallback } from '@/lib/cloud';
-import { INITIAL_VOUCHERS } from '@/lib/constants';
-import { toOwnerVoucher, voucherDocId, type OwnerVoucher } from './vouchers';
+import { isUntouchedStarter, toOwnerVoucher, voucherDocId, type OwnerVoucher } from './vouchers';
 import { ownerDocs } from './ownerDocs';
 import type { LocalPairing } from './pairing';
 
 const docs = ownerDocs<OwnerVoucher>('vouchers', toOwnerVoucher);
-const SEEDED = (ownerId: string) => `quickpic_vouchers_seeded_${ownerId}`;
+const RETIRED = (ownerId: string) => `quickpic_vouchers_retired_${ownerId}`;
 
 export async function saveVoucher(v: OwnerVoucher) {
   const { ownerId, ...rest } = v;
@@ -16,15 +15,17 @@ export async function deleteVoucher(ownerId: string, code: string) {
   await withFallback((s) => s.remove(`vouchers/${voucherDocId(ownerId, code)}`));
 }
 
-/** The first visit copies the starter codes in, so codes already printed on flyers keep working. */
+/** Switches off untouched starter codes once per browser, so an Owner who turns one back on keeps it. */
 export async function listVouchers(ownerId: string): Promise<OwnerVoucher[]> {
-  const read = async () =>
-    docs.parseAll((await withFallback((s) => s.list<Record<string, unknown>>('vouchers', [['ownerId', ownerId]]))).result);
+  const read = async () => docs.parseAll((await withFallback((s) => s.list<Record<string, unknown>>('vouchers', [['ownerId', ownerId]]))).result);
   let list = await read();
-  if (list.length === 0 && typeof window !== 'undefined' && !localStorage.getItem(SEEDED(ownerId))) {
-    await Promise.all(INITIAL_VOUCHERS.map((v) => saveVoucher({ ...v, ownerId })));
-    localStorage.setItem(SEEDED(ownerId), '1');
-    list = await read();
+  if (typeof window !== 'undefined' && !localStorage.getItem(RETIRED(ownerId))) {
+    const stale = list.filter(isUntouchedStarter);
+    if (stale.length) {
+      await Promise.all(stale.map((v) => saveVoucher({ ...v, isActive: false }))).catch(() => {});
+      list = await read();
+    }
+    if (!list.some(isUntouchedStarter)) localStorage.setItem(RETIRED(ownerId), '1');
   }
   return list.sort((a, b) => a.code.localeCompare(b.code));
 }

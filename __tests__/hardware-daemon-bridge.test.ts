@@ -246,7 +246,7 @@ export async function getPrinterRibbonStatus(): Promise<PrinterRibbonStatus> {
 
 /**
  * Normalization helper to test full telemetry payload structure including CPU/RAM/Disk metrics
- * matching the QuickPic Python daemon (psutil) and Next.js /api/booths/telemetry specifications.
+ * matching the QuickPic Python daemon (psutil).
  */
 export interface FullDaemonTelemetryPayload {
   device_id?: string;

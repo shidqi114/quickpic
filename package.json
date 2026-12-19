@@ -16,8 +16,6 @@
     "electron:dist:mac": "bash hardware-daemon/build-daemon.sh && next build && electron-builder --mac --publish never"
   },
   "dependencies": {
-    "@supabase/server": "^1.9.0",
-    "@supabase/supabase-js": "^2.48.1",
     "@types/canvas-confetti": "^1.9.0",
     "@types/qrcode.react": "^1.0.5",
     "canvas-confetti": "^1.9.4",
