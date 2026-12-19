@@ -27,7 +27,7 @@ export default function DashboardHome() {
       const owner = currentOwnerId();
       const [booths, sessions, frames] = await Promise.all([
         listBooths(owner),
-        getSessionsSince(startOfDay(now)),
+        getSessionsSince(startOfDay(now), owner),
         listFrames(owner).catch(() => []),
       ]);
       if (!live) return;

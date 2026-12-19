@@ -1,5 +1,6 @@
 'use client';
 
+import { formatPairingCode, generatePairingCode } from '@/lib/booth/pairing';
 import React, { useState, useEffect, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, Clock, Copy, KeyRound, Monitor, QrCode, RefreshCw, ShieldCheck, X } from 'lucide-react';
@@ -23,7 +24,7 @@ export interface KioskPairingModalProps {
   boothName?: string;
   /** Venue or location name */
   location?: string;
-  /** Preloaded 6-digit pairing code (default generates random 6 digits) */
+  /** Preloaded 10-digit pairing code (default generates random 10 digits) */
   initialCode?: string;
   /** Total validity window in seconds (default 900s = 15 minutes) */
   validitySeconds?: number;
@@ -35,10 +36,9 @@ export interface KioskPairingModalProps {
   className?: string;
 }
 
-/** Helper to generate a client fallback 6-digit PIN */
+/** Helper to generate a client fallback 10-digit PIN */
 function generateFallbackPin(): string {
-  const pin = Math.floor(100000 + Math.random() * 900000);
-  return pin.toString();
+  return generatePairingCode();
 }
 
 /**
@@ -53,9 +53,9 @@ function formatCountdown(seconds: number): string {
 /**
  * KioskPairingModal Component
  *
- * Modal dialog for the Vendor Owner to view and generate a 6-digit kiosk pairing code.
+ * Modal dialog for the Vendor Owner to view and generate a 10-digit kiosk pairing code.
  * Features:
- * - Formatted 6-digit display in large tracking font (`tracking-widest font-mono text-3xl font-black text-amber-400`)
+ * - Formatted 10-digit display in large tracking font (`tracking-widest font-mono text-3xl font-black text-amber-400`)
  * - Live 15-minute validity countdown timer
  * - One-click 'Regenerate PIN' button with loading feedback
  * - Clear step-by-step instructions for entering the PIN on the kiosk desktop app
@@ -174,9 +174,7 @@ export const KioskPairingModal: React.FC<KioskPairingModalProps> = ({
 
   // Split PIN for formatted display (e.g. "849 201")
   const formattedPinDisplay =
-    pairingCode.length === 6
-      ? `${pairingCode.slice(0, 3)} ${pairingCode.slice(3)}`
-      : pairingCode;
+    formatPairingCode(pairingCode);
 
   // Pairing QR URL payload for Electron kiosk scanner
   const qrPayload = JSON.stringify({

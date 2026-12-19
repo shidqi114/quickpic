@@ -31,7 +31,9 @@ export async function listVouchers(ownerId: string): Promise<OwnerVoucher[]> {
 }
 
 export async function countVoucherUse(v: OwnerVoucher) {
-  await saveVoucher({ ...v, usageCount: v.usageCount + 1 });
+  // Only the use count, so a booth can't rewrite the voucher.
+  const path = `vouchers/${voucherDocId(v.ownerId, v.code)}`;
+  await withFallback((s) => s.set(path, { usageCount: v.usageCount + 1 }, { merge: true }));
 }
 
 export const useOwnerVouchers = (pairing: LocalPairing, idle: boolean) => docs.useDocs(pairing, idle);

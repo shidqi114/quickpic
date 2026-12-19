@@ -5,7 +5,7 @@ import { Delete, Loader2 } from 'lucide-react';
 import { redeemCode, type LocalPairing, type RedeemError } from '@/lib/booth/repo';
 
 const ERRORS: Record<RedeemError, string> = {
-  format: 'Enter all 6 digits.',
+  format: 'Enter all 10 digits.',
   notFound: 'Code not found.',
   expired: 'Code expired. Make a new one in the dashboard.',
 };
@@ -37,9 +37,9 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
     if (busy) return;
     setError(null);
     if (d === 'del') return setCode((c) => c.slice(0, -1));
-    const next = (code + d).slice(0, 6);
+    const next = (code + d).slice(0, 10);
     setCode(next);
-    if (next.length === 6) void submit(next);
+    if (next.length === 10) void submit(next);
   };
 
   return (
@@ -49,11 +49,11 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
         <p className="text-[16px] text-stage-muted">Dashboard → Photobox → Pair a booth</p>
       </div>
 
-      <div className="flex gap-3" aria-label="Pairing code">
-        {Array.from({ length: 6 }, (_, i) => (
+      <div className="flex gap-2" aria-label="Pairing code">
+        {Array.from({ length: 10 }, (_, i) => (
           <div
             key={i}
-            className={`w-14 h-16 rounded border flex items-center justify-center text-[32px] font-semibold tabular-nums ${
+            className={`${i === 5 ? 'ml-3 ' : ''}w-11 h-14 rounded border flex items-center justify-center text-[28px] font-semibold tabular-nums ${
               i === code.length && !busy ? 'border-accent' : 'border-stage-line'
             } bg-stage-2`}
           >

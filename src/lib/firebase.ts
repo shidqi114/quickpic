@@ -28,7 +28,7 @@ import type { PhotoSession, UserProfile, Outlet, OutletEvent } from '@/types/pho
 export type { UserProfile, Outlet, OutletEvent };
 import { uploadToCloudinary } from '@/lib/cloudinary';
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || '',
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || '',
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '',
@@ -733,9 +733,15 @@ export async function savePhotoSession(
   // Background Cloud Sync to Firebase Firestore & Storage
   const syncTask = async () => {
     try {
-      if (!managed && storage && (!cloudinaryUrl || !finalImageUrl.startsWith('http'))) {
+      // A booth writes as its own signed-in device, never as an Owner.
+      const { deviceFirebase, onBoothRoute } = await import('@/lib/cloud/device');
+      const dev = onBoothRoute() ? deviceFirebase() : null;
+      if (dev) await dev.ready;
+      const syncDb = dev?.db ?? db;
+      const syncStorage = dev?.storage ?? storage;
+      if (!managed && syncStorage && (!cloudinaryUrl || !finalImageUrl.startsWith('http'))) {
         try {
-          const storageRef = ref(storage, `photos/${session.eventId}/${session.id}.jpg`);
+          const storageRef = ref(syncStorage, `photos/${session.eventId}/${session.id}.jpg`);
           const uploadResult = await uploadString(storageRef, session.compositeUrl, 'data_url');
           finalImageUrl = await getDownloadURL(uploadResult.ref);
         } catch (storageErr) {
@@ -743,8 +749,8 @@ export async function savePhotoSession(
         }
       }
 
-      if (db && isFirebaseConfigured) {
-        const sessionDoc = doc(db, 'photo_sessions', session.id);
+      if (syncDb && isFirebaseConfigured) {
+        const sessionDoc = doc(syncDb, 'photo_sessions', session.id);
         // Local data/blob URLs stay on the kiosk: they can exceed Firestore's 1 MB document limit.
         const remote = (u?: string) => (u && /^https?:/.test(u) ? u : '');
         await setDoc(sessionDoc, {
@@ -822,14 +828,15 @@ export async function getBoothSessions(boothId: string): Promise<ExtendedPhotoSe
 }
 
 /** Sessions created at or after `since`, cloud and this device's local copies together. */
-export async function getSessionsSince(since: number): Promise<ExtendedPhotoSession[]> {
+export async function getSessionsSince(since: number, ownerId: string): Promise<ExtendedPhotoSession[]> {
   const out = new Map<string, ExtendedPhotoSession>();
   if (db && isFirebaseConfigured) {
     try {
-      const snap = await getDocs(query(collection(db, 'photo_sessions'), where('createdAt', '>=', since)));
+      // The Owner's own sessions only; the date filter runs here so no extra index is needed.
+      const snap = await getDocs(query(collection(db, 'photo_sessions'), where('ownerId', '==', ownerId)));
       snap.forEach((d) => {
         const s = d.data() as ExtendedPhotoSession;
-        out.set(s.id, s);
+        if (s.createdAt >= since) out.set(s.id, s);
       });
     } catch (err) {
       console.warn('Firestore getSessionsSince failed, using local:', err);
@@ -882,6 +889,6 @@ export async function getEventSessions(ownerId: string, eventId: string): Promis
   return out.sort((a, b) => b.createdAt - a.createdAt);
 }
 
-export async function getRecentSessions(limitCount = 20): Promise<ExtendedPhotoSession[]> {
-  return getBoothSessions('all').then((s) => s.slice(0, limitCount));
+export async function getRecentSessions(ownerId: string, limitCount = 20): Promise<ExtendedPhotoSession[]> {
+  return getOwnerSessions(ownerId).then((s) => s.slice(0, limitCount));
 }

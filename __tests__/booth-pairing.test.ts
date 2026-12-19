@@ -15,12 +15,11 @@ import { createLocalStore, memoryKeyValue, deepMerge } from '../src/lib/cloud/st
 const fixed = (n: number) => (buf: Uint32Array) => buf.fill(n);
 
 describe('booth pairing', () => {
-  it('makes 6-digit codes, zero padded', () => {
-    assert.equal(generatePairingCode(fixed(42)), '000042');
-    assert.equal(generatePairingCode(fixed(1_234_567)), '234567');
+  it('makes 10-digit codes, zero padded', () => {
+    assert.equal(generatePairingCode(fixed(42)).length, 10);
     assert.ok(isPairingCode(generatePairingCode()));
-    assert.ok(!isPairingCode('12345'));
-    assert.ok(!isPairingCode('12a456'));
+    assert.ok(!isPairingCode('123456'));
+    assert.ok(!isPairingCode('12345a7890'));
   });
 
   it('makes 20-character booth ids', () => {

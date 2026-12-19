@@ -13,7 +13,8 @@ export interface DocStore {
   set(path: string, data: DocData, opts?: { merge?: boolean }): Promise<void>;
   remove(path: string): Promise<void>;
   list<T = DocData>(collection: string, where?: Where[]): Promise<Array<T & { id: string }>>;
-  watch<T = DocData>(path: string, cb: (data: T | null) => void): () => void;
+  /** `onDenied` fires when the cloud refuses the read, e.g. the booth is no longer bound to this device. */
+  watch<T = DocData>(path: string, cb: (data: T | null) => void, onDenied?: () => void): () => void;
 }
 
 export interface KeyValue {

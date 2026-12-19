@@ -1,0 +1,192 @@
+// Attacks against firestore.rules, run in the Firestore emulator: npm run test:rules
+import { after, before, beforeEach, describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+
+let env: RulesTestEnvironment;
+const ok = async (p: Promise<unknown>) => void (await assertSucceeds(p));
+const no = async (p: Promise<unknown>) => void (await assertFails(p));
+const FAR = Date.now() + 10 * 60_000;
+
+const owner = (uid = 'ownerA') => env.authenticatedContext(uid, { email: `${uid}@x.test`, email_verified: true }).firestore();
+const person = (uid: string, verified = true) => env.authenticatedContext(uid, { email: `${uid}@x.test`, email_verified: verified }).firestore();
+const device = (uid: string) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+const nobody = () => env.unauthenticatedContext().firestore();
+
+async function seed() {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/ownerA'), { role: 'owner' });
+    await setDoc(doc(db, 'users/ownerB'), { role: 'owner' });
+    await setDoc(doc(db, 'users/adminA'), { role: 'admin', ownerId: 'ownerA' });
+    await setDoc(doc(db, 'users/staffA'), { role: 'staff', ownerId: 'ownerA' });
+    await setDoc(doc(db, 'users/gone'), { role: 'removed', ownerId: 'ownerA' });
+    await setDoc(doc(db, 'booths/boothA'), { ownerId: 'ownerA', outletId: 'o', name: 'A', createdAt: 1, deviceUid: 'devA' });
+    await setDoc(doc(db, 'booths/boothB'), { ownerId: 'ownerB', outletId: 'o', name: 'B', createdAt: 1, deviceUid: 'devB' });
+    await setDoc(doc(db, 'booths/fresh'), { ownerId: 'ownerA', outletId: 'o', name: 'F', createdAt: 1 });
+    await setDoc(doc(db, 'devices/devA'), { boothId: 'boothA', ownerId: 'ownerA', outletId: 'o', pairCode: '1', pairedAt: 1 });
+    await setDoc(doc(db, 'devices/devB'), { boothId: 'boothB', ownerId: 'ownerB', outletId: 'o', pairCode: '2', pairedAt: 1 });
+    await setDoc(doc(db, 'pairingCodes/1234567890'), { boothId: 'fresh', ownerId: 'ownerA', outletId: 'o', expiresAt: FAR });
+    await setDoc(doc(db, 'pairingCodes/1111111111'), { boothId: 'fresh', ownerId: 'ownerA', outletId: 'o', expiresAt: 1 });
+    await setDoc(doc(db, 'staff/ownerA__bob'), { ownerId: 'ownerA', userId: 'bob', pinHash: 'abc' });
+    await setDoc(doc(db, 'staffPins/ownerA__bob'), { ownerId: 'ownerA', userId: 'bob', pin: '123456' });
+    await setDoc(doc(db, 'vouchers/ownerA_X'), { ownerId: 'ownerA', code: 'X', usageCount: 0 });
+    await setDoc(doc(db, 'frames/f1'), { ownerId: 'ownerA' });
+    await setDoc(doc(db, 'photo_sessions/s1'), { id: 's1', ownerId: 'ownerA', consent: { granted: false } });
+    await setDoc(doc(db, 'photo_sessions/s2'), { id: 's2', ownerId: 'ownerA', eventId: 'e', consent: { granted: true } });
+    await setDoc(doc(db, 'invites/new@x.test'), { email: 'new@x.test', ownerId: 'ownerA', role: 'staff' });
+    await setDoc(doc(db, 'transactions/t1'), { ownerId: 'ownerA' });
+  });
+}
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-quickpic',
+    firestore: { rules: readFileSync(process.env.RULES_FILE || 'firestore.rules', 'utf8') },
+  });
+});
+after(async () => env.cleanup());
+beforeEach(seed);
+
+describe('booth takeover (C1)', () => {
+  it('refuses an unsigned writer', () => no(updateDoc(doc(nobody(), 'booths/boothA'), { fields: { pin: '0' } })));
+  it('refuses a device that is not bound to the booth', () => no(updateDoc(doc(device('devB'), 'booths/boothA'), { fields: { pin: '0' } })));
+  it('lets the bound device report fields and last seen', () => ok(updateDoc(doc(device('devA'), 'booths/boothA'), { fields: {}, lastSeenAt: 5 })));
+  it('stops the bound device renaming or moving the booth', async () => {
+    await no(updateDoc(doc(device('devA'), 'booths/boothA'), { ownerId: 'ownerB' }));
+    await no(updateDoc(doc(device('devA'), 'booths/boothA'), { name: 'mine', deviceUid: 'other' }));
+  });
+  it('refuses reading a booth unsigned', () => no(getDoc(doc(nobody(), 'booths/boothA'))));
+  it('refuses another Owner reading the booth', () => no(getDoc(doc(owner('ownerB'), 'booths/boothA'))));
+  it('stops an Owner re-binding the booth to their own device', () =>
+    no(updateDoc(doc(owner('ownerB'), 'booths/boothA'), { deviceUid: 'ownerB' })));
+});
+
+describe('pairing (M3)', () => {
+  const bind = async (uid: string, code: string) => {
+    const db = device(uid);
+    await setDoc(doc(db, `devices/${uid}`), { boothId: 'fresh', ownerId: 'ownerA', outletId: 'o', pairCode: code, pairedAt: 2 });
+    await updateDoc(doc(db, 'booths/fresh'), { deviceUid: uid, pairedAt: 2 });
+  };
+  it('binds a device with a live code', () => ok(bind('newdev', '1234567890')));
+  it('refuses an expired code', () => no(bind('newdev', '1111111111')));
+  it('refuses a made-up code', () => no(bind('newdev', '9999999999')));
+  it('refuses binding with a person account', () => no(setDoc(doc(person('p1'), 'devices/p1'), { boothId: 'fresh', ownerId: 'ownerA', outletId: 'o', pairCode: '1234567890', pairedAt: 2 })));
+  it('refuses a second device once the code is used', async () => {
+    await bind('first', '1234567890');
+    await ok(deleteDoc(doc(device('first'), 'pairingCodes/1234567890')));
+    await no(bind('second', '1234567890'));
+  });
+  it('refuses listing codes', () => no(getDocs(collection(owner('ownerA'), 'pairingCodes'))));
+  it('refuses reading a code unsigned', () => no(getDoc(doc(nobody(), 'pairingCodes/1234567890'))));
+  it("refuses deleting someone else's code", async () => {
+    await no(deleteDoc(doc(nobody(), 'pairingCodes/1234567890')));
+    await no(deleteDoc(doc(device('devB'), 'pairingCodes/1234567890')));
+  });
+  it('refuses a short code', () =>
+    no(setDoc(doc(owner('ownerA'), 'pairingCodes/123456'), { boothId: 'fresh', ownerId: 'ownerA', outletId: 'o', expiresAt: FAR })));
+  it('lets the Owner make a 10-digit code', () =>
+    ok(setDoc(doc(owner('ownerA'), 'pairingCodes/5555555555'), { boothId: 'fresh', ownerId: 'ownerA', outletId: 'o', expiresAt: FAR })));
+});
+
+describe('PINs (C2, H4)', () => {
+  it('hides PIN hashes from the public', () => no(getDocs(query(collection(nobody(), 'staff'), where('ownerId', '==', 'ownerA')))));
+  it("hides another Owner's PIN hashes from a device", () => no(getDocs(query(collection(device('devB'), 'staff'), where('ownerId', '==', 'ownerA')))));
+  it('gives a bound device its Owner\'s PIN hashes', () => ok(getDocs(query(collection(device('devA'), 'staff'), where('ownerId', '==', 'ownerA')))));
+  it('hides plain PINs from a device, Staff and a removed User', async () => {
+    for (const db of [device('devA'), person('staffA'), person('gone'), nobody()]) await no(getDoc(doc(db, 'staffPins/ownerA__bob')));
+  });
+  it('shows plain PINs to the Owner and admins', async () => {
+    await ok(getDoc(doc(owner('ownerA'), 'staffPins/ownerA__bob')));
+    await ok(getDoc(doc(person('adminA'), 'staffPins/ownerA__bob')));
+  });
+  it('cuts a removed User off', async () => {
+    await no(getDoc(doc(person('gone'), 'frames/f1')));
+    await no(getDocs(query(collection(person('gone'), 'users'), where('ownerId', '==', 'ownerA'))));
+  });
+  it('keeps Staff to their pages', async () => {
+    await no(getDocs(query(collection(person('staffA'), 'vouchers'), where('ownerId', '==', 'ownerA'))));
+    await no(setDoc(doc(person('staffA'), 'roles/ownerA__staff'), { ownerId: 'ownerA', pages: ['users'] }));
+  });
+});
+
+describe('vouchers (H1)', () => {
+  const list = (db: ReturnType<typeof nobody>) => getDocs(query(collection(db, 'vouchers'), where('ownerId', '==', 'ownerA')));
+  it('refuses listing unsigned', () => no(list(nobody())));
+  it('refuses listing to another Owner and their device', async () => {
+    await no(list(owner('ownerB')));
+    await no(list(device('devB')));
+  });
+  it('lets the booth list and add one use', async () => {
+    await ok(list(device('devA')));
+    await ok(updateDoc(doc(device('devA'), 'vouchers/ownerA_X'), { usageCount: 1 }));
+  });
+  it('refuses resetting or jumping the count, or a free-for-all rewrite', async () => {
+    await no(updateDoc(doc(device('devA'), 'vouchers/ownerA_X'), { usageCount: 5 }));
+    await no(updateDoc(doc(device('devA'), 'vouchers/ownerA_X'), { usageCount: 1, discount: 100 }));
+    await no(updateDoc(doc(nobody(), 'vouchers/ownerA_X'), { usageCount: 1 }));
+  });
+});
+
+describe('sessions across Owners (H2, M5)', () => {
+  it("refuses listing another Owner's sessions", async () => {
+    await no(getDocs(query(collection(owner('ownerB'), 'photo_sessions'), where('ownerId', '==', 'ownerA'))));
+    await no(getDocs(collection(nobody(), 'photo_sessions')));
+  });
+  it('lists the Owner\'s own sessions', () => ok(getDocs(query(collection(owner('ownerA'), 'photo_sessions'), where('ownerId', '==', 'ownerA')))));
+  it('lets anyone list the photos guests agreed to share', () =>
+    ok(getDocs(query(collection(nobody(), 'photo_sessions'), where('ownerId', '==', 'ownerA'), where('eventId', '==', 'e'), where('consent.granted', '==', true)))));
+  it('opens a strip by its id', () => ok(getDoc(doc(nobody(), 'photo_sessions/s1'))));
+  it('refuses unsigned writes and overwrites', async () => {
+    await no(setDoc(doc(nobody(), 'photo_sessions/s1'), { id: 's1', ownerId: 'ownerA' }));
+    await no(deleteDoc(doc(owner('ownerB'), 'photo_sessions/s1')));
+  });
+  it('lets a bound booth save for its own Owner only', async () => {
+    await ok(setDoc(doc(device('devA'), 'photo_sessions/s3'), { id: 's3', ownerId: 'ownerA' }));
+    await no(setDoc(doc(device('devA'), 'photo_sessions/s4'), { id: 's4', ownerId: 'ownerB' }));
+    await no(setDoc(doc(device('devA'), 'photo_sessions/s1'), { id: 's1', ownerId: 'ownerB' }));
+  });
+});
+
+describe('invites (H3, M6)', () => {
+  const join = (db: ReturnType<typeof nobody>, uid: string) => setDoc(doc(db, `users/${uid}`), { role: 'staff', ownerId: 'ownerA' });
+  it('refuses joining with an unverified email', () =>
+    no(join(env.authenticatedContext('n1', { email: 'new@x.test', email_verified: false }).firestore(), 'n1')));
+  it('lets a verified email join', () =>
+    ok(join(env.authenticatedContext('n1', { email: 'new@x.test', email_verified: true }).firestore(), 'n1')));
+  it('refuses claiming a role the invite does not give', () =>
+    no(setDoc(doc(env.authenticatedContext('n1', { email: 'new@x.test', email_verified: true }).firestore(), 'users/n1'), { role: 'admin', ownerId: 'ownerA' })));
+  it('refuses another Owner overwriting the invite', () =>
+    no(setDoc(doc(owner('ownerB'), 'invites/new@x.test'), { email: 'new@x.test', ownerId: 'ownerB', role: 'admin' })));
+  it('refuses a User promoting themselves', () => no(updateDoc(doc(person('staffA'), 'users/staffA'), { role: 'admin' })));
+});
+
+describe('forged records (H5)', () => {
+  it('refuses unsigned transactions and Bypass entries', async () => {
+    await no(setDoc(doc(nobody(), 'transactions/x'), { ownerId: 'ownerA' }));
+    await no(setDoc(doc(nobody(), 'bypassLog/x'), { ownerId: 'ownerA' }));
+  });
+  it('refuses a booth writing for another Owner', async () => {
+    await no(setDoc(doc(device('devA'), 'transactions/x'), { ownerId: 'ownerB' }));
+    await no(setDoc(doc(device('devA'), 'bypassLog/x'), { ownerId: 'ownerB' }));
+  });
+  it('lets a bound booth log its own', async () => {
+    await ok(setDoc(doc(device('devA'), 'transactions/x'), { ownerId: 'ownerA' }));
+    await ok(setDoc(doc(device('devA'), 'bypassLog/x'), { ownerId: 'ownerA' }));
+  });
+  it('hides them from a booth and other Owners', async () => {
+    await no(getDoc(doc(device('devA'), 'transactions/t1')));
+    await no(getDoc(doc(owner('ownerB'), 'transactions/t1')));
+  });
+});
+
+describe('old collections (M1, M4)', () => {
+  it('refuses legacy outlets, events and telemetry', async () => {
+    await no(setDoc(doc(owner('ownerA'), 'outlets/x'), { a: 1 }));
+    await no(getDoc(doc(nobody(), 'outlets/x')));
+    await no(setDoc(doc(nobody(), 'events/x'), { a: 1 }));
+    await no(setDoc(doc(nobody(), 'telemetry/boothA'), { a: 1 }));
+  });
+});

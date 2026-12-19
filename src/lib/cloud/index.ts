@@ -10,50 +10,76 @@ import {
   where as fsWhere,
 } from 'firebase/firestore';
 import { getFirebaseDb, isFirebaseConfigured } from '@/lib/firebase';
+import { deviceFirebase, onBoothRoute } from './device';
+import type { Firestore } from 'firebase/firestore';
 import { createLocalStore, type DocData, type DocStore, type Where } from './store';
 
 export type { DocStore, DocData, Where } from './store';
 
-function createFirestoreStore(): DocStore | null {
-  const db = getFirebaseDb();
+function createFirestoreStore(db: Firestore | null, ready: Promise<unknown> = Promise.resolve()): DocStore | null {
   if (!db || !isFirebaseConfigured) return null;
   return {
     kind: 'firestore',
     async get<T>(path: string) {
+      await ready;
       const snap = await getDoc(doc(db, path));
       return snap.exists() ? (snap.data() as T) : null;
     },
     async set(path, data, opts) {
+      await ready;
       await setDoc(doc(db, path), data, { merge: Boolean(opts?.merge) });
     },
     async remove(path) {
+      await ready;
       await deleteDoc(doc(db, path));
     },
     async list<T>(col: string, where: Where[] = []) {
+      await ready;
       const q = query(collection(db, col), ...where.map(([f, v]) => fsWhere(f, '==', v)));
       const snap = await getDocs(q);
       return snap.docs.map((d) => ({ ...(d.data() as T), id: d.id }));
     },
-    watch<T>(path: string, cb: (d: T | null) => void) {
-      return onSnapshot(
-        doc(db, path),
-        (snap) => {
-          // Offline with nothing cached reads as "missing": don't report that as a deletion.
-          if (!snap.exists() && snap.metadata.fromCache) return;
-          cb(snap.exists() ? (snap.data() as T) : null);
-        },
-        (err) => console.warn('watch failed', path, err)
-      );
+    watch<T>(path: string, cb: (d: T | null) => void, onDenied?: () => void) {
+      let stop: (() => void) | null = null;
+      let closed = false;
+      void ready.then(() => {
+        if (closed) return;
+        stop = onSnapshot(
+          doc(db, path),
+          (snap) => {
+            // Offline with nothing cached reads as "missing": don't report that as a deletion.
+            if (!snap.exists() && snap.metadata.fromCache) return;
+            cb(snap.exists() ? (snap.data() as T) : null);
+          },
+          (err) => {
+            console.warn('watch failed', path, err);
+            if ((err as { code?: string }).code === 'permission-denied') onDenied?.();
+          }
+        );
+      });
+      return () => {
+        closed = true;
+        stop?.();
+      };
     },
   };
 }
 
 let cloud: DocStore | null | undefined;
+let boothCloud: DocStore | null | undefined;
 let local: DocStore | undefined;
 
-/** Firestore when configured, else null. */
+/** Firestore when configured, else null. Booth pages use the device's own sign-in. */
 export function cloudStore(): DocStore | null {
-  if (cloud === undefined) cloud = typeof window === 'undefined' ? null : createFirestoreStore();
+  if (typeof window === 'undefined') return null;
+  if (onBoothRoute()) {
+    if (boothCloud === undefined) {
+      const d = deviceFirebase();
+      boothCloud = d ? createFirestoreStore(d.db, d.ready) : createFirestoreStore(getFirebaseDb());
+    }
+    return boothCloud;
+  }
+  if (cloud === undefined) cloud = createFirestoreStore(getFirebaseDb());
   return cloud;
 }
 

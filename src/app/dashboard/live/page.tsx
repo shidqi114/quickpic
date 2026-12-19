@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getRecentSessions } from '@/lib/firebase';
+import { currentOwnerId } from '@/lib/owner';
 import { PhotoSession } from '@/types/photobooth';
 import { ArrowLeft, RefreshCw, Maximize, Play, Pause } from 'lucide-react';
 import Link from 'next/link';
@@ -17,7 +18,7 @@ export default function LiveSlideshowPage() {
   useEffect(() => {
     async function fetchPhotos() {
       try {
-        const list = await getRecentSessions(30);
+        const list = await getRecentSessions(currentOwnerId(), 30);
         setSessions(list);
       } catch (e) {
         console.error('Failed to fetch live photos:', e);

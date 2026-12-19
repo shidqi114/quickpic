@@ -13,7 +13,8 @@
     "electron:dev": "concurrently -k \"next dev\" \"wait-on tcp:3000 && electron .\"",
     "electron:dist": "next build && electron-builder --publish never",
     "electron:dist:win": "powershell -NoProfile -ExecutionPolicy Bypass -File hardware-daemon/build-daemon.ps1 && next build && electron-builder --win --publish never",
-    "electron:dist:mac": "bash hardware-daemon/build-daemon.sh && next build && electron-builder --mac --publish never"
+    "electron:dist:mac": "bash hardware-daemon/build-daemon.sh && next build && electron-builder --mac --publish never",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-quickpic \"node --experimental-strip-types --test __tests__/security/*.ts\""
   },
   "dependencies": {
     "@types/canvas-confetti": "^1.9.0",
@@ -30,6 +31,7 @@
     "react-dom": "19.2.9"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

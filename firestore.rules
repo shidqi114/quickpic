@@ -1,191 +1,211 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper function to check if user is authenticated
-    function isAuthenticated() {
-      return request.auth != null;
-    }
 
-    // Helper function to check if user owns the document or is an admin
-    function isOwnerOrAdmin(userId) {
-      return isAuthenticated() && (
-        request.auth.uid == userId ||
-        ('role' in request.auth.token && request.auth.token.role == 'admin')
-      );
-    }
+    // ---- Who is asking -------------------------------------------------------
+    // A person signed in with email. A booth signs in anonymously and is bound to one booth record.
+    function signedIn() { return request.auth != null; }
+    function isDevice() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous'; }
+    function isPerson() { return signedIn() && !isDevice(); }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
 
-    // The owner whose booths this account manages: its own uid, or its owner's for invited members.
-    function ownerOf() {
-      let me = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      return 'ownerId' in me ? me.ownerId : request.auth.uid;
+    // The Owner, or a User of that Owner who has not been removed.
+    function member(ownerId) {
+      return isPerson() && (ownerId == request.auth.uid
+        || (me().get('ownerId', null) == ownerId && me().role != 'removed'));
     }
-
-    function manages(ownerId) {
-      return isAuthenticated() && (ownerId == request.auth.uid || ownerId == ownerOf());
-    }
-
-    // 1. Photo sessions collection: Public read for guest QR downloads; create for kiosk captures
-    match /photo_sessions/{sessionId} {
-      allow read: if true;
-      allow create: if true;
-      allow update, delete: if isAuthenticated();
-    }
-
-    // 2. User accounts hierarchy: users/{userId}/outlets/{outletId}/events/{eventId}
-    // Owners and their admins; staff only read.
     function runs(ownerId) {
-      let me = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      return isAuthenticated() && (ownerId == request.auth.uid
-        || ('ownerId' in me && me.ownerId == ownerId && me.role == 'admin'));
+      return isPerson() && (ownerId == request.auth.uid
+        || (me().get('ownerId', null) == ownerId && me().role == 'admin'));
     }
 
-    function myEmail() {
-      return request.auth.token.email.lower();
+    // Pages of the Owner's Role: Admin all, Staff its default unless changed, a custom Role what the Owner chose.
+    function pagesOf(ownerId) {
+      let role = me().role;
+      let rid = /databases/$(database)/documents/roles/$(ownerId + '__' + role);
+      return exists(rid)
+        ? (get(rid).data.get('deleted', false) ? [] : get(rid).data.get('pages', []))
+        : (role == 'staff' ? ['gallery', 'bypass'] : []);
+    }
+    function canOpen(ownerId, page) {
+      return isPerson() && (ownerId == request.auth.uid
+        || (member(ownerId) && (me().role == 'admin' || pagesOf(ownerId).hasAny([page]))));
     }
 
-    function inviteFor(email) {
-      return get(/databases/$(database)/documents/invites/$(email)).data;
+    // A booth: its device record names the booth, the booth record names its device back.
+    function deviceRec() { return get(/databases/$(database)/documents/devices/$(request.auth.uid)).data; }
+    function device(ownerId) {
+      return isDevice()
+        && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
+        && deviceRec().ownerId == ownerId
+        && get(/databases/$(database)/documents/booths/$(deviceRec().boothId)).data.get('deviceUid', '') == request.auth.uid;
+    }
+    function codeOk(code, boothId) {
+      let c = /databases/$(database)/documents/pairingCodes/$(code);
+      return exists(c) && get(c).data.boothId == boothId && get(c).data.expiresAt > request.time.toMillis();
     }
 
-    // Team invites, keyed by the lower-case email.
+    // ---- Team ----------------------------------------------------------------
     match /invites/{email} {
-      allow get: if (isAuthenticated() && myEmail() == email) || manages(resource.data.ownerId);
-      allow list: if manages(resource.data.ownerId);
-      allow create, update: if runs(request.resource.data.ownerId)
+      allow get: if (isPerson() && request.auth.token.email_verified == true && request.auth.token.email.lower() == email)
+        || canOpen(resource.data.ownerId, 'users');
+      allow list: if canOpen(resource.data.ownerId, 'users');
+      allow create: if runs(request.resource.data.ownerId)
         && request.resource.data.email == email
         && request.resource.data.role.matches('admin|staff|r_[a-z0-9]+');
-      allow delete: if runs(resource.data.ownerId) || (isAuthenticated() && myEmail() == email);
+      allow update: if runs(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.email == email
+        && request.resource.data.role.matches('admin|staff|r_[a-z0-9]+');
+      allow delete: if runs(resource.data.ownerId)
+        || (isPerson() && request.auth.token.email.lower() == email);
     }
 
-    // Guest gallery look and consent question, read by booths and /g pages.
-    match /sharing/{ownerId} {
-      allow get, list: if true;
-      allow write: if runs(ownerId);
+    function invite() {
+      return get(/databases/$(database)/documents/invites/$(request.auth.token.email.lower())).data;
     }
 
     match /users/{userId} {
-      // A new account owns its own booths, or joins the team its email was invited to.
-      allow create: if request.auth.uid == userId && (
+      // A new account owns its own booths, or joins the team its verified email was invited to.
+      allow create: if isPerson() && request.auth.uid == userId && (
         (!('ownerId' in request.resource.data) && request.resource.data.role == 'owner')
-        || (request.resource.data.ownerId == inviteFor(myEmail()).ownerId
-            && request.resource.data.role == inviteFor(myEmail()).role));
-      allow get: if isOwnerOrAdmin(userId) || manages(resource.data.ownerId);
-      allow list: if manages(resource.data.ownerId);
-      // Nobody changes their own team or role; the owner and admins change members' roles.
-      allow update: if (request.auth.uid == userId
+        || (request.auth.token.email_verified == true
+            && request.resource.data.ownerId == invite().ownerId
+            && request.resource.data.role == invite().role));
+      allow get: if (isPerson() && request.auth.uid == userId) || canOpen(resource.data.ownerId, 'users');
+      allow list: if canOpen(resource.data.ownerId, 'users');
+      // Nobody changes their own team or role; the Owner and admins change Users' roles.
+      allow update: if (isPerson() && request.auth.uid == userId
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'role']))
         || (request.auth.uid != userId && runs(resource.data.ownerId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
-          && request.resource.data.role.matches('admin|staff|removed|r_[a-z0-9]+'))
-        || ('role' in request.auth.token && request.auth.token.role == 'admin');
-      allow delete: if 'role' in request.auth.token && request.auth.token.role == 'admin';
+          && request.resource.data.role.matches('admin|staff|removed|r_[a-z0-9]+'));
+      allow delete: if false;
 
       match /outlets/{outletId} {
-        allow read, write: if isOwnerOrAdmin(userId) || manages(userId);
+        allow read: if (isPerson() && request.auth.uid == userId) || member(userId) || device(userId);
+        allow write: if canOpen(userId, 'photobox') || canOpen(userId, 'settings');
 
         match /events/{eventId} {
-          allow read, write: if isOwnerOrAdmin(userId) || manages(userId);
+          allow read: if (isPerson() && request.auth.uid == userId) || member(userId) || device(userId);
+          allow write: if canOpen(userId, 'photobox') || canOpen(userId, 'settings');
         }
       }
     }
-    
-    // 3. Global / Legacy fallback collections
-    match /outlets/{outletId} {
-      allow read: if true;
-      allow write: if isAuthenticated();
+
+    match /roles/{roleId} {
+      allow read: if member(resource.data.ownerId);
+      allow create: if runs(request.resource.data.ownerId);
+      allow update, delete: if runs(resource.data.ownerId);
     }
 
-    match /events/{eventId} {
-      allow read: if true;
-      allow write: if isAuthenticated();
+    // PIN hashes: a booth checks them offline; the plain PIN stays with the Owner and admins.
+    match /staff/{staffId} {
+      allow get, list: if canOpen(resource.data.ownerId, 'users') || device(resource.data.ownerId);
+      allow create: if canOpen(request.resource.data.ownerId, 'users');
+      allow update, delete: if canOpen(resource.data.ownerId, 'users');
+    }
+    match /staffPins/{staffId} {
+      allow create: if runs(request.resource.data.ownerId);
+      allow read, update, delete: if runs(resource.data.ownerId);
     }
 
-    // 4. Hardware Telemetry pings from kiosk companion daemon
-    match /telemetry/{boothId} {
-      allow read, write: if true;
-    }
-
-    // 5. Booths. The 20-character id is the booth's secret: a paired kiosk
-    // (not signed in) may only touch its settings, last-seen time, pairing time and camera report.
+    // ---- Booths and pairing ----------------------------------------------------
     match /booths/{boothId} {
-      allow get: if true;
-      allow list: if manages(resource.data.ownerId);
-      allow create: if manages(request.resource.data.ownerId);
-      allow delete: if manages(resource.data.ownerId);
-      allow update: if manages(resource.data.ownerId)
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fields', 'lastSeenAt', 'pairedAt', 'camera']);
+      allow get: if member(resource.data.ownerId)
+        || (isDevice() && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
+            && deviceRec().boothId == boothId && resource.data.get('deviceUid', '') == request.auth.uid);
+      allow list: if member(resource.data.ownerId);
+      allow create: if canOpen(request.resource.data.ownerId, 'photobox');
+      allow delete: if canOpen(resource.data.ownerId, 'photobox');
+      allow update: if canOpen(resource.data.ownerId, 'photobox')
+        // The paired booth: its settings, last seen and camera.
+        || (isDevice() && resource.data.get('deviceUid', '') == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fields', 'lastSeenAt', 'camera']))
+        // Pairing: a valid code and a device record made with it.
+        || (isDevice() && request.resource.data.deviceUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceUid', 'pairedAt'])
+            && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
+            && deviceRec().boothId == boothId
+            && codeOk(deviceRec().pairCode, boothId));
     }
 
-    // 6. One-time 6-digit pairing codes (15 minutes).
+    match /devices/{uid} {
+      allow get: if (isDevice() && request.auth.uid == uid) || member(resource.data.ownerId);
+      allow create, update: if isDevice() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['boothId', 'ownerId', 'outletId', 'pairCode', 'pairedAt'])
+        && codeOk(request.resource.data.pairCode, request.resource.data.boothId)
+        && get(/databases/$(database)/documents/pairingCodes/$(request.resource.data.pairCode)).data.ownerId == request.resource.data.ownerId;
+      allow delete: if (isDevice() && request.auth.uid == uid) || canOpen(resource.data.ownerId, 'photobox');
+    }
+
+    // One-time 10-digit codes (15 minutes). Nobody lists them.
     match /pairingCodes/{code} {
-      allow get, delete: if true;
-      allow create: if manages(request.resource.data.ownerId);
-      allow update: if manages(resource.data.ownerId);
+      allow get: if signedIn();
+      allow create: if code.matches('[0-9]{10}') && canOpen(request.resource.data.ownerId, 'photobox');
+      allow update: if canOpen(resource.data.ownerId, 'photobox');
+      allow delete: if canOpen(resource.data.ownerId, 'photobox')
+        || (isDevice() && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
+            && deviceRec().pairCode == code);
     }
 
-    // 8. Owner frames. Kiosks read them without signing in.
+    // ---- Owner content ---------------------------------------------------------
     match /frames/{frameId} {
-      allow get, list: if true;
-      allow create: if manages(request.resource.data.ownerId);
-      allow update, delete: if manages(resource.data.ownerId);
+      allow get, list: if member(resource.data.ownerId) || device(resource.data.ownerId);
+      allow create: if canOpen(request.resource.data.ownerId, 'frames');
+      allow update, delete: if canOpen(resource.data.ownerId, 'frames');
     }
-
+    match /frameGroups/{ownerId} {
+      allow read, write: if canOpen(ownerId, 'frames');
+    }
     match /filters/{filterId} {
-      allow get, list: if true;
-      allow create: if manages(request.resource.data.ownerId);
-      allow update, delete: if manages(resource.data.ownerId);
+      allow get, list: if member(resource.data.ownerId) || device(resource.data.ownerId);
+      allow create: if canOpen(request.resource.data.ownerId, 'filters');
+      allow update, delete: if canOpen(resource.data.ownerId, 'filters');
     }
 
-    // Booths are not signed in: they read codes and may only add one to the use count.
     match /vouchers/{voucherId} {
-      allow get, list: if true;
-      allow create: if manages(request.resource.data.ownerId);
-      allow delete: if manages(resource.data.ownerId);
-      allow update: if manages(resource.data.ownerId)
-        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usageCount'])
+      allow get, list: if canOpen(resource.data.ownerId, 'vouchers') || device(resource.data.ownerId);
+      allow create: if canOpen(request.resource.data.ownerId, 'vouchers');
+      allow delete: if canOpen(resource.data.ownerId, 'vouchers');
+      allow update: if canOpen(resource.data.ownerId, 'vouchers')
+        || (device(resource.data.ownerId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usageCount'])
             && request.resource.data.usageCount == resource.data.usageCount + 1);
     }
 
-    match /frameGroups/{ownerId} {
-      allow read, write: if manages(ownerId);
+    // Guest gallery look and consent question: read by guests' phones and booths.
+    match /sharing/{ownerId} {
+      allow get, list: if true;
+      allow write: if canOpen(ownerId, 'sharing');
     }
 
     // Link-in-Bio pages: public to read. The page name is the document id, so it is taken once.
     match /bioPages/{slug} {
       allow get, list: if true;
-      allow create: if runs(request.resource.data.ownerId);
-      allow update, delete: if runs(resource.data.ownerId);
+      allow create: if canOpen(request.resource.data.ownerId, 'link');
+      allow update, delete: if canOpen(resource.data.ownerId, 'link');
     }
 
-    // Roles the owner made: a name and the dashboard pages it opens. The owner's team reads; owner and admins write.
-    match /roles/{roleId} {
-      allow read: if manages(resource.data.ownerId);
-      allow create: if runs(request.resource.data.ownerId);
-      allow update, delete: if runs(resource.data.ownerId);
+    // ---- Sessions, sales and Bypasses -------------------------------------------
+    // A guest opens a strip by its random id. Lists are for the Owner's team, or the photos guests agreed to share.
+    match /photo_sessions/{sessionId} {
+      allow get: if true;
+      allow list: if member(resource.data.ownerId) || resource.data.get('consent', {}).get('granted', false) == true;
+      allow create: if request.resource.data.ownerId is string && device(request.resource.data.ownerId);
+      allow update: if device(resource.data.ownerId) && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if canOpen(resource.data.ownerId, 'gallery');
     }
 
-    // Staff: booths read the hashed PIN to check it; the plain PIN stays with the owner's team.
-    match /staff/{staffId} {
-      allow get, list: if true;
-      allow create: if manages(request.resource.data.ownerId);
-      allow update, delete: if manages(resource.data.ownerId);
-    }
-    match /staffPins/{staffId} {
-      allow create: if manages(request.resource.data.ownerId);
-      allow read, update, delete: if manages(resource.data.ownerId);
-    }
-
-    // One record per finished session. Kiosks write; the owner's team reads.
     match /transactions/{txId} {
-      allow create: if true;
-      allow read: if manages(resource.data.ownerId);
+      allow create: if request.resource.data.ownerId is string && device(request.resource.data.ownerId);
+      allow read: if canOpen(resource.data.ownerId, 'income') || canOpen(resource.data.ownerId, 'analytics')
+        || canOpen(resource.data.ownerId, 'excel') || canOpen(resource.data.ownerId, 'home');
     }
 
-    // 7. Operator PIN bypasses. Kiosks write; the owner's team reads.
     match /bypassLog/{entryId} {
-      allow create: if true;
-      allow read: if manages(resource.data.ownerId);
+      allow create: if request.resource.data.ownerId is string && device(request.resource.data.ownerId);
+      allow read: if canOpen(resource.data.ownerId, 'bypass') || canOpen(resource.data.ownerId, 'home');
     }
   }
 }

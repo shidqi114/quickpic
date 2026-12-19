@@ -20,16 +20,22 @@ export function useBoothPairing() {
 
   useEffect(() => {
     if (!pairing) return;
-    return watchBooth(pairing.boothId, pairing.source, (doc) => {
-      if (isPairingRevoked(doc, pairing)) {
-        setLocalPairing(null);
-        replaceCachedFields(pairing.boothId, {});
-        setBooth(null);
-        setPairing(null);
-        return;
-      }
-      setBooth(doc);
-    });
+    const drop = () => {
+      setLocalPairing(null);
+      replaceCachedFields(pairing.boothId, {});
+      setBooth(null);
+      setPairing(null);
+    };
+    return watchBooth(
+      pairing.boothId,
+      pairing.source,
+      (doc) => {
+        if (isPairingRevoked(doc, pairing)) return drop();
+        setBooth(doc);
+      },
+      // The cloud no longer lets this device read the booth: it was unpaired or never bound.
+      drop
+    );
   }, [pairing]);
 
   // Heartbeat for the dashboard's "online" count.

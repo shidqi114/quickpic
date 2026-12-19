@@ -1,4 +1,5 @@
 import { localStore, storeOf, withFallback, type DocStore } from '@/lib/cloud';
+import { deviceFirebase } from '@/lib/cloud/device';
 import {
   PAIRING_TTL_MS,
   generatePairingCode,
@@ -66,7 +67,7 @@ export async function regenerateCode(booth: { id: string; ownerId: string; outle
 
 export type RedeemError = 'format' | 'notFound' | 'expired';
 
-/** Booth: exchanges a 6-digit code for its booth id. */
+/** Booth: exchanges a 10-digit code for its booth id, and binds this device to the booth. */
 export async function redeemCode(code: string): Promise<LocalPairing | RedeemError> {
   if (!isPairingCode(code)) return 'format';
   let found: { doc: PairingCodeDoc; kind: DocStore['kind'] } | null = null;
@@ -90,7 +91,20 @@ export async function redeemCode(code: string): Promise<LocalPairing | RedeemErr
     return 'expired';
   }
   const pairedAt = Date.now();
-  await s.set(`booths/${found.doc.boothId}`, { pairedAt }, { merge: true });
+  const { boothId, ownerId, outletId } = found.doc;
+  let bound = false;
+  const uid = found.kind === 'firestore' ? await deviceFirebase()?.ready : null;
+  if (uid) {
+    try {
+      await s.set(`devices/${uid}`, { boothId, ownerId, outletId, pairCode: code, pairedAt });
+      await s.set(`booths/${boothId}`, { deviceUid: uid, pairedAt }, { merge: true });
+      bound = true;
+    } catch (err) {
+      // Rules from before device binding refuse this: pair the old way.
+      console.warn('Device binding unavailable', err);
+    }
+  }
+  if (!bound) await s.set(`booths/${boothId}`, { pairedAt }, { merge: true });
   await s.remove(`pairingCodes/${code}`).catch(() => {});
   const pairing: LocalPairing = {
     boothId: found.doc.boothId,
@@ -120,7 +134,7 @@ export async function listBooths(ownerId: string): Promise<Array<BoothDoc & { id
 }
 
 export async function unpairBooth(id: string, kind: DocStore['kind']) {
-  await storeOf(kind).set(`booths/${id}`, { unpairedAt: Date.now() }, { merge: true });
+  await storeOf(kind).set(`booths/${id}`, { unpairedAt: Date.now(), deviceUid: '' }, { merge: true });
 }
 
 export async function deleteBooth(id: string, kind: DocStore['kind']) {
@@ -135,8 +149,8 @@ export async function setBoothLocation(id: string, kind: DocStore['kind'], locat
   await storeOf(kind).set(`booths/${id}`, { location }, { merge: true });
 }
 
-export function watchBooth(id: string, kind: DocStore['kind'], cb: (b: BoothDoc | null) => void) {
-  return storeOf(kind).watch<BoothDoc>(`booths/${id}`, cb);
+export function watchBooth(id: string, kind: DocStore['kind'], cb: (b: BoothDoc | null) => void, onDenied?: () => void) {
+  return storeOf(kind).watch<BoothDoc>(`booths/${id}`, cb, onDenied);
 }
 
 /** Booth: marks itself online. The dashboard counts a booth as online for a few minutes after. */

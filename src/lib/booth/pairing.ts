@@ -9,17 +9,20 @@ type RandomFill = (buf: Uint32Array) => Uint32Array;
 const defaultRandom: RandomFill = (buf) => crypto.getRandomValues(buf);
 
 export function generatePairingCode(random: RandomFill = defaultRandom): string {
-  const [n] = random(new Uint32Array(1));
-  return String(n % 1_000_000).padStart(6, '0');
+  const [lo, hi] = random(new Uint32Array(2));
+  return String(((hi & 0x1fffff) * 2 ** 32 + lo) % 10_000_000_000).padStart(10, '0');
 }
 
 export function isPairingCode(code: string): boolean {
-  return /^\d{6}$/.test(code);
+  return /^\d{10}$/.test(code);
 }
 
 export function newBoothId(random: RandomFill = defaultRandom): string {
   return Array.from(random(new Uint32Array(20)), (n) => ID_ALPHABET[n % ID_ALPHABET.length]).join('');
 }
+
+/** Shown as two groups of five. */
+export const formatPairingCode = (code: string) => (code.length === 10 ? `${code.slice(0, 5)} ${code.slice(5)}` : code);
 
 export interface PairingCodeDoc {
   boothId: string;
