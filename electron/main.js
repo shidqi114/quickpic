@@ -2,6 +2,8 @@ const { app, BrowserWindow, ipcMain, Menu, session, systemPreferences, powerMoni
 const path = require('path');
 const fs = require('fs');
 const { spawn, execSync } = require('child_process');
+const crypto = require('crypto');
+const { parseAppUrl, trustedOrigins, isTrustedUrl, escapeHtml } = require('./policy');
 
 // Prevent multiple instances
 const gotTheLock = app.requestSingleInstanceLock();
@@ -12,6 +14,11 @@ if (!gotTheLock) {
 
 let mainWindow = null;
 let daemonProcess = null;
+// Pages the window may show and trust; set when the booth loads.
+let currentOrigins = trustedOrigins(null, app.isPackaged);
+// Proves to the hardware daemon that a request comes from this app, not a web page. Never reaches the page.
+const DAEMON_TOKEN = crypto.randomBytes(24).toString('hex');
+let setupPageShown = false;
 
 // Updates come from the newest published GitHub release (drafts and
 // pre-releases are skipped). They download in the background; the booth
@@ -87,7 +94,7 @@ function getSavedAppUrl() {
     if (fs.existsSync(configPath)) {
       const data = JSON.parse(fs.readFileSync(configPath, 'utf8'));
       if (data.appUrl && typeof data.appUrl === 'string') {
-        return data.appUrl.trim();
+        return parseAppUrl(data.appUrl);
       }
     }
   } catch (e) {
@@ -99,10 +106,8 @@ function getSavedAppUrl() {
 function saveAppUrl(url) {
   try {
     const configPath = getConfigPath();
-    let trimmed = url.trim();
-    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-      trimmed = 'https://' + trimmed;
-    }
+    const trimmed = parseAppUrl(url);
+    if (!trimmed) return null;
     fs.writeFileSync(configPath, JSON.stringify({ appUrl: trimmed }, null, 2), 'utf8');
     return trimmed;
   } catch (e) {
@@ -145,10 +150,10 @@ async function ensureMacCameraAccess() {
 // Kiosk: auto-grant camera/media permissions so getUserMedia never stalls on a hidden prompt
 function setupMediaPermissions() {
   const allowed = new Set(['media', 'mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write']);
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(allowed.has(permission));
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+    callback(allowed.has(permission) && isTrustedUrl(wc.getURL(), currentOrigins));
   });
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => allowed.has(permission) && (!wc || isTrustedUrl(wc.getURL(), currentOrigins)));
   // Expose all cameras (incl. labels) to enumerateDevices()
   session.defaultSession.setDevicePermissionHandler(() => true);
 }
@@ -202,6 +207,23 @@ async function waitForLocalDevServer(url, totalMs = 90000) {
   return false;
 }
 
+function daemonEnv() {
+  return {
+    ...process.env,
+    PYTHONUNBUFFERED: '1',
+    QUICKPIC_DAEMON_TOKEN: DAEMON_TOKEN,
+    QUICKPIC_ALLOWED_ORIGINS: [...currentOrigins].join(','),
+  };
+}
+
+// The daemon takes requests carrying the token; the page itself never sees it.
+function setupDaemonAuth() {
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['http://localhost:8000/*', 'http://127.0.0.1:8000/*'] },
+    (details, callback) => callback({ requestHeaders: { ...details.requestHeaders, 'X-QuickPic-Token': DAEMON_TOKEN } })
+  );
+}
+
 // Start companion hardware daemon (non-blocking, crash-guarded)
 async function startHardwareDaemon() {
   try {
@@ -225,7 +247,7 @@ async function startHardwareDaemon() {
       daemonProcess = spawn(bundledBin, [], {
         cwd: bundledDir,
         stdio: 'pipe',
-        env: { ...process.env, PYTHONUNBUFFERED: '1' }
+        env: daemonEnv()
       });
     } else {
       const daemonDir = app.isPackaged
@@ -244,7 +266,7 @@ async function startHardwareDaemon() {
         cwd: daemonDir,
         stdio: 'pipe',
         shell: process.platform === 'win32',
-        env: { ...process.env, PYTHONUNBUFFERED: '1' }
+        env: daemonEnv()
       });
     }
 
@@ -266,8 +288,9 @@ async function startHardwareDaemon() {
 }
 
 // Render connection setup page if no URL is set or site cannot be reached
-function renderSetupPage(errorMessage = null) {
-  const savedUrl = getSavedAppUrl() || 'https://quickpic-olive.vercel.app';
+function renderSetupPage(errorText = null) {
+  const savedUrl = escapeHtml(getSavedAppUrl() || 'https://quickpic-olive.vercel.app');
+  const errorMessage = errorText ? escapeHtml(errorText) : null;
   return `
     <!DOCTYPE html>
     <html lang="en">
@@ -418,9 +441,16 @@ function renderSetupPage(errorMessage = null) {
           btn.innerText = 'Connecting...';
           btn.disabled = true;
           if (window.electronAPI && window.electronAPI.saveAppUrl) {
-            await window.electronAPI.saveAppUrl(rawUrl);
+            const saved = await window.electronAPI.saveAppUrl(rawUrl);
+            if (!saved) {
+              btn.innerText = 'Launch Photobooth';
+              btn.disabled = false;
+              alert('Use an https address.');
+            }
           }
         }
+        // A kiosk that lost its connection keeps trying.
+        if (${errorMessage ? 'true' : 'false'} && window.electronAPI && window.electronAPI.retryLoad) setInterval(() => window.electronAPI.retryLoad(), 15000);
         document.getElementById('urlInput').addEventListener('keydown', (e) => {
           if (e.key === 'Enter') handleConnect();
         });
@@ -441,30 +471,34 @@ function boothUrl(url) {
   }
 }
 
+function showSetup(errorText) {
+  if (!mainWindow) return;
+  setupPageShown = true;
+  mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderSetupPage(errorText))}`);
+}
+
 async function loadPhotobooth() {
   if (!mainWindow) return;
 
-  // 1. Check if local development server is running
-  //    (unpackaged builds wait for the first on-demand compile; packaged kiosks keep the quick check)
-  const isLocalDevRunning = app.isPackaged
-    ? await checkUrlRunning('http://localhost:3000')
-    : await waitForLocalDevServer('http://localhost:3000');
-  if (isLocalDevRunning) {
+  // 1. The local dev server, for development builds only: an installed kiosk never trusts localhost:3000.
+  if (!app.isPackaged && (await waitForLocalDevServer('http://localhost:3000'))) {
     console.log('[Electron] Loading local Next.js dev server on http://localhost:3000/booth');
+    currentOrigins = trustedOrigins('http://localhost:3000', false);
+    setupPageShown = false;
     mainWindow.loadURL(boothUrl('http://localhost:3000'));
     return;
   }
 
   // 2. Default to production Vercel URL
   const DEFAULT_PRODUCTION_URL = 'https://quickpic-olive.vercel.app';
-  const targetUrl = boothUrl(process.env.APP_URL || getSavedAppUrl() || DEFAULT_PRODUCTION_URL);
+  const targetUrl = boothUrl(parseAppUrl(process.env.APP_URL || '') || getSavedAppUrl() || DEFAULT_PRODUCTION_URL);
+  currentOrigins = trustedOrigins(targetUrl, app.isPackaged);
+  setupPageShown = false;
 
   console.log(`[Electron] Loading photobooth at ${targetUrl}`);
   mainWindow.loadURL(targetUrl).catch((err) => {
     console.warn(`[Electron] Failed to load ${targetUrl}:`, err);
-    mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(
-      renderSetupPage(`Could not connect to <b>${targetUrl}</b>. Please check your internet connection or update the URL.`)
-    )}`);
+    showSetup(`Could not connect to ${targetUrl}. Check the internet connection or the address.`);
   });
 }
 
@@ -496,19 +530,28 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
-      webSecurity: false // allow cross-origin communication with localhost:8000 daemon
+      // The booth page talks to the local daemon on port 8000, which sets no CORS headers for it.
+      // Only our own site can load here (see the navigation guard), and the daemon wants our token.
+      webSecurity: false
     }
   });
+
+  // The window shows our own site and nothing else: no other page, no pop-ups.
+  const wc = mainWindow.webContents;
+  const guard = (event, url) => {
+    if (!isTrustedUrl(url, currentOrigins)) event.preventDefault();
+  };
+  wc.on('will-navigate', guard);
+  wc.on('will-redirect', guard);
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   loadPhotobooth();
 
   mainWindow.on('close', (e) => {
     if (KIOSK && !allowQuit) e.preventDefault();
   });
-  // Setup and error pages have no staff menu, so they must not trap the screen.
-  mainWindow.webContents.on('did-finish-load', () => {
-    lockScreen(!mainWindow.webContents.getURL().startsWith('data:'));
-  });
+  // The setup page keeps the screen locked too, so a dropped connection never hands guests the desktop.
+  mainWindow.webContents.on('did-finish-load', () => lockScreen(true));
 
   // A reloaded page learns of an update found earlier.
   mainWindow.webContents.on('did-finish-load', () => {
@@ -531,9 +574,7 @@ function setupApplicationMenu() {
           label: 'Change Photobooth URL...',
           accelerator: 'CmdOrCtrl+,',
           click: () => {
-            if (mainWindow) {
-              mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderSetupPage())}`);
-            }
+            showSetup();
           }
         },
         { type: 'separator' },
@@ -547,9 +588,7 @@ function setupApplicationMenu() {
           label: 'Change Photobooth URL...',
           accelerator: 'CmdOrCtrl+,',
           click: () => {
-            if (mainWindow) {
-              mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderSetupPage())}`);
-            }
+            showSetup();
           }
         },
         { role: 'reload' },
@@ -576,6 +615,7 @@ app.whenReady().then(async () => {
   if (KIOSK) Menu.setApplicationMenu(null);
   else setupApplicationMenu();
   setupMediaPermissions();
+  setupDaemonAuth();
   await ensureMacCameraAccess();
   // A computer shutting down must not be held up by the lock.
   powerMonitor.on('shutdown', () => {
@@ -613,46 +653,61 @@ app.on('will-quit', () => {
   }
 });
 
-// IPC Handlers
-ipcMain.handle('get-app-version', () => app.getVersion());
-ipcMain.handle('get-app-url', () => getSavedAppUrl());
-ipcMain.handle('save-app-url', (event, url) => {
+// IPC Handlers: only our own page (or the setup page, for the few calls it needs) may call them.
+function handle(channel, fn, fromSetup = false) {
+  ipcMain.handle(channel, (event, ...args) => {
+    const frame = event.senderFrame;
+    const url = frame?.url || '';
+    const top = frame && frame === event.sender.mainFrame;
+    const ok = top && (isTrustedUrl(url, currentOrigins) || (fromSetup && setupPageShown && url.startsWith('data:text/html')));
+    if (!ok) {
+      console.warn(`[Electron] Refused ${channel} from ${url.slice(0, 80)}`);
+      return null;
+    }
+    return fn(event, ...args);
+  });
+}
+
+handle('get-app-version', () => app.getVersion());
+handle('get-app-url', () => getSavedAppUrl(), true);
+handle('save-app-url', (event, url) => {
   const saved = saveAppUrl(url);
   if (saved && mainWindow) {
     loadPhotobooth();
   }
   return saved;
-});
-ipcMain.handle('reset-app-url', () => {
+}, true);
+handle('retry-load', () => {
+  if (setupPageShown) loadPhotobooth();
+}, true);
+handle('reset-app-url', () => {
   try {
     const configPath = getConfigPath();
     if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
   } catch {}
-  if (mainWindow) {
-    mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderSetupPage())}`);
-  }
+  showSetup();
 });
-ipcMain.handle('toggle-fullscreen', () => {
+handle('toggle-fullscreen', () => {
   if (!mainWindow) return false;
   if (!KIOSK) mainWindow.setFullScreen(!mainWindow.isFullScreen());
   return mainWindow.isFullScreen();
 });
-ipcMain.handle('quit-app', () => {
+handle('quit-app', () => {
   allowQuit = true;
   app.quit();
 });
-ipcMain.handle('check-for-update', () => checkForUpdates());
-ipcMain.handle('install-update', () => {
+handle('check-for-update', () => checkForUpdates());
+handle('install-update', () => {
   if (updateState.status !== 'ready' || updaterBlocked()) return false;
   // Silent on Windows, and the app starts again once installed.
   allowQuit = true;
   setImmediate(() => autoUpdater.quitAndInstall(true, true));
   return true;
 });
-ipcMain.handle('get-camera-status', async () => ({
+handle('get-camera-status', async () => ({
   permission: await ensureMacCameraAccess()
 }));
-ipcMain.handle('kill-ptp-camera', () => {
+handle('kill-ptp-camera', () => {
   releaseApplePTPLock();
   return true;
 });

@@ -128,6 +128,11 @@
     ],
     "portable": {
       "artifactName": "QuickPic-Photobooth-${version}-portable.${ext}"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
     }
   },
   "overrides": {

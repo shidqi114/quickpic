@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppUrl: () => ipcRenderer.invoke('get-app-url'),
   saveAppUrl: (url) => ipcRenderer.invoke('save-app-url', url),
   resetAppUrl: () => ipcRenderer.invoke('reset-app-url'),
+  retryLoad: () => ipcRenderer.invoke('retry-load'),
   toggleFullScreen: () => ipcRenderer.invoke('toggle-fullscreen'),
   quitApp: () => ipcRenderer.invoke('quit-app'),
   checkForUpdate: () => ipcRenderer.invoke('check-for-update'),
