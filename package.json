@@ -26,10 +26,10 @@
     "exceljs": "^4.4.0",
     "firebase": "^12.19.0",
     "lucide-react": "^1.48.0",
-    "next": "16.3.6",
+    "next": "16.5.3",
     "qrcode.react": "^4.2.0",
-    "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -37,10 +37,10 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "concurrently": "^10.0.5",
-    "electron": "^44.5.1",
+    "electron": "^44.13.3",
     "electron-builder": "^26.15.3",
     "eslint": "^9",
-    "eslint-config-next": "16.3.6",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5",
     "wait-on": "^9.5.1"
@@ -128,6 +128,11 @@
     ],
     "portable": {
       "artifactName": "QuickPic-Photobooth-${version}-portable.${ext}"
+    }
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
     }
   }
 }
