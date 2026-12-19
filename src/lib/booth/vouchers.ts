@@ -1,3 +1,4 @@
+import { secureRandom } from '../random.ts';
 import type { VoucherCode } from '../../types/photobooth.ts';
 
 export type VoucherType = VoucherCode['type'];
@@ -21,7 +22,7 @@ export function voucherStatus(v: VoucherCode, today = todayKey()): VoucherStatus
 }
 
 /** `n` new codes with a prefix, unique among themselves and `taken`. */
-export function makeCodes(prefix: string, n: number, taken: string[] = [], rand: () => number = Math.random, length = 5): string[] {
+export function makeCodes(prefix: string, n: number, taken: string[] = [], rand: () => number = secureRandom, length = 5): string[] {
   const clean = normalizeCode(prefix).replace(/[^A-Z0-9]/g, '');
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const seen = new Set(taken.map(normalizeCode));

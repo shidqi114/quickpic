@@ -4,6 +4,8 @@
  * Pure module: unit tests import it directly.
  */
 
+import { secureRandom } from '../random.ts';
+
 export type BypassKind = 'payment' | 'reprint';
 
 export interface BypassEntry {
@@ -20,7 +22,7 @@ export interface BypassEntry {
   at: number;
 }
 
-export function newBypassId(at = Date.now(), rand = Math.random) {
+export function newBypassId(at = Date.now(), rand = secureRandom) {
   return `byp_${at.toString(36)}_${Math.floor(rand() * 36 ** 6).toString(36).padStart(6, '0')}`;
 }
 

@@ -763,7 +763,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         ownerFilters
       );
 
-      const sessionId = 'session_' + Math.random().toString(36).substring(2, 9);
+      const sessionId = 'session_' + crypto.randomUUID().replace(/-/g, '');
       const session: ExtendedPhotoSession = {
         id: sessionId,
         createdAt: Date.now(),

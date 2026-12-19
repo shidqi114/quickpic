@@ -5,6 +5,8 @@
  * Pure module: unit tests import it directly.
  */
 
+import { secureRandom } from '../random.ts';
+
 export interface StaffMember {
   ownerId: string;
   userId: string;
@@ -22,7 +24,7 @@ export const isStaffPin = (pin: string) => /^\d{6}$/.test(pin);
 /** Doc id per owner, so two owners can both have "rina". */
 export const staffDocId = (ownerId: string, userId: string) => `${ownerId}__${normalizeUserId(userId)}`;
 
-export function randomPin(rand: () => number = Math.random): string {
+export function randomPin(rand: () => number = secureRandom): string {
   return Array.from({ length: PIN_LENGTH }, () => Math.floor(rand() * 10)).join('');
 }
 

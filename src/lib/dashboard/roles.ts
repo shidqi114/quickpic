@@ -1,5 +1,6 @@
 // Roles: a name and the dashboard pages its users may open. Pure module.
 
+import { secureRandom } from '../random.ts';
 import { NAV, type NavKey } from './access.ts';
 
 export interface Role {
@@ -35,7 +36,7 @@ export function withBuiltins(stored: Role[]): Role[] {
   return staff ? [ADMIN_ROLE, staff, ...rest] : [ADMIN_ROLE, ...rest];
 }
 
-export function newRoleId(rand: () => number = Math.random): string {
+export function newRoleId(rand: () => number = secureRandom): string {
   return `r_${Math.floor(rand() * 36 ** 8).toString(36).padStart(8, '0')}`;
 }
 

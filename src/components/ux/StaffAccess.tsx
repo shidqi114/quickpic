@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Delete, Settings, Images, Download, LogOut, X, RefreshCw, Loader2 } from 'lucide-react';
 import { electron, type UpdateCheck } from '@/lib/booth/electron';
+import { NO_LOCK, afterMiss, lockedFor, readLock, writeLock } from '@/lib/booth/pinLock';
 import { matchStaff, PIN_LENGTH, type StaffMember } from '@/lib/booth/staff';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
@@ -39,7 +40,15 @@ export function StaffPinPad({
     setEntryState(v);
   };
 
+  const [wait, setWait] = useState(() => lockedFor(readLock()));
+  useEffect(() => {
+    if (!wait) return;
+    const id = setInterval(() => setWait(lockedFor(readLock())), 1000);
+    return () => clearInterval(id);
+  }, [wait]);
+
   const press = (k: string) => {
+    if (lockedFor(readLock())) return setWait(lockedFor(readLock()));
     const cur = entryRef.current;
     if (k === 'del') return setEntry(cur.slice(0, -1));
     if (cur.length >= pin.length) return;
@@ -47,12 +56,15 @@ export function StaffPinPad({
     setEntry(next);
     if (next.length < pin.length) return;
     const fail = () => {
+      const lock = afterMiss(readLock());
+      writeLock(lock);
+      setWait(lockedFor(lock));
       setWrong((w) => w + 1);
       setTimeout(() => setEntry(''), 400);
     };
     if (useStaff) {
-      void matchStaff(staff, next, needBypass).then((who) => (who ? onSuccess(who) : fail()));
-    } else if (next === pin) onSuccess(null);
+      void matchStaff(staff, next, needBypass).then((who) => (who ? (writeLock(NO_LOCK), onSuccess(who)) : fail()));
+    } else if (next === pin) (writeLock(NO_LOCK), onSuccess(null));
     else fail();
   };
 
@@ -62,6 +74,7 @@ export function StaffPinPad({
         <X className="w-6 h-6" />
       </button>
       <h2 className="text-[28px] font-semibold">Staff PIN</h2>
+      {wait > 0 && <p className="text-[16px] text-negative" role="alert">Locked. Try again in {wait}s.</p>}
       <div key={wrong} className={`flex gap-4 ${wrong ? 'animate-shake' : ''}`} aria-label="PIN">
         {Array.from({ length: pin.length }, (_, i) => (
           <span key={i} className={`w-4 h-4 rounded-full ${i < entry.length ? (wrong && entry.length === pin.length ? 'bg-negative' : 'bg-stage-ink') : 'border border-stage-muted'}`} />

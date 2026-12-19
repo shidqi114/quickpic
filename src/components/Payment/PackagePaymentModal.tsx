@@ -81,7 +81,7 @@ const COPY: Record<WelcomeLanguage, {
   },
 };
 
-const newTransactionId = () => 'TRX_' + Math.random().toString(36).substring(2, 8).toUpperCase();
+const newTransactionId = () => 'TRX_' + crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
 
 export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   isOpen,

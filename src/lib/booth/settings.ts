@@ -70,7 +70,8 @@ export interface BoothConfig {
 }
 
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
-  pin: '1144',
+  /** Empty until the Owner sets one; the pad stays shut without a PIN or a User. */
+  pin: '',
   shotMax: 6,
   shotCount: 4,
   countdownSeconds: 5,
@@ -129,11 +130,15 @@ export interface Stamped {
 }
 export type FieldMap = Partial<Record<string, Stamped>>;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export function mergeFields(a: FieldMap = {}, b: FieldMap = {}): FieldMap {
   const out: FieldMap = { ...a };
   for (const [k, sb] of Object.entries(b)) {
     if (!sb) continue;
     const sa = out[k];
+    // A stamp far in the future would win every later edit.
+    if (sb.at > Date.now() + DAY_MS) continue;
     if (!sa || sb.at > sa.at) out[k] = sb;
   }
   return out;
@@ -204,7 +209,9 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   if (c.language !== 'id') c.language = 'en';
   for (const k of ['accentColor', 'backdropColor', 'inkColor'] as const) if (c[k] && !HEX.test(c[k])) c[k] = '';
   if (c.mode !== 'regular') c.mode = 'event';
-  if (!/^\d{4,6}$/.test(c.pin)) c.pin = DEFAULT_BOOTH_CONFIG.pin;
+  // The daemon is on this computer; a synced setting must not point the booth anywhere else.
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(c.daemonUrl)) c.daemonUrl = DEFAULT_BOOTH_CONFIG.daemonUrl;
+  if (!/^\d{4,6}$/.test(c.pin)) c.pin = '';
   return c;
 }
 

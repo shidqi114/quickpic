@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { createAccount, signInWithEmail, type UserProfile } from '@/lib/firebase';
+import { createAccount, signInWithEmail, VERIFY_EMAIL, type UserProfile } from '@/lib/firebase';
 import { useDashT } from '@/lib/dashStrings';
 
 export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => void }) {
@@ -10,15 +10,18 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => voi
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [verify, setVerify] = useState(false);
   const [signUp, setSignUp] = useState(false);
 
   const submit = async () => {
     setBusy(true);
     setFailed(false);
+    setVerify(false);
     try {
       onSignedIn(await (signUp ? createAccount : signInWithEmail)(email.trim(), password));
-    } catch {
-      setFailed(true);
+    } catch (err) {
+      if ((err as { code?: string }).code === VERIFY_EMAIL) setVerify(true);
+      else setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -58,6 +61,7 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => voi
             className="h-12 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]"
           />
         </label>
+        {verify && <p className="text-[15px] text-muted">{t('auth.verify')}</p>}
         {failed && <p className="text-[15px] text-negative">{t(signUp ? 'auth.signUpFailed' : 'auth.failed')}</p>}
         <button
           type="submit"

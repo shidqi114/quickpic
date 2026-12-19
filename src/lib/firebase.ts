@@ -20,6 +20,7 @@ import {
   createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
+  sendEmailVerification,
   Auth,
   User as FirebaseUser,
 } from 'firebase/auth';
@@ -36,6 +37,9 @@ export const firebaseConfig = {
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '',
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '',
 };
+
+/** Thrown at sign-in when an invited email still has to be verified. */
+export const VERIFY_EMAIL = 'quickpic/verify-email';
 
 export const isFirebaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_FIREBASE_API_KEY &&
@@ -217,6 +221,12 @@ async function loadProfile(fbUser: FirebaseUser, email = ''): Promise<UserProfil
         const invite = await getDoc(inviteRef).catch(() => null);
         const data = invite?.exists() ? invite.data() : null;
         if (data && typeof data.ownerId === 'string' && typeof data.role === 'string' && /^(admin|staff|r_[a-z0-9]+)$/.test(data.role)) {
+          // Joining a team needs a verified email, or anyone could claim an address they don't own.
+          if (!fbUser.emailVerified) {
+            await sendEmailVerification(fbUser).catch(() => undefined);
+            if (auth) await signOut(auth).catch(() => undefined);
+            throw Object.assign(new Error('Verify your email'), { code: VERIFY_EMAIL });
+          }
           profile.ownerId = data.ownerId;
           profile.role = data.role;
         }
@@ -224,6 +234,7 @@ async function loadProfile(fbUser: FirebaseUser, email = ''): Promise<UserProfil
         if (data) await deleteDoc(inviteRef).catch(() => undefined);
       }
     } catch (dbErr) {
+      if ((dbErr as { code?: string }).code === VERIFY_EMAIL) throw dbErr;
       // Offline: keep what the cache knew about this account.
       const cached = getCachedUser();
       if (cached?.uid === fbUser.uid) return { ...cached, lastLoginAt: profile.lastLoginAt };

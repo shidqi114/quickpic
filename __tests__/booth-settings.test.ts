@@ -35,7 +35,18 @@ describe('booth settings sync', () => {
   it('ignores wrongly typed values and bad PINs', () => {
     const c = toConfig({ countdownSeconds: { v: 'ten', at: 1 }, pin: { v: '12', at: 1 } });
     assert.equal(c.countdownSeconds, DEFAULT_BOOTH_CONFIG.countdownSeconds);
-    assert.equal(c.pin, '1144');
+    assert.equal(c.pin, '');
+  });
+
+  it('keeps the daemon on this computer', () => {
+    assert.equal(toConfig({ daemonUrl: { v: 'http://evil.example', at: 1 } }).daemonUrl, DEFAULT_BOOTH_CONFIG.daemonUrl);
+    assert.equal(toConfig({ daemonUrl: { v: 'http://localhost:8000@evil.example', at: 1 } }).daemonUrl, DEFAULT_BOOTH_CONFIG.daemonUrl);
+    assert.equal(toConfig({ daemonUrl: { v: 'http://127.0.0.1:8001', at: 1 } }).daemonUrl, 'http://127.0.0.1:8001');
+  });
+
+  it('ignores stamps from the far future', () => {
+    const merged = mergeFields({ shotCount: { v: 4, at: 1 } }, { shotCount: { v: 2, at: Date.now() + 10 * 24 * 3600 * 1000 } });
+    assert.equal(merged.shotCount?.v, 4);
   });
 
   it('holds remote changes during a session', () => {
