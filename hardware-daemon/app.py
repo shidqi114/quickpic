@@ -3,11 +3,15 @@ QuickPic Local Hardware Controller Service
 Runs on port 8000 on the booth master PC / Raspberry Pi.
 """
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator
 from typing import Dict, Any, Optional
+import hmac
+import json
 import psutil
+import re
 import time
 import os
 import tempfile
@@ -36,23 +40,94 @@ def _release_camera():
     # leave the Canon unresponsive until it is switched off and on.
     canon_camera.stop_liveview()
 
+# ----------------- WHO MAY CALL US -----------------
+# Only this computer, from our own pages. The desktop app starts us with a token
+# (QUICKPIC_DAEMON_TOKEN) and the list of its page origins (QUICKPIC_ALLOWED_ORIGINS);
+# run by hand for development, both are optional.
+_TOKEN = os.environ.get("QUICKPIC_DAEMON_TOKEN", "")
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
+_ORIGINS = {o.strip() for o in os.environ.get("QUICKPIC_ALLOWED_ORIGINS", "").split(",") if o.strip()}
+_ORIGINS |= {"https://quickpic-olive.vercel.app"}
+_LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$")
+
+
+def _origin_ok(origin: str) -> bool:
+    return origin in _ORIGINS or bool(_LOCAL_ORIGIN.match(origin))
+
+
+# A camera setting value, as the camera lists them: letters, digits and a few signs. No flags or paths.
+_SAFE_VALUE = re.compile(r"^[A-Za-z0-9 ._/+:-]{1,64}$")
+
+
+def _safe_value(v: str) -> str:
+    if not _SAFE_VALUE.match(v) or v.lstrip().startswith("-"):
+        raise ValueError("unsupported value")
+    return v
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    raw_host = (request.headers.get("host") or "").lower()
+    host = raw_host[: raw_host.index("]") + 1] if raw_host.startswith("[") else raw_host.rsplit(":", 1)[0]
+    if host not in _LOCAL_HOSTS:
+        return JSONResponse({"detail": "Forbidden"}, status_code=403)
+    origin = request.headers.get("origin")
+    if request.method != "OPTIONS":
+        has_token = bool(_TOKEN) and hmac.compare_digest(request.headers.get("x-quickpic-token", ""), _TOKEN)
+        if _TOKEN and not has_token:
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        if not has_token:
+            # No token (development): refuse web pages that are not ours.
+            if origin and not _origin_ok(origin):
+                return JSONResponse({"detail": "Forbidden"}, status_code=403)
+            if not origin and request.headers.get("sec-fetch-site") == "cross-site":
+                return JSONResponse({"detail": "Forbidden"}, status_code=403)
+    # The exposure route lives in exposure.py, which stays as is: check its values here.
+    if request.method == "POST" and request.url.path == "/camera/exposure":
+        try:
+            body = json.loads((await request.body()) or b"{}")
+            for v in (body.values() if isinstance(body, dict) else [None]):
+                if v is not None:
+                    _safe_value(v if isinstance(v, str) else "\0")
+        except Exception:
+            return JSONResponse({"detail": "Unsupported value"}, status_code=422)
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=sorted(_ORIGINS | {"http://localhost:3000", "http://127.0.0.1:3000"}),
+    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$",
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-QuickPic-Token"],
 )
 
 class CameraSettingsRequest(BaseModel):
     profile: str  # "liveview" or "flash_capture"
-    settings: Dict[str, str]
+    settings: Dict[str, str] = Field(max_length=20)
+
+    @field_validator("profile")
+    @classmethod
+    def _profile(cls, v: str) -> str:
+        if v not in ("liveview", "flash_capture"):
+            raise ValueError("unknown profile")
+        return v
+
+    @field_validator("settings")
+    @classmethod
+    def _settings(cls, v: Dict[str, str]) -> Dict[str, str]:
+        for key, val in v.items():
+            if not re.match(r"^[a-z_]{1,32}$", key):
+                raise ValueError("unsupported setting")
+            _safe_value(val)
+        return v
 
 class PrintRequest(BaseModel):
-    kiosk_id: str = "kiosk-1"
-    image_url_or_base64: str
-    copies: int = 1
-    layout: str = "strip-2x6"
+    kiosk_id: str = Field(default="kiosk-1", pattern=r"^[A-Za-z0-9_-]{1,40}$")
+    image_url_or_base64: str = Field(max_length=40_000_000)
+    copies: int = Field(default=1, ge=1, le=10)
+    layout: str = Field(default="strip-2x6", pattern=r"^[A-Za-z0-9_-]{1,32}$")
 
 @app.get("/")
 def index():
@@ -160,11 +235,10 @@ def get_printer_status():
 @app.post("/printer/print")
 def enqueue_print(req: PrintRequest):
     # If base64 or URL, save locally for spooler
-    temp_path = os.path.join(tempfile.gettempdir(), f"print_{int(time.time()*1000)}.jpg")
-    # Create dummy placeholder if testing
-    if not os.path.exists(temp_path):
-        with open(temp_path, "wb") as f:
-            f.write(b"quickpic_print_data")
+    # A private file nobody else on this computer can read or guess.
+    fd, temp_path = tempfile.mkstemp(prefix="print_", suffix=".jpg")
+    with os.fdopen(fd, "wb") as f:
+        f.write(b"quickpic_print_data")
 
     result = dnp_spooler.enqueue_print(
         kiosk_id=req.kiosk_id,
@@ -215,4 +289,5 @@ if __name__ == "__main__":
         # reach the camera and printer (no firewall prompt on macOS either).
         uvicorn.run(app, host="127.0.0.1", port=8000)
     else:
-        uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True)
+        # Development: still this computer only, and no auto-reload (it restarts the camera session).
+        uvicorn.run(app, host="127.0.0.1", port=8000)
