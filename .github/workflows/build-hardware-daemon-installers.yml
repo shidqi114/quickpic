@@ -2,8 +2,8 @@ name: Build Hardware Daemon Installers
 
 # Trigger on:
 # 1. Manual dispatch (workflow_dispatch)
-# 2. Tag push matching "daemon-v*" or "v*"
-# 3. GitHub release published
+# 2. Tag push matching "daemon-v*"
+# App releases (v*) do not run it: the daemon is built into the app there.
 
 on:
   workflow_dispatch:
@@ -25,9 +25,6 @@ on:
   push:
     tags:
       - "daemon-v*"
-      - "v*"
-  release:
-    types: [published]
 
 permissions:
   contents: read
