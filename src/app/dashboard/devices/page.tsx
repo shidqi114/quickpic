@@ -10,21 +10,18 @@ import { dashboardHref } from '@/lib/routes';
 export default function DeviceMonitoringPage() {
   const { t } = useOperatorT();
   const [telemetry, setTelemetry] = useState<DeviceTelemetry>({
-    deviceId: 'kiosk-node-jakarta-01',
+    deviceId: 'booth-node-01',
     lastPingTime: Date.now(),
-    isOnline: true,
-    cpuPct: 18.5,
-    ramPct: 42.1,
+    isOnline: false,
+    cpuPct: 0,
+    ramPct: 0,
     camera: {
-      connected: true,
-      model: 'Canon EOS R100 (EDSDK USB)',
+      connected: false,
+      model: '',
     },
     printer: {
-      connected: true,
-      name: 'DNP DS-RX1HS Dye-Sublimation',
-      ribbonRemaining: 558,
-      ribbonPercentage: 79.7,
-      queueDepth: 0,
+      connected: false,
+      name: '',
     },
   });
 
@@ -48,15 +45,11 @@ export default function DeviceMonitoringPage() {
           printer: {
             connected: data.printer.connected,
             name: data.printer.name,
-            ribbonRemaining: data.printer.ribbon_remaining_count,
-            ribbonPercentage: data.printer.ribbon_percentage,
-            queueDepth: data.printer.queue_depth,
           },
         });
       }
     } catch {
-      // Keep mock telemetry if daemon is offline
-      setTelemetry((prev) => ({ ...prev, lastPingTime: Date.now() }));
+      setTelemetry((prev) => ({ ...prev, isOnline: false, lastPingTime: Date.now() }));
     } finally {
       setLoading(false);
       setLastUpdated(new Date().toLocaleTimeString());
@@ -113,11 +106,6 @@ export default function DeviceMonitoringPage() {
             <p className={label}>{t('devices.printer')}</p>
             <p className="text-[16px] font-medium">{telemetry.printer.name}</p>
             <p className="text-[14px] text-muted">{telemetry.printer.connected ? t('devices.ready') : t('devices.offlineCap')}</p>
-            <p className="text-[24px] font-semibold tabular-nums mt-2">{telemetry.printer.ribbonRemaining} <span className="text-[15px] font-normal text-muted">{t('devices.ofPrints')}</span></p>
-            <div className="w-full h-2 bg-paper-surface overflow-hidden">
-              <div className="h-full bg-ink transition-all duration-500" style={{ width: `${telemetry.printer.ribbonPercentage}%` }} />
-            </div>
-            <p className="text-[14px] text-muted tabular-nums">{t('devices.percentLeft', { pct: telemetry.printer.ribbonPercentage ?? 0, n: telemetry.printer.queueDepth ?? 0 })}</p>
           </div>
 
           <div className={readout}>

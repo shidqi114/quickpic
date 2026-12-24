@@ -16,6 +16,8 @@ export interface BoothConfig {
   mirror: boolean;
   printEnabled: boolean;
   printCopies: number;
+  /** The printer's name on the booth's computer; '' picks a DNP or Citizen. */
+  printerName: string;
   daemonUrl: string;
   activeEventId: string;
   mode: 'event' | 'regular';
@@ -82,6 +84,7 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   mirror: true,
   printEnabled: false,
   printCopies: 1,
+  printerName: '',
   daemonUrl: 'http://localhost:8000',
   activeEventId: '',
   mode: 'event',
@@ -195,6 +198,7 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.sessionSeconds = clampInt(c.sessionSeconds, 30, 900, DEFAULT_BOOTH_CONFIG.sessionSeconds);
   c.reviewSeconds = clampInt(c.reviewSeconds, 0, 15, DEFAULT_BOOTH_CONFIG.reviewSeconds);
   c.printCopies = clampInt(c.printCopies, 1, 10, 1);
+  c.printerName = c.printerName.slice(0, 220);
   c.price = clampInt(c.price, 0, 10_000_000, DEFAULT_BOOTH_CONFIG.price);
   c.extraPrintPrice = clampInt(c.extraPrintPrice, 0, 10_000_000, DEFAULT_BOOTH_CONFIG.extraPrintPrice);
   c.bundlePrints = clampInt(c.bundlePrints, 0, 10, 0);

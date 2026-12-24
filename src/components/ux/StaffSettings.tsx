@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Minus, Plus, Loader2 } from 'lucide-react';
 import { LiveBackdrop } from '@/components/ui/LiveBackdrop';
 import type { BoothConfig, BoothField } from '@/lib/booth/settings';
-import { printTestSheet } from '@/lib/hardware/daemon-client';
+import { fetchPrinterStatus, printTestSheet, type PrinterState, type PrinterStatus } from '@/lib/hardware/daemon-client';
 import { EXPOSURE_KEYS, exposureLabel, NO_EXPOSURE, optionsFor, type CameraExposure } from '@/lib/hardware/exposure';
 
 type Tab = 'session' | 'camera' | 'printer';
@@ -12,18 +12,19 @@ type Tab = 'session' | 'camera' | 'printer';
 interface StaffSettingsProps {
   config: BoothConfig;
   update: <K extends BoothField>(key: K, value: BoothConfig[K]) => void;
-  kioskId: string;
   onBack: () => void;
   exposure?: CameraExposure;
 }
 
 const EXPOSURE_NAMES = { iso: 'ISO', shutterSpeed: 'Shutter', aperture: 'Aperture', whiteBalance: 'White balance' } as const;
 
-interface PrinterState {
-  online: boolean;
-  name: string;
-  cuts: number;
-}
+const PRINTER_STATE: Record<PrinterState, string> = {
+  ready: 'Ready',
+  offline: 'Offline',
+  paper: 'Out of paper',
+  stopped: 'Stopped',
+  missing: 'No printer',
+};
 
 const card = 'rounded border border-stage-line bg-stage-2 px-5 py-4 flex items-center justify-between gap-4';
 
@@ -67,10 +68,10 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
   );
 }
 
-export function StaffSettings({ config, update, kioskId, onBack, exposure = NO_EXPOSURE }: StaffSettingsProps) {
+export function StaffSettings({ config, update, onBack, exposure = NO_EXPOSURE }: StaffSettingsProps) {
   const [tab, setTab] = useState<Tab>('session');
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
-  const [printer, setPrinter] = useState<PrinterState | null>(null);
+  const [printer, setPrinter] = useState<PrinterStatus | null>(null);
   const [probing, setProbing] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [printMsg, setPrintMsg] = useState<string | null>(null);
@@ -87,34 +88,24 @@ export function StaffSettings({ config, update, kioskId, onBack, exposure = NO_E
     return () => navigator.mediaDevices.removeEventListener?.('devicechange', load);
   }, [tab]);
 
-  const probe = async () => {
+  const probe = async (name = config.printerName) => {
     setProbing(true);
-    try {
-      const res = await fetch(`${config.daemonUrl}/device/telemetry`, { signal: AbortSignal.timeout(2000) });
-      const data = res.ok ? await res.json() : null;
-      setPrinter({
-        online: Boolean(data?.printer?.connected),
-        name: String(data?.printer?.name ?? 'DNP DS-RX1HS'),
-        cuts: Number(data?.printer?.ribbon_remaining_count ?? 700),
-      });
-    } catch {
-      setPrinter({ online: false, name: 'DNP DS-RX1HS', cuts: 700 });
-    } finally {
-      setProbing(false);
-    }
+    setPrinter(await fetchPrinterStatus(config.daemonUrl, name));
+    setProbing(false);
   };
 
   useEffect(() => {
-    if (tab === 'printer' && !printer) void probe();
+    if (tab === 'printer') void probe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+  }, [tab, config.printerName]);
 
   const testPrint = async () => {
     setPrinting(true);
     setPrintMsg(null);
-    const res = await printTestSheet(config.daemonUrl, '');
+    const res = await printTestSheet(config.daemonUrl, config.printerName);
     setPrintMsg(res.ok ? 'Test print sent' : 'Print failed');
     setPrinting(false);
+    void probe();
   };
 
   const tabBtn = (t: Tab, label: string) => (
@@ -200,14 +191,28 @@ export function StaffSettings({ config, update, kioskId, onBack, exposure = NO_E
 
           {tab === 'printer' && (
             <>
+              <label className={card}>
+                <span className="text-[20px]">Printer</span>
+                <select
+                  value={config.printerName}
+                  onChange={(e) => update('printerName', e.target.value)}
+                  className="h-12 max-w-[60%] px-3 rounded bg-stage-3 border border-stage-line text-[18px] text-stage-ink cursor-pointer"
+                >
+                  <option value="">Auto (DNP, Citizen)</option>
+                  {(printer?.printers ?? []).map((p) => (
+                    <option key={p.name} value={p.name}>{p.label}</option>
+                  ))}
+                  {config.printerName && !printer?.printers.some((p) => p.name === config.printerName) && (
+                    <option value={config.printerName}>{config.printerName}</option>
+                  )}
+                </select>
+              </label>
               <div className={card}>
                 <div>
-                  <div className="text-[20px]">{printer?.name ?? 'Printer'}</div>
-                  <div className={`text-[16px] ${printer?.online ? 'text-stage-muted' : 'text-negative'}`}>
-                    {probing ? 'Checking…' : printer ? (printer.online ? `${printer.cuts} cuts left` : 'Offline · simulated') : ''}
-                  </div>
+                  <div className="text-[20px]">{printer ? PRINTER_STATE[printer.state] : 'Checking…'}</div>
+                  {printer?.label && <div className="text-[16px] text-stage-muted">{printer.label}</div>}
                 </div>
-                <button type="button" onClick={probe} disabled={probing} className="h-12 px-5 rounded border border-stage-line bg-stage-3 text-[18px] cursor-pointer disabled:opacity-60">
+                <button type="button" onClick={() => void probe()} disabled={probing} className="h-12 px-5 rounded border border-stage-line bg-stage-3 text-[18px] cursor-pointer disabled:opacity-60">
                   {probing ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Check'}
                 </button>
               </div>

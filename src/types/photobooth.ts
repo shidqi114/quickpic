@@ -227,9 +227,10 @@ export interface DeviceTelemetry {
   printer: {
     connected: boolean;
     name: string;
-    ribbonRemaining: number;
-    ribbonPercentage: number;
-    queueDepth: number;
+    /** Only the unused HardwareStatusBar still reads these; the daemon does not report them. */
+    ribbonRemaining?: number;
+    ribbonPercentage?: number;
+    queueDepth?: number;
   };
 }
 

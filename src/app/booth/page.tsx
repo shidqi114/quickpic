@@ -796,7 +796,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         setProcessing('print');
         const printed = await printPicture({
           daemonUrl: boothConfig.daemonUrl,
-          printer: '',
+          printer: boothConfig.printerName,
           image: compositeUrl,
           copies: selectedPackage.physicalPrintsCount + extraPrintsCount,
         });
@@ -1000,10 +1000,10 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         />
       )}
       {staff === 'sessions' && (
-        <StaffSessions pairing={pairing} pin={boothConfig.pin} staff={ownerStaff} copies={boothConfig.printCopies} daemonUrl={boothConfig.daemonUrl} onBack={() => setStaff('menu')} />
+        <StaffSessions pairing={pairing} pin={boothConfig.pin} staff={ownerStaff} copies={boothConfig.printCopies} daemonUrl={boothConfig.daemonUrl} printer={boothConfig.printerName} onBack={() => setStaff('menu')} />
       )}
       {staff === 'settings' && (
-        <StaffSettings config={boothConfig} update={boothSettings.update} kioskId={pairing.boothId} exposure={cameraExposure} onBack={() => setStaff('menu')} />
+        <StaffSettings config={boothConfig} update={boothSettings.update} exposure={cameraExposure} onBack={() => setStaff('menu')} />
       )}
 
       {/* ========================================================================= */}

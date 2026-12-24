@@ -29,6 +29,7 @@ interface StaffSessionsProps {
   staff?: StaffMember[];
   copies: number;
   daemonUrl: string;
+  printer: string;
   onBack: () => void;
 }
 
@@ -37,7 +38,7 @@ type Reprint = null | 'choose' | 'qris' | 'pin' | 'printing' | 'done';
 const panelBtn = 'h-[64px] rounded text-[20px] font-semibold cursor-pointer flex items-center justify-center gap-3';
 
 /** Today's sessions on this booth with the guest QR and reprint. */
-export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, onBack }: StaffSessionsProps) {
+export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, printer, onBack }: StaffSessionsProps) {
   const sessions = useMemo(() => {
     const from = startOfToday();
     return Object.values(getLocalSessions())
@@ -51,7 +52,7 @@ export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, onBack }
   const print = async (s: ExtendedPhotoSession, manual: boolean) => {
     setReprint('printing');
     if (manual) await logBypass(pairing.source, makeBypassEntry(pairing, 'reprint', REPRINT_PRICE, s.id));
-    const res = await printPicture({ daemonUrl, printer: '', image: s.compositeUrl, copies });
+    const res = await printPicture({ daemonUrl, printer, image: s.compositeUrl, copies });
     setMsg(res.ok ? 'Printing' : 'Print failed');
     setReprint('done');
   };
