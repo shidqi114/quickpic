@@ -1,21 +1,13 @@
-import type { BoothHealth } from './health';
-import { localStore, storeOf, withFallback, type DocStore } from '@/lib/cloud';
+// What a booth reads and writes: its pairing, its own record, and the sales it makes.
+import { getCachedUser } from '@/lib/account';
+import { localStore, storeOf, type DocData, type DocStore } from '@/lib/cloud';
 import { deviceFirebase } from '@/lib/cloud/device';
-import {
-  PAIRING_TTL_MS,
-  generatePairingCode,
-  isCodeExpired,
-  isPairingCode,
-  newBoothId,
-  type BoothDoc,
-  type LocalPairing,
-  type PairingCodeDoc,
-} from './pairing';
-import { mergeFields, type FieldMap } from './settings';
-import { newBypassId, type BypassEntry } from './bypass';
-import { newTransactionId, type Transaction } from './transaction';
-import { getCachedUser } from '@/lib/firebase';
 import type { CameraExposure } from '@/lib/hardware/exposure';
+import { newBypassId, type BypassEntry } from './bypass';
+import type { BoothHealth } from './health';
+import { isCodeExpired, isPairingCode, type BoothDoc, type LocalPairing, type PairingCodeDoc } from './pairing';
+import type { FieldMap } from './settings';
+import { newTransactionId, type Transaction } from './transaction';
 
 export type { BoothDoc, LocalPairing } from './pairing';
 
@@ -34,36 +26,6 @@ export function getLocalPairing(): LocalPairing | null {
 export function setLocalPairing(p: LocalPairing | null) {
   if (p) localStorage.setItem(PAIRING_KEY, JSON.stringify(p));
   else localStorage.removeItem(PAIRING_KEY);
-}
-
-async function issueCode(s: DocStore, boothId: string, ownerId: string, outletId: string) {
-  const code = generatePairingCode();
-  const expiresAt = Date.now() + PAIRING_TTL_MS;
-  const data: PairingCodeDoc = { boothId, ownerId, outletId, expiresAt };
-  await s.set(`pairingCodes/${code}`, { ...data });
-  return { code, expiresAt };
-}
-
-/** Dashboard: creates a booth record under an outlet and a 15-minute code to pair a device with it. */
-/** With a cloud configured, a code that only reached local storage can never be redeemed by the booth, so fail loudly. */
-async function cloudOrLocal<R>(op: (s: DocStore) => Promise<R>) {
-  if (storeOf('firestore').kind !== 'firestore') return withFallback(op);
-  return { result: await op(storeOf('firestore')), kind: 'firestore' as const };
-}
-
-export async function createBooth(ownerId: string, outletId: string, name: string) {
-  const boothId = newBoothId();
-  const booth: BoothDoc = { ownerId, outletId, name, createdAt: Date.now() };
-  const { result, kind } = await cloudOrLocal(async (s) => {
-    await s.set(`booths/${boothId}`, { ...booth });
-    return issueCode(s, boothId, ownerId, outletId);
-  });
-  return { boothId, ...result, kind };
-}
-
-export async function regenerateCode(booth: { id: string; ownerId: string; outletId: string }) {
-  const { result } = await cloudOrLocal((s) => issueCode(s, booth.id, booth.ownerId, booth.outletId));
-  return result;
 }
 
 export type RedeemError = 'format' | 'notFound' | 'expired';
@@ -118,38 +80,6 @@ export async function redeemCode(code: string): Promise<LocalPairing | RedeemErr
   return pairing;
 }
 
-export async function listBooths(ownerId: string): Promise<Array<BoothDoc & { id: string; kind: DocStore['kind'] }>> {
-  const out = new Map<string, BoothDoc & { id: string; kind: DocStore['kind'] }>();
-  const cloud = storeOf('firestore');
-  if (cloud.kind === 'firestore') {
-    try {
-      for (const b of await cloud.list<BoothDoc>('booths', [['ownerId', ownerId]])) out.set(b.id, { ...b, kind: 'firestore' });
-    } catch (err) {
-      console.warn('Booth list failed', err);
-    }
-  }
-  for (const b of await localStore().list<BoothDoc>('booths', [['ownerId', ownerId]])) {
-    if (!out.has(b.id)) out.set(b.id, { ...b, kind: 'local' });
-  }
-  return [...out.values()].sort((a, b) => a.createdAt - b.createdAt);
-}
-
-export async function unpairBooth(id: string, kind: DocStore['kind']) {
-  await storeOf(kind).set(`booths/${id}`, { unpairedAt: Date.now(), deviceUid: '' }, { merge: true });
-}
-
-export async function deleteBooth(id: string, kind: DocStore['kind']) {
-  await storeOf(kind).remove(`booths/${id}`);
-}
-
-export async function renameBooth(id: string, kind: DocStore['kind'], name: string) {
-  await storeOf(kind).set(`booths/${id}`, { name }, { merge: true });
-}
-
-export async function setBoothLocation(id: string, kind: DocStore['kind'], location: string) {
-  await storeOf(kind).set(`booths/${id}`, { location }, { merge: true });
-}
-
 export function watchBooth(id: string, kind: DocStore['kind'], cb: (b: BoothDoc | null) => void, onDenied?: () => void) {
   return storeOf(kind).watch<BoothDoc>(`booths/${id}`, cb, onDenied);
 }
@@ -190,15 +120,11 @@ export function readCachedFields(id: string): FieldMap {
   }
 }
 
-export function writeCachedFields(id: string, fields: FieldMap) {
-  localStorage.setItem(fieldsKey(id), JSON.stringify(mergeFields(readCachedFields(id), fields)));
-}
-
 export function replaceCachedFields(id: string, fields: FieldMap) {
   localStorage.setItem(fieldsKey(id), JSON.stringify(fields));
 }
 
-/** Writes one bypass log entry; falls back to the local store when the cloud write fails. */
+/** Booth: saves one Bypass. A failed cloud write waits here until `flushUnsent`. */
 export async function logBypass(kind: DocStore['kind'], entry: BypassEntry, id = newBypassId(entry.at)) {
   const who = getCachedUser();
   if (!entry.by && who) entry = { ...entry, by: who.displayName || who.email };
@@ -210,21 +136,7 @@ export async function logBypass(kind: DocStore['kind'], entry: BypassEntry, id =
   return id;
 }
 
-export async function listBypassLog(ownerId: string) {
-  const out = new Map<string, BypassEntry & { id: string }>();
-  const cloud = storeOf('firestore');
-  if (cloud.kind === 'firestore') {
-    try {
-      for (const e of await cloud.list<BypassEntry>('bypassLog', [['ownerId', ownerId]])) out.set(e.id, e);
-    } catch (err) {
-      console.warn('Bypass log read failed', err);
-    }
-  }
-  for (const e of await localStore().list<BypassEntry>('bypassLog', [['ownerId', ownerId]])) if (!out.has(e.id)) out.set(e.id, e);
-  return [...out.values()].sort((a, b) => b.at - a.at);
-}
-
-/** Booth: saves a finished session's transaction. A failed cloud write waits locally and is retried by `flushTransactions`. */
+/** Booth: saves a finished session's transaction. A failed cloud write waits here until `flushUnsent`. */
 export async function logTransaction(kind: DocStore['kind'], tx: Transaction) {
   const id = newTransactionId(tx.sessionId);
   try {
@@ -235,34 +147,14 @@ export async function logTransaction(kind: DocStore['kind'], tx: Transaction) {
   return id;
 }
 
-/** Booth: sends transactions that were saved locally while the cloud was out of reach. */
-export async function flushTransactions(ownerId: string) {
+/** Booth: sends the sales and Bypasses that stayed on this device because the cloud refused or was out of reach. */
+export async function flushUnsent(ownerId: string) {
   const cloud = storeOf('firestore');
-  if (cloud.kind !== 'firestore') return 0;
-  let sent = 0;
-  for (const t of await localStore().list<Transaction>('transactions', [['ownerId', ownerId]])) {
-    try {
-      const { id, ...rest } = t as Transaction & { id: string };
-      await cloud.set(`transactions/${id}`, rest);
-      await localStore().remove(`transactions/${id}`);
-      sent += 1;
-    } catch {
-      break;
+  if (cloud.kind !== 'firestore') return;
+  for (const col of ['transactions', 'bypassLog']) {
+    for (const { id, ...rest } of await localStore().list<DocData>(col, [['ownerId', ownerId]])) {
+      await cloud.set(`${col}/${id}`, rest);
+      await localStore().remove(`${col}/${id}`);
     }
   }
-  return sent;
-}
-
-export async function listTransactions(ownerId: string) {
-  const out = new Map<string, Transaction & { id: string }>();
-  const cloud = storeOf('firestore');
-  if (cloud.kind === 'firestore') {
-    try {
-      for (const e of await cloud.list<Transaction>('transactions', [['ownerId', ownerId]])) out.set(e.id, e);
-    } catch (err) {
-      console.warn('Transactions read failed', err);
-    }
-  }
-  for (const e of await localStore().list<Transaction>('transactions', [['ownerId', ownerId]])) if (!out.has(e.id)) out.set(e.id, e);
-  return [...out.values()].sort((a, b) => b.at - a.at);
 }

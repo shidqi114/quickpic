@@ -1,138 +1,129 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Lock, Plus, X } from 'lucide-react';
-import { useDashT } from '@/lib/dashStrings';
-import { NAV, type NavKey } from '@/lib/dashboard/access';
+import { Lock, Plus } from 'lucide-react';
+import { NAV } from '@/lib/dashboard/access';
 import { newRoleId, roleProblem, type Role } from '@/lib/dashboard/roles';
 import { saveRole } from '@/lib/dashboard/rolesRepo';
+import { ADMIN, STAFF } from '@/lib/dashboard/team';
 import { removeRole } from '@/lib/dashboard/teamRepo';
-import type { TeamUser } from '@/lib/dashboard/team';
+import type { Loaded } from '@/lib/dashboard/useLoad';
+import { useDashT } from '@/lib/dashStrings';
+import { useDash } from './DashContext';
+import { Field } from './fields';
+import { useFeedback } from './Feedback';
+import { Check, Dialog, ui } from './ui';
+import { useRoleLabel, type Team } from './useTeam';
 
-const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
+const EMPTY = { name: '', pages: [] };
+const sameChoice = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-export const useRoleLabel = () => {
+/** Add, change and delete Roles. Admin is built in and locked. */
+export function RolesDialog({ team, data: { roles, users }, onClose }: { team: Loaded<Team>; data: Team; onClose: () => void }) {
   const { t } = useDashT();
-  return (r: Role) => r.name || t(`users.${r.id}`);
-};
-
-/** Add, edit and delete roles over the user being edited. Admin is built in and locked. */
-export function RolesDialog({ ownerId, roles, users, onClose, onChanged }: { ownerId: string; roles: Role[]; users: TeamUser[]; onClose: () => void; onChanged: () => Promise<void> }) {
-  const { t } = useDashT();
+  const { ownerId } = useDash();
+  const { ask, act } = useFeedback();
   const label = useRoleLabel();
-  const [id, setId] = useState(roles[1]?.id ?? 'admin');
-  const [draft, setDraft] = useState<Role | null>(null);
-  const [error, setError] = useState('');
-  const [confirming, setConfirming] = useState(false);
+  /** The Role on the right, with its name as it reads on screen. */
+  const named = (r: Role): Role => ({ ...r, name: label(r) });
+  const [draft, setDraft] = useState<Role>(() => named(roles[1] ?? roles[0]));
 
-  const list = draft && !roles.some((r) => r.id === draft.id) ? [...roles, draft] : roles;
-  const current = draft?.id === id ? draft : roles.find((r) => r.id === id) ?? roles[0];
-  const locked = current.id === 'admin';
-  const named = (r: Role) => r.id === 'staff' && !r.name ? t('users.staff') : label(r);
-  const affected = users.filter((u) => u.role === current.id && !u.isOwner);
+  const saved = roles.find((r) => r.id === draft.id);
+  const before = saved ? named(saved) : EMPTY;
+  const locked = draft.id === ADMIN;
+  const dirty = draft.name !== before.name || !sameChoice(draft.pages, before.pages);
 
-  const edit = (patch: Partial<Role>) => setDraft({ ...current, ...patch });
-  const pick = (r: Role) => {
-    setId(r.id);
-    setDraft(null);
-    setError('');
-    setConfirming(false);
+  const leave = async (then: () => void) => {
+    if (!dirty || (await ask({ text: t('common.unsaved'), action: t('common.leave') }))) then();
   };
 
-  const save = async () => {
-    const problem = roleProblem(named(current), list.filter((r) => r.id !== current.id).map(named));
-    if (problem) return setError(t(`roles.err.${problem}`));
-    await saveRole(ownerId, current);
-    setDraft(null);
-    setError('');
-    await onChanged();
-  };
-
-  const add = () => {
-    const r: Role = { id: newRoleId(), name: '', pages: [], createdAt: Date.now() };
-    setDraft(r);
-    setId(r.id);
-    setError('');
-    setConfirming(false);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = draft.name.trim();
+    const createdAt = saved ? saved.createdAt : Date.now();
+    // Left at its own name, Staff keeps following the dashboard's language.
+    const role: Role = { id: draft.id, name: draft.id === STAFF && name === t('users.staff') ? '' : name, pages: draft.pages, createdAt };
+    await act(async () => {
+      await saveRole(ownerId, role);
+      team.change((d) => ({ ...d, roles: saved ? d.roles.map((r) => (r.id === role.id ? role : r)) : [...d.roles, role] }));
+      setDraft(named(role));
+    }, t('common.saved'));
   };
 
   const remove = async () => {
-    await removeRole(ownerId, current.id, users);
-    setConfirming(false);
-    setDraft(null);
-    setId('admin');
-    await onChanged();
+    const gone = users.filter((u) => u.role === draft.id && !u.isOwner).map((u) => u.userId);
+    const text = gone.length ? t('roles.confirm', { role: before.name, names: gone.join(', ') }) : t('roles.confirmEmpty', { role: before.name });
+    if (!(await ask({ text, action: t('common.delete') }))) return;
+    const done = await act(() => removeRole(ownerId, draft.id, users));
+    // Some of its Users may be gone already.
+    if (!done) return team.reload();
+    team.change((d) => ({ roles: d.roles.filter((r) => r.id !== draft.id), users: d.users.filter((u) => !gone.includes(u.userId)) }));
+    setDraft(named(roles[0]));
   };
 
-  const toggle = (k: NavKey) => edit({ pages: current.pages.includes(k) ? current.pages.filter((p) => p !== k) : [...current.pages, k] });
-
   return (
-    <div className="fixed inset-0 z-50 bg-ink/40 grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={t('roles.title')}>
-      <div className="bg-paper rounded w-full max-w-3xl max-h-[88vh] overflow-hidden grid grid-rows-[auto_1fr]">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-paper-line">
-          <h2 className="text-[20px] font-semibold">{t('roles.title')}</h2>
-          <button type="button" onClick={onClose} aria-label={t('common.close')} className="w-10 h-10 rounded grid place-items-center cursor-pointer hover:bg-paper-surface">
-            <X className="w-4 h-4" />
+    <Dialog shape="wide" title={t('roles.title')} onClose={() => void leave(onClose)}>
+      <div className="grid gap-6 md:grid-cols-[200px_1fr]">
+        <div className="grid content-start gap-1">
+          {(saved ? roles : [...roles, draft]).map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => r.id !== draft.id && void leave(() => setDraft(named(r)))}
+              aria-pressed={r.id === draft.id}
+              className={`h-10 px-3 rounded text-left text-[15px] cursor-pointer inline-flex items-center gap-2 min-w-0 ${r.id === draft.id ? 'bg-ink text-paper' : 'hover:bg-paper-surface'}`}
+            >
+              <span className="truncate flex-1">{label(r) || t('roles.new')}</span>
+              {r.id === ADMIN && <Lock className="w-3.5 h-3.5 shrink-0" />}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => void leave(() => setDraft({ id: newRoleId(), createdAt: 0, ...EMPTY }))}
+            className="h-10 px-3 rounded text-left text-[15px] cursor-pointer inline-flex items-center gap-2 text-muted hover:text-ink hover:bg-paper-surface"
+          >
+            <Plus className="w-4 h-4" /> {t('roles.new')}
           </button>
         </div>
-        <div className="grid md:grid-cols-[220px_1fr] min-h-0">
-          <div className="border-b md:border-b-0 md:border-r border-paper-line p-3 grid content-start gap-1 overflow-y-auto">
-            {list.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => pick(r)}
-                aria-current={r.id === current.id}
-                className={`h-10 px-3 rounded text-left text-[15px] cursor-pointer inline-flex items-center gap-2 ${r.id === current.id ? 'bg-ink text-paper' : 'hover:bg-paper-surface'}`}
-              >
-                <span className="truncate flex-1">{named(r) || t('roles.new')}</span>
-                {r.id === 'admin' && <Lock className="w-3.5 h-3.5 shrink-0" />}
+        <form key={draft.id} onSubmit={(e) => void save(e)} className="grid content-start gap-5">
+          <Field
+            autoFocus={!saved}
+            required
+            pattern=".*\S.*"
+            maxLength={40}
+            disabled={locked}
+            label={t('roles.name')}
+            value={draft.name}
+            problem={roleProblem(draft.name, roles.filter((r) => r.id !== draft.id).map(label)) === 'nameTaken' && t('roles.err.nameTaken')}
+            onChange={(name) => setDraft({ ...draft, name })}
+          />
+          <fieldset disabled={locked}>
+            <legend className="text-[14px] text-muted">{t('roles.pages')}</legend>
+            <div className="grid sm:grid-cols-2 gap-x-6">
+              {NAV.map(({ key }) => (
+                <Check
+                  key={key}
+                  label={t(`nav.${key}`)}
+                  checked={draft.pages.includes(key)}
+                  onChange={(on) => setDraft({ ...draft, pages: on ? [...draft.pages, key] : draft.pages.filter((p) => p !== key) })}
+                />
+              ))}
+            </div>
+          </fieldset>
+          {!locked && (
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" disabled={!dirty} className={ui.primary}>
+                {t('common.save')}
               </button>
-            ))}
-            <button type="button" onClick={add} className="h-10 px-3 rounded text-left text-[15px] cursor-pointer inline-flex items-center gap-2 text-muted hover:text-ink hover:bg-paper-surface">
-              <Plus className="w-4 h-4" /> {t('roles.new')}
-            </button>
-          </div>
-          <div className="p-6 grid content-start gap-5 overflow-y-auto">
-            <label className="grid gap-1 text-[14px] text-muted">
-              {t('roles.name')}
-              <input value={locked ? named(current) : current.name || (current.id === 'staff' ? t('users.staff') : '')} disabled={locked} onChange={(e) => edit({ name: e.target.value })} className={`${input} max-w-sm disabled:opacity-60`} />
-            </label>
-            <fieldset className="grid gap-2">
-              <legend className="text-[14px] text-muted pb-1">{t('roles.pages')}</legend>
-              <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1">
-                {NAV.map((n) => (
-                  <label key={n.key} className="flex items-center gap-2 h-9 text-[15px]">
-                    <input type="checkbox" disabled={locked} checked={locked || current.pages.includes(n.key)} onChange={() => toggle(n.key)} className="w-4 h-4 accent-accent" />
-                    {t(`nav.${n.key}`)}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            {error && <p role="alert" className="text-[15px] text-negative">{error}</p>}
-            {confirming ? (
-              <div className="grid gap-3 p-4 rounded bg-paper-surface">
-                <p className="text-[15px]">
-                  {affected.length ? t('roles.confirm', { role: named(current), names: affected.map((u) => u.userId).join(', ') }) : t('roles.confirmEmpty', { role: named(current) })}
-                </p>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => void remove()} className="h-10 px-5 rounded bg-negative text-white text-[15px] font-medium cursor-pointer">{t('roles.delete')}</button>
-                  <button type="button" onClick={() => setConfirming(false)} className="h-10 px-4 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper">{t('common.cancel')}</button>
-                </div>
-              </div>
-            ) : (
-              !locked && (
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => void save()} className="h-10 px-5 rounded bg-accent hover:bg-accent-press text-white text-[15px] font-medium cursor-pointer">{t('common.save')}</button>
-                  {roles.some((r) => r.id === current.id) && (
-                    <button type="button" onClick={() => setConfirming(true)} className="h-10 px-4 rounded border border-paper-control text-negative text-[15px] cursor-pointer hover:bg-paper-surface">{t('roles.delete')}</button>
-                  )}
-                </div>
-              )
-            )}
-          </div>
-        </div>
+              {saved && (
+                <button type="button" onClick={() => void remove()} className={`${ui.ghost} h-11 px-5 text-[16px] text-negative`}>
+                  {t('roles.delete')}
+                </button>
+              )}
+            </div>
+          )}
+        </form>
       </div>
-    </div>
+    </Dialog>
   );
 }

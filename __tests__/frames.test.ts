@@ -1,6 +1,6 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { frameCategories, framesIn, previewPhotos } from '../src/lib/booth/frames.ts';
+import { frameCategories, framesIn, framesToPick, previewPhotos } from '../src/lib/booth/frames.ts';
 
 const f = (id: string, category: string, n: number) => ({ id, category, slots: Array.from({ length: n }, (_, i) => ({ id: 's' + i })) });
 const frames = [f('a', 'strip', 3), f('b', '4r', 6), f('c', 'strip', 4)];
@@ -12,6 +12,14 @@ describe('Frame picker', () => {
   it('filters by category, or shows all', () => {
     assert.deepEqual(framesIn(frames, 'strip').map((x) => x.id), ['a', 'c']);
     assert.equal(framesIn(frames, null).length, 3);
+  });
+  it('offers the voucher frame, else the bought category, and never nothing', () => {
+    const pick = (category?: string, voucherFrame?: string) => framesToPick(frames, category, voucherFrame).map((x) => x.id);
+    assert.deepEqual(pick(), ['a', 'b', 'c']);
+    assert.deepEqual(pick('strip'), ['a', 'c']);
+    assert.deepEqual(pick('strip', 'b'), ['b']);
+    assert.deepEqual(pick('strip', 'deleted'), ['a', 'c']);
+    assert.deepEqual(pick('renamed'), ['a', 'b', 'c']);
   });
   it('fills a 6-slot frame from 2 shots or 20', () => {
     assert.deepEqual(previewPhotos(6, ['x', null, 'y']), ['x', 'y', 'x', 'y', 'x', 'y']);

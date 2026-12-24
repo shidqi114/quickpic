@@ -92,8 +92,6 @@ export function toOwnerFrame(raw: Record<string, unknown> & { id: string }): Own
     textColor: typeof raw.textColor === 'string' ? raw.textColor : '#111111',
     accentColor: typeof raw.accentColor === 'string' ? raw.accentColor : '#111111',
     overlayPngUrl: raw.overlayPngUrl as string,
-    customImageUrl: raw.overlayPngUrl as string,
-    isCustom: true,
     aspectRatio: num(raw.aspectRatio, category === 'strip' ? 1 / 3 : 2 / 3),
     includeText: false,
     updatedAt: num(raw.updatedAt, 0),

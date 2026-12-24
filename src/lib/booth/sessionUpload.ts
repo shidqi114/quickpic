@@ -1,9 +1,9 @@
 // Uploads a session's files to Cloudinary and saves its record.
 // Picks up where a failed attempt stopped: done files are listed in session.assets.
-import type { ExtendedPhotoSession } from '@/lib/firebase';
-import { savePhotoSession } from '@/lib/firebase';
+import { savePhotoSession, type SavedSession } from '@/lib/sessions';
 import type { SessionAsset } from '@/types/photobooth';
 import { authHeader, safeSegment } from '@/lib/authHeader';
+import { MAX_UPLOAD_CHARS, shrinkPicture } from '@/lib/picture';
 import {
   applyAssets,
   assetName,
@@ -16,18 +16,25 @@ import {
   uploadComplete,
 } from '@/lib/booth/sessionAssets';
 
-async function toUploadable(src: string): Promise<string | null> {
+/** The gallery keeps pictures at this size, so the booth sends no more. The print uses the full picture. */
+const GALLERY_EDGE = 2000;
+
+const pictureToSend = (src: string) => (src.startsWith('data:') ? shrinkPicture(src, GALLERY_EDGE, 'image/jpeg').catch(() => src) : src);
+
+/** A clip as a data URL. Null when it did not survive a restart, or is too large for the website. */
+async function clipToSend(src: string): Promise<string | null> {
   if (!src.startsWith('blob:')) return src;
   try {
     const blob = await (await fetch(src)).blob();
-    return await new Promise((resolve) => {
+    const data = await new Promise<string>((resolve, reject) => {
       const r = new FileReader();
       r.onload = () => resolve(r.result as string);
-      r.onerror = () => resolve(null);
+      r.onerror = () => reject(r.error);
       r.readAsDataURL(blob);
     });
+    return data.length > MAX_UPLOAD_CHARS ? null : data;
   } catch {
-    return null; // the clip did not survive a restart
+    return null;
   }
 }
 
@@ -46,7 +53,7 @@ async function post(path: string, body: unknown): Promise<{ url?: string; public
 }
 
 export interface UploadOutcome {
-  session: ExtendedPhotoSession;
+  session: SavedSession;
   /** Gallery link; empty until the strip is up. */
   guestUrl: string;
   stripUrl?: string;
@@ -54,7 +61,7 @@ export interface UploadOutcome {
 }
 
 export async function uploadSession(
-  input: ExtendedPhotoSession,
+  input: SavedSession,
   boothId: string | undefined,
   retentionDays: number,
 ): Promise<UploadOutcome> {
@@ -66,15 +73,10 @@ export async function uploadSession(
 
   if (navigator.onLine !== false) {
     for (const item of remainingAssets(plannedAssets(session), assets)) {
-      const data = await toUploadable(item.src);
+      const data = await (item.kind === 'live' ? clipToSend(item.src) : pictureToSend(item.src));
       if (!data) {
-        // Lost clip: drop it so the session can still complete.
-        if (item.kind === 'live') {
-          session = {
-            ...session,
-            livePhotos: session.livePhotos?.filter((l) => l.photoIndex !== item.index),
-          };
-        }
+        // Without that clip the session can still complete.
+        session = { ...session, livePhotos: session.livePhotos?.filter((l) => l.photoIndex !== item.index) };
         continue;
       }
       const name = assetName(item.kind, item.index);
@@ -103,10 +105,10 @@ export async function uploadSession(
 
   const done = applyAssets(session, session.assets || assets);
   const stripUrl = done.assets.find((a) => a.kind === 'strip')?.url;
-  const saved = await savePhotoSession(done, boothId);
+  const guestUrl = savePhotoSession(done, boothId);
   return {
     session: done,
-    guestUrl: stripUrl ? saved.guestUrl : '',
+    guestUrl: stripUrl ? guestUrl : '',
     stripUrl,
     complete: uploadComplete(done),
   };

@@ -1,8 +1,8 @@
 /**
- * The parts of an event a booth needs, as synced booth fields.
+ * What a booth takes over from a template: its id, mode and start screen look.
  * Pure module: unit tests import it directly.
  */
-import { setField, type FieldMap } from './settings.ts';
+import type { BoothConfig } from './settings.ts';
 
 export interface EventLook {
   id: string;
@@ -17,19 +17,19 @@ export interface EventLook {
   filterIds?: string[];
 }
 
-/** Fields that make a booth run `event`: its id, mode and start screen look. */
-export function eventLookFields(event: EventLook, at = Date.now()): FieldMap {
-  let f: FieldMap = {};
-  f = setField(f, 'activeEventId', event.id, at);
-  f = setField(f, 'mode', event.operatingMode === 'regular' ? 'regular' : 'event', at);
-  f = setField(f, 'eventTitle', event.title?.trim() || event.name, at);
-  f = setField(f, 'eventSubtitle', event.subtitle?.trim() ?? '', at);
-  f = setField(f, 'logoUrl', event.logoUrl ?? '', at);
-  f = setField(f, 'startLabel', event.startLabel?.trim() ?? '', at);
-  f = setField(f, 'backgroundUrl', event.backgroundUrl ?? '', at);
-  f = setField(f, 'frameIds', event.frameIds ?? [], at);
-  f = setField(f, 'filterIds', event.filterIds ?? [], at);
-  return f;
+/** The settings that make a booth run a template. Without one the look is cleared and the mode stays. */
+export function templateConfig(event: EventLook | undefined): Partial<BoothConfig> {
+  return {
+    activeEventId: event?.id ?? '',
+    ...(event ? { mode: event.operatingMode === 'regular' ? 'regular' : 'event' } : {}),
+    eventTitle: event?.title?.trim() || event?.name || '',
+    eventSubtitle: event?.subtitle?.trim() ?? '',
+    logoUrl: event?.logoUrl ?? '',
+    startLabel: event?.startLabel?.trim() ?? '',
+    backgroundUrl: event?.backgroundUrl ?? '',
+    frameIds: event?.frameIds ?? [],
+    filterIds: event?.filterIds ?? [],
+  };
 }
 
 /** Frames a guest may pick. Unknown ids are ignored; if none match, all frames stay. */

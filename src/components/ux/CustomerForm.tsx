@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { validateCustomer, type Customer } from '@/lib/booth/transaction';
 import type { WelcomeLanguage } from '@/types/photobooth';
 

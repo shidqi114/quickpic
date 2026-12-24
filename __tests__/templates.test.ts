@@ -9,9 +9,9 @@ test('templateOutletIds covers main, owner outlets and booth outlets once each',
   assert.deepEqual(templateOutletIds(['gi-01', 'main'], [{ outletId: 'gi-01' }, { outletId: 'old' }, { outletId: '' }]), ['main', 'gi-01', 'old']);
 });
 
-test('mergeTemplates keeps each id once, drops demo ids, newest first', () => {
-  const merged = mergeTemplates([[ev('a', 1), ev('demo', 9)], [ev('b', 5, 'gi-01'), ev('a', 1, 'gi-01')]], new Set(['demo']));
-  assert.deepEqual(merged.map((e) => e.id), ['b', 'a']);
+test('mergeTemplates keeps each id once, newest first', () => {
+  const merged = mergeTemplates([[ev('a', 1)], [ev('b', 5, 'gi-01'), ev('a', 1, 'gi-01')]]);
+  assert.deepEqual(merged.map((e) => [e.id, e.outletId]), [['b', 'gi-01'], ['a', 'main']]);
 });
 
 test('boothLocations lists distinct typed locations, sorted', () => {

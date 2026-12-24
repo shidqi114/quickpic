@@ -7,31 +7,28 @@ import type { PhotoboothPackage } from '../../types/photobooth.ts';
 
 export const rupiah = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 
-type Pricing = Pick<BoothConfig, 'price' | 'printCopies' | 'shotCount' | 'bundlePrints' | 'bundlePrice'> &
+type Pricing = Pick<BoothConfig, 'price' | 'printCopies' | 'bundlePrints' | 'bundlePrice'> &
   Partial<Pick<BoothConfig, 'pricingModel' | 'bundle2Price' | 'bundle3Price' | 'categoryPrices'>>;
 
 /** How many sessions a purchase covers. */
 export const sessionsIn = (pkg: Pick<PhotoboothPackage, 'sessions'>) => pkg.sessions ?? 1;
 
-export function boothPackages(c: Pricing): PhotoboothPackage[] {
-  if (c.pricingModel === 'category') return categoryPackages(c);
+/** `categories` are the frame categories guests can pick from now. A price for any other category is not offered. */
+export function boothPackages(c: Pricing, categories?: string[]): PhotoboothPackage[] {
+  if (c.pricingModel === 'category') return categoryPackages(c, categories);
   return bundlePackages(c);
 }
 
 /** One package per frame category that has a price. */
-function categoryPackages(c: Pricing): PhotoboothPackage[] {
+function categoryPackages(c: Pricing, categories?: string[]): PhotoboothPackage[] {
   const out = Object.entries(c.categoryPrices ?? {})
-    .filter(([, p]) => p > 0)
+    .filter(([cat, p]) => p > 0 && (!categories || categories.includes(cat)))
     .map(([cat, p]): PhotoboothPackage => ({
       id: `cat:${cat}`,
       name: cat,
-      description: '',
       price: p,
       formattedPrice: rupiah(p),
-      shotsCount: c.shotCount,
       physicalPrintsCount: c.printCopies,
-      includesLivePhotoGif: false,
-      includesSoftFiles: true,
       category: cat,
     }));
   return out.length ? out : bundlePackages(c);
@@ -41,13 +38,9 @@ function bundlePackages(c: Pricing): PhotoboothPackage[] {
   const single: PhotoboothPackage = {
     id: 'session',
     name: 'Session',
-    description: '',
     price: c.price,
     formattedPrice: rupiah(c.price),
-    shotsCount: c.shotCount,
     physicalPrintsCount: c.printCopies,
-    includesLivePhotoGif: false,
-    includesSoftFiles: true,
   };
   const out = [single];
   for (const [n, price] of [[2, c.bundle2Price ?? 0], [3, c.bundle3Price ?? 0]] as const) {

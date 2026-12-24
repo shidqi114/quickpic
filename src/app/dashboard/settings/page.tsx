@@ -1,73 +1,75 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
+import { DashLink, useDash, useUnsaved } from '@/components/dashboard/DashContext';
+import { NumberField } from '@/components/dashboard/fields';
+import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
+import { Ready, ui } from '@/components/dashboard/ui';
+import { toConfig } from '@/lib/booth/settings';
+import { listBooths, updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
+import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
-import { currentOwnerId } from '@/lib/owner';
-import { listBooths, pushBoothFields, type BoothDoc } from '@/lib/booth/repo';
-import { clampInt, setField, toConfig, DEFAULT_BOOTH_CONFIG } from '@/lib/booth/settings';
-
-type BoothRow = BoothDoc & { id: string; kind: 'firestore' | 'local' };
+import { dashboardHref } from '@/lib/routes';
 
 export default function SettingsPage() {
   const { t } = useDashT();
-  const [booths, setBooths] = useState<BoothRow[]>([]);
-  const [days, setDays] = useState(DEFAULT_BOOTH_CONFIG.retentionDays);
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-
-  useEffect(() => {
-    void listBooths(currentOwnerId()).then((b) => {
-      setBooths(b);
-      if (b[0]) setDays(toConfig(b[0].fields).retentionDays);
-    });
-  }, []);
-
-  const save = async () => {
-    const v = clampInt(days, 1, 90, DEFAULT_BOOTH_CONFIG.retentionDays);
-    setDays(v);
-    setState('saving');
-    const fields = setField({}, 'retentionDays', v);
-    const results = await Promise.allSettled(booths.map((b) => pushBoothFields(b.id, b.kind, fields)));
-    setState(results.some((r) => r.status === 'rejected') ? 'error' : 'saved');
-  };
-
+  const { ownerId, can } = useDash();
+  const booths = useLoad(useCallback(() => listBooths(ownerId), [ownerId]));
   return (
     <>
       <PageHeader title={t('nav.settings')} />
-      <form
-        className="mt-6 grid gap-4 max-w-sm"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <label className="grid gap-1 text-[14px] text-muted">
-          {t('booth.retention')}
-          <input
-            type="number"
-            min={1}
-            max={90}
-            value={days}
-            onChange={(e) => {
-              setDays(Number(e.target.value));
-              setState('idle');
-            }}
-            className="h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px] tabular-nums"
-          />
-        </label>
-        <p className="text-[14px] text-muted">{t('settings.saveAll')}</p>
-        <div className="flex items-center gap-3">
-          <button
-            type="submit"
-            disabled={state === 'saving' || !booths.length}
-            className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer disabled:opacity-50"
-          >
-            {t('common.save')}
-          </button>
-          {state === 'saved' && <span className="text-[14px] text-accent">{t('common.saved')}</span>}
-          {state === 'error' && <span className="text-[14px] text-negative">{t('common.offline')}</span>}
-        </div>
-      </form>
+      <Ready of={booths}>
+        {(list) =>
+          list.length ? (
+            <Retention booths={list} onSaved={(saved) => booths.change(() => saved)} />
+          ) : (
+            <div className="mt-6 grid gap-4 justify-items-start">
+              <p className={ui.note}>{t('photobox.none')}</p>
+              {can('photobox') && (
+                <DashLink href={dashboardHref('/photobox')} className={ui.primary}>
+                  {t('photobox.add')}
+                </DashLink>
+              )}
+            </div>
+          )
+        }
+      </Ready>
     </>
+  );
+}
+
+/** How long photos stay online, for every photobox at once. */
+function Retention({ booths, onSaved }: { booths: BoothRow[]; onSaved: (booths: BoothRow[]) => void }) {
+  const { t } = useDashT();
+  const { act } = useFeedback();
+  const now = booths.map((b) => toConfig(b.fields).retentionDays);
+  const [low, high] = [Math.min(...now), Math.max(...now)];
+  const [typed, setTyped] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  // Photoboxes set apart from each other start with an empty field and their range as a hint.
+  const days = typed ?? (low === high ? low : NaN);
+  useUnsaved(typed !== null);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    await act(async () => {
+      onSaved(await Promise.all(booths.map((b) => updateBooth(b, { config: { retentionDays: days } }))));
+      setTyped(null);
+    }, t('common.saved'));
+    setSaving(false);
+  };
+
+  return (
+    <form className="mt-6 grid gap-5 max-w-sm" onSubmit={(e) => void save(e)}>
+      <NumberField label={t('booth.retention')} value={days} min={1} max={90} placeholder={low === high ? undefined : `${low}–${high}`} onChange={setTyped} />
+      <p className="text-[15px] text-muted">{t('settings.saveAll')}</p>
+      <div>
+        <button type="submit" disabled={saving} className={ui.primary}>
+          {t('common.save')}
+        </button>
+      </div>
+    </form>
   );
 }

@@ -41,6 +41,7 @@ export const NAV: Array<{ key: NavKey; path: string; group: NavGroup }> = [
   { key: 'updates', path: '/updates', group: 'bottom' },
 ];
 
+/** Pages Staff opens until the Owner changes them. */
 const STAFF: NavKey[] = ['gallery', 'bypass'];
 
 interface ProfileLike {
@@ -58,9 +59,6 @@ export function dashRole(profile: ProfileLike | null | undefined): DashRole | nu
   if (typeof profile.role === 'string' && /^r_[a-z0-9]+$/.test(profile.role)) return 'custom';
   return null;
 }
-
-/** Pages Staff opens until the owner changes them. */
-export const STAFF_PAGES = STAFF;
 
 /** `pages` are the role's pages; Staff falls back to its default, a custom role to none. */
 export function navFor(role: DashRole | null, pages?: NavKey[]) {

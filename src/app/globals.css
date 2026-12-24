@@ -23,6 +23,7 @@
   --color-accent: #1a4be0;
   --color-accent-press: #1238b0;
   --color-negative: #c4242a;
+  --color-positive: #247b50;
   --color-stage: #111111;
   --color-stage-ink: #ffffff;
   --color-stage-muted: #a3a3a3;
@@ -31,28 +32,27 @@
   --color-stage-line: #2e2e2e;
 }
 
-:root {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #18181b;
-  --card-border: #27272a;
-  --primary: #ec4899;
-  --primary-hover: #db2777;
-  --accent: #8b5cf6;
-  --accent-neon: #06b6d4;
+@layer base {
+  html {
+    scrollbar-color: var(--color-paper-control) transparent;
+  }
+
+  * {
+    scrollbar-width: thin;
+  }
+
+  /* `clip` keeps sticky headers in place, where `hidden` would make the body scroll on its own. */
+  body {
+    overflow-x: clip;
+  }
+
+  /* The page behind an open dialog stays where it is. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
 }
 
-body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: manipulation;
-  overflow-x: hidden;
-}
-
-/* Custom photobooth screen flash effect */
+/* The flash when a photo is taken */
 @keyframes screen-flash {
   0% {
     opacity: 1;
@@ -64,26 +64,6 @@ body {
 
 .animate-flash {
   animation: screen-flash 0.5s ease-out forwards;
-}
-
-/* Countdown Pulse */
-@keyframes countdown-pulse {
-  0% {
-    transform: scale(0.6);
-    opacity: 0.2;
-  }
-  50% {
-    transform: scale(1.15);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 0.9;
-  }
-}
-
-.animate-countdown {
-  animation: countdown-pulse 0.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 /* Wrong PIN */
@@ -110,25 +90,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-shake { animation: none; }
   .animate-line { animation-duration: 3s; }
-}
-
-/* Smooth custom scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: #18181b;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #3f3f46;
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #71717a;
 }
 
 /* A per-screen background from the dashboard shows through the screen's own stage colour. */

@@ -18,6 +18,14 @@ describe('booth pricing', () => {
     assert.deepEqual(pk.map((p) => [p.id, p.price, p.physicalPrintsCount]), [['session', 35000, 1], ['bundle', 60000, 4]]);
   });
 
+  it('sells priced categories guests can pick from, else one session', () => {
+    const c = toConfig(setField(setField({}, 'pricingModel', 'category', 1), 'categoryPrices', { strip: 30000, Wedding: 50000, '4r': 0 }, 1));
+    const names = (categories?: string[]) => boothPackages(c, categories).map((p) => [p.name, p.price, p.category]);
+    assert.deepEqual(names(), [['strip', 30000, 'strip'], ['Wedding', 50000, 'Wedding']]);
+    assert.deepEqual(names(['strip', '4r']), [['strip', 30000, 'strip']]);
+    assert.deepEqual(names(['4r']), [['Session', 35000, undefined]]);
+  });
+
   it('totals extra prints at the booth rate', () => {
     assert.equal(paymentTotal(35000, 2, 10000), 55000);
     assert.equal(paymentTotal(35000, -3, 10000), 35000);

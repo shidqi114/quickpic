@@ -1,3 +1,4 @@
+import { dayKey } from '../day.ts';
 import { secureRandom } from '../random.ts';
 import type { VoucherCode } from '../../types/photobooth.ts';
 
@@ -13,7 +14,7 @@ export type VoucherCheck =
 export type VoucherStatus = 'active' | 'used' | 'scheduled' | 'expired' | 'off';
 
 /** Where a voucher stands today. Off beats everything else. */
-export function voucherStatus(v: VoucherCode, today = todayKey()): VoucherStatus {
+export function voucherStatus(v: VoucherCode, today = dayKey()): VoucherStatus {
   if (!v.isActive) return 'off';
   if (v.validUntil && v.validUntil < today) return 'expired';
   if (v.validFrom && v.validFrom > today) return 'scheduled';
@@ -41,12 +42,6 @@ export function makeCodes(prefix: string, n: number, taken: string[] = [], rand:
 
 export const normalizeCode = (code: string) => code.trim().toUpperCase().replace(/\s+/g, '');
 
-/** Local date as YYYY-MM-DD, the format the dashboard stores. */
-export function todayKey(now = new Date()) {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
-}
-
 export function discountFor(v: Pick<VoucherCode, 'type' | 'value'>, total: number) {
   if (v.type === 'free') return total;
   if (v.type === 'percentage') return Math.min(total, Math.round((total * Math.min(100, Math.max(0, v.value))) / 100));
@@ -57,7 +52,7 @@ export function discountFor(v: Pick<VoucherCode, 'type' | 'value'>, total: numbe
 export const sameLocation = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The voucher is good through the whole of its last day. */
-export function checkVoucher(list: VoucherCode[], code: string, total: number, today = todayKey(), where: { outletId?: string; location?: string } = {}): VoucherCheck {
+export function checkVoucher(list: VoucherCode[], code: string, total: number, today = dayKey(), where: { outletId?: string; location?: string } = {}): VoucherCheck {
   const clean = normalizeCode(code);
   const voucher = clean ? list.find((v) => v.code === clean) : undefined;
   if (!voucher) return { valid: false, reason: 'unknown' };

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import type { FrameTemplate, WelcomeLanguage } from '@/types/photobooth';
+import type { FrameTemplate, StripFooter, WelcomeLanguage } from '@/types/photobooth';
 import { FramePreview } from '@/components/ui/FramePreview';
 import { frameCategories, framesIn, previewPhotos } from '@/lib/booth/frames';
 
@@ -39,8 +39,7 @@ interface FramePickerProps {
   frames: FrameTemplate[];
   selectedId: string;
   capturedPhotos: (string | null)[];
-  eventName?: string;
-  eventDate?: string;
+  footer: StripFooter;
   onPick: (frame: FrameTemplate) => void;
   onBackToCamera: () => void;
 }
@@ -50,8 +49,7 @@ export const FramePicker: React.FC<FramePickerProps> = ({
   frames,
   selectedId,
   capturedPhotos,
-  eventName,
-  eventDate,
+  footer,
   onPick,
   onBackToCamera,
 }) => {
@@ -127,8 +125,7 @@ export const FramePicker: React.FC<FramePickerProps> = ({
             template={preview}
             slotPhotos={previewPhotos(preview.slots.length, capturedPhotos)}
             width={preview.category === 'strip' ? 'min(220px, 22vh)' : 'min(400px, 44vh)'}
-            eventName={eventName}
-            eventDate={eventDate}
+            footer={footer}
           />
           <p className="text-[18px]">{preview.name}</p>
           <div className="flex gap-4">

@@ -1,130 +1,72 @@
 'use client';
 
-import React, { use, useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
-import { PageHeader } from '@/components/dashboard/PageHeader';
+import { use, useCallback } from 'react';
 import { BoothEditor } from '@/components/dashboard/BoothEditor';
-import { EventList } from '@/components/dashboard/EventEditor';
-import { DEFAULT_DEMO_EVENTS, deleteOutletEvent, getOutletEvents, getUserOutlets, isFirebaseConfigured, saveOutletEvent } from '@/lib/firebase';
-import { FRAME_TEMPLATES } from '@/lib/constants';
+import { useDash } from '@/components/dashboard/DashContext';
+import { useFeedback } from '@/components/dashboard/Feedback';
+import { PageHeader } from '@/components/dashboard/PageHeader';
+import { TemplateList } from '@/components/dashboard/Templates';
+import { Ready, ui } from '@/components/dashboard/ui';
 import { mergeFrames } from '@/lib/booth/customFrames';
-import { listFrames } from '@/lib/booth/frameRepo';
+import { templateConfig } from '@/lib/booth/eventLook';
 import { listFilters } from '@/lib/booth/filterRepo';
-import { allFilters, type FilterDef } from '@/lib/booth/filters';
-import { eventLookFields } from '@/lib/booth/eventLook';
+import { allFilters } from '@/lib/booth/filters';
+import { listFrames } from '@/lib/booth/frameRepo';
 import { toConfig } from '@/lib/booth/settings';
-import { MAIN_OUTLET, boothLocations, mergeTemplates, templateOutletIds } from '@/lib/booth/templates';
-import { listBooths, pushBoothFields, type BoothDoc } from '@/lib/booth/repo';
-import { currentOwnerId } from '@/lib/owner';
+import { boothLocations, mergeTemplates } from '@/lib/booth/templates';
+import { FRAME_TEMPLATES } from '@/lib/constants';
+import { deleteTemplate, listBooths, listTemplates, saveTemplate, updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
+import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
-import { dashboardHref } from '@/lib/routes';
-import type { FrameTemplate, OutletEvent } from '@/types/photobooth';
-
-type Row = BoothDoc & { id: string; kind: 'firestore' | 'local' };
-
-/** Demo events only fill an offline demo, never a real account. */
-const DEMO_IDS = new Set(isFirebaseConfigured ? DEFAULT_DEMO_EVENTS.map((e) => e.id) : []);
+import type { OutletEvent } from '@/types/photobooth';
 
 export default function BoothEditPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { t } = useDashT();
-  const [state, setState] = useState<'loading' | 'missing' | 'ready'>('loading');
-  const [ownerId, setOwnerId] = useState('');
-  const [booth, setBooth] = useState<Row | null>(null);
-  const [booths, setBooths] = useState<Row[]>([]);
-  const [events, setEvents] = useState<OutletEvent[]>([]);
-  const [frames, setFrames] = useState<FrameTemplate[]>(FRAME_TEMPLATES);
-  const [filters, setFilters] = useState<FilterDef[]>(allFilters());
-  // Bumped after a template save so the editor picks up the template's new look.
-  const [rev, setRev] = useState(0);
+  const { ownerId } = useDash();
+  const { act } = useFeedback();
+  const setup = useLoad(
+    useCallback(async () => {
+      const booths = await listBooths(ownerId);
+      const [templates, frames, filters] = await Promise.all([listTemplates(ownerId, booths), listFrames(ownerId), listFilters(ownerId)]);
+      return { booths, templates, frames: mergeFrames(FRAME_TEMPLATES, frames), filters: allFilters(filters) };
+    }, [ownerId])
+  );
+  const booths = setup.data?.booths ?? [];
+  const booth = booths.find((b) => b.id === id);
 
-  const load = useCallback(async () => {
-    const uid = currentOwnerId();
-    setOwnerId(uid);
-    const [all, outlets] = await Promise.all([listBooths(uid), getUserOutlets(uid)]);
-    const b = all.find((x) => x.id === id);
-    if (!b) return setState('missing');
-    const ids = templateOutletIds(outlets.map((o) => o.id), all);
-    const lists = await Promise.all(ids.map((o) => getOutletEvents(uid, o).then((l) => l.filter((e) => e.outletId === o))));
-    setBooth(b);
-    setBooths(all);
-    setEvents(mergeTemplates(lists, DEMO_IDS));
-    setFrames(mergeFrames(FRAME_TEMPLATES, await listFrames(uid).catch(() => [])));
-    setFilters(allFilters(await listFilters(uid).catch(() => [])));
-    setState('ready');
-  }, [id]);
+  const running = (templateId: string) => booths.filter((b) => toConfig(b.fields).activeEventId === templateId);
+  /** Sends a template's look to every photobox that runs it. Without a template the look is cleared. */
+  const send = (templateId: string, template?: OutletEvent) => Promise.all(running(templateId).map((b) => updateBooth(b, { config: templateConfig(template) })));
+  const show = (rows: BoothRow[], templates: (list: OutletEvent[]) => OutletEvent[] = (list) => list) =>
+    setup.change((d) => ({ ...d, booths: d.booths.map((b) => rows.find((r) => r.id === b.id) ?? b), templates: templates(d.templates) }));
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const save = (template: OutletEvent) =>
+    act(async () => {
+      await saveTemplate(ownerId, template);
+      show(await send(template.id, template), (list) => mergeTemplates([[template], list]));
+    }, t('common.saved'));
 
-  const boothsOn = (eventId: string) => booths.filter((b) => toConfig(b.fields).activeEventId === eventId);
-
-  /** Saves the template and sends its new look to every booth using it. */
-  const saveTemplate = async (ev: OutletEvent) => {
-    const saved = await saveOutletEvent(ev);
-    const at = Date.now();
-    await Promise.all(boothsOn(saved.id).map((b) => pushBoothFields(b.id, b.kind, eventLookFields(saved, at))));
-    await load();
-    setRev((r) => r + 1);
-  };
-
-  const removeTemplate = async (ev: OutletEvent) => {
-    await deleteOutletEvent(ownerId, ev.outletId, ev.id);
-    const at = Date.now();
-    await Promise.all(
-      boothsOn(ev.id).map((b) => {
-        const look = eventLookFields({ id: '', name: '' }, at);
-        delete look.mode;
-        return pushBoothFields(b.id, b.kind, look);
-      })
-    );
-    await load();
-    setRev((r) => r + 1);
-  };
-
-  const blank = (): OutletEvent => ({
-    id: `ev-${Date.now()}`,
-    outletId: MAIN_OUTLET,
-    userId: ownerId,
-    name: '',
-    date: '',
-    hashtag: '',
-    operatingMode: 'event',
-    frameIds: [],
-    createdAt: Date.now(),
-  });
+  const remove = (template: OutletEvent) =>
+    act(async () => {
+      await deleteTemplate(ownerId, template);
+      show(await send(template.id), (list) => list.filter((e) => e.id !== template.id));
+    });
 
   return (
     <>
-      <Link href={dashboardHref('/photobox')} className="inline-flex items-center gap-2 text-[15px] text-muted hover:text-ink mb-4">
-        <ArrowLeft className="w-4 h-4" /> {t('photobox.back')}
-      </Link>
-      <PageHeader title={booth?.name ?? t('photobox.title')} />
-      {state === 'missing' && <p className="mt-6 text-[16px] text-muted">{t('photobox.notFound')}</p>}
-      {state === 'ready' && booth && (
-        <BoothEditor
-          key={`${booth.id}-${rev}`}
-          booth={booth}
-          locations={boothLocations(booths)}
-          events={events}
-          frames={frames}
-          filters={filters}
-          onSaved={() => void load()}
-          templates={
-            <EventList
-              events={events}
-              frames={frames}
-              filters={filters}
-              blank={blank}
-              usage={(eid) => boothsOn(eid).length}
-              onSave={saveTemplate}
-              onDelete={removeTemplate}
-            />
-          }
-        />
-      )}
+      <PageHeader back="/photobox" title={booth?.name ?? t('photobox.title')} />
+      <Ready of={setup}>
+        {({ templates, frames, filters }) =>
+          booth ? (
+            <BoothEditor booth={booth} locations={boothLocations(booths)} templates={templates} frames={frames} filters={filters} onSaved={(row) => show([row])}>
+              <TemplateList templates={templates} frames={frames} filters={filters} inUse={(e) => running(e).length} onSave={save} onDelete={(e) => void remove(e)} />
+            </BoothEditor>
+          ) : (
+            <p className={`mt-6 ${ui.note}`}>{t('photobox.notFound')}</p>
+          )
+        }
+      </Ready>
     </>
   );
 }

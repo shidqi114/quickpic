@@ -1,6 +1,8 @@
 // What changed in the dashboard and on the booth, newest first.
 // Pure module: unit tests import it directly.
 
+import { addDays, inDays } from '../day.ts';
+
 export interface UpdateEntry {
   date: string; // YYYY-MM-DD
   title: { en: string; id: string };
@@ -8,6 +10,14 @@ export interface UpdateEntry {
 }
 
 export const UPDATES: UpdateEntry[] = [
+  {
+    date: '2026-12-24',
+    title: { en: 'A tidier dashboard', id: 'Dashboard lebih rapi' },
+    body: {
+      en: 'Every page now says when something couldn’t load or save, and asks before you leave unsaved changes. Vouchers can be edited. The Gallery opens a session in a side panel, and its live screen for the venue moved there. Renaming a frame category keeps its price.',
+      id: 'Tiap halaman kini memberi tahu bila gagal memuat atau menyimpan, dan bertanya sebelum Anda meninggalkan perubahan yang belum disimpan. Voucher bisa diubah. Galeri membuka sesi di panel samping, dan layar live untuk venue kini ada di sana. Mengganti nama kategori frame tidak menghapus harganya.',
+    },
+  },
   {
     date: '2026-12-24',
     title: { en: 'Printing works', id: 'Cetak sudah berfungsi' },
@@ -124,8 +134,4 @@ export const UPDATES: UpdateEntry[] = [
 
 export const NEW_DAYS = 14;
 
-export function isNewUpdate(date: string, now = Date.now()): boolean {
-  const t = Date.parse(`${date}T00:00:00Z`);
-  if (Number.isNaN(t)) return false;
-  return now - t >= 0 && now - t < NEW_DAYS * 86_400_000;
-}
+export const isNewUpdate = (date: string, now = Date.now()) => inDays(now, date, addDays(date, NEW_DAYS - 1));

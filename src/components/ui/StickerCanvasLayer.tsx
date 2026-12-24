@@ -12,8 +12,6 @@ import {
   Glasses,
   PartyPopper,
   Award,
-  Maximize2,
-  X,
 } from 'lucide-react';
 
 export interface StickerItem {

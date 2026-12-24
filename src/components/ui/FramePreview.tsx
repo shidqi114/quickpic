@@ -1,15 +1,14 @@
 'use client';
 
 import React from 'react';
-import type { FrameTemplate } from '@/types/photobooth';
+import type { FrameTemplate, StripFooter } from '@/types/photobooth';
 
 interface FramePreviewProps {
   template: FrameTemplate;
   /** Photo for each slot, in slot order. Missing entries render empty. */
   slotPhotos?: (string | null | undefined)[];
   width: string;
-  eventName?: string;
-  eventDate?: string;
+  footer?: StripFooter;
   filterCss?: string;
   emptyLabel?: string;
   selectedSlotId?: string | null;
@@ -21,8 +20,7 @@ export const FramePreview: React.FC<FramePreviewProps> = ({
   template,
   slotPhotos = [],
   width,
-  eventName,
-  eventDate,
+  footer,
   filterCss,
   emptyLabel,
   selectedSlotId,
@@ -67,10 +65,10 @@ export const FramePreview: React.FC<FramePreviewProps> = ({
           </div>
         );
       })}
-      {template.includeText !== false && eventName && (
+      {template.includeText !== false && footer && (
         <div className="absolute bottom-[3%] inset-x-0 text-center px-3 z-20" style={{ color: template.textColor }}>
-          <div className="font-semibold text-[clamp(9px,1.2vw,15px)] leading-tight truncate">{template.customText || eventName}</div>
-          {eventDate && <div className="text-[clamp(8px,1vw,13px)] opacity-80 leading-tight mt-0.5 tabular-nums">{eventDate}</div>}
+          <div className="font-semibold text-[clamp(9px,1.2vw,15px)] leading-tight truncate">{footer.title}</div>
+          <div className="text-[clamp(8px,1vw,13px)] opacity-80 leading-tight mt-0.5 tabular-nums">{footer.date}</div>
         </div>
       )}
     </div>

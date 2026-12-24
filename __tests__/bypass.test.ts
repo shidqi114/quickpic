@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeBypassEntry, newBypassId, canManualReprint } from '../src/lib/booth/bypass.ts';
+import { makeBypassEntry, newBypassId } from '../src/lib/booth/bypass.ts';
 
 const pairing = { boothId: 'b1', ownerId: 'o1', outletId: 'out1' };
 
@@ -19,10 +19,4 @@ test('bypass ids differ per call', () => {
   const ids = new Set(Array.from({ length: 50 }, () => newBypassId(1000)));
   assert.equal(ids.size, 50);
   assert.match(newBypassId(1000, () => 0), /^byp_rs_000000$/);
-});
-
-test('manual reprint needs the exact PIN', () => {
-  assert.equal(canManualReprint('', '1144'), false);
-  assert.equal(canManualReprint('1145', '1144'), false);
-  assert.equal(canManualReprint('1144', '1144'), true);
 });

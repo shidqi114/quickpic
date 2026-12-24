@@ -1,10 +1,10 @@
 'use client';
 
 import type { StaffMember } from '@/lib/booth/staff';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeft, Printer, Loader2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { getLocalSessions, type ExtendedPhotoSession } from '@/lib/firebase';
+import { getLocalSessions, type SavedSession } from '@/lib/sessions';
 import { guestGalleryUrl } from '@/lib/routes';
 import { printPicture } from '@/lib/hardware/daemon-client';
 import { failedPrints, printFailureText, recordPrint } from '@/lib/booth/failedPrints';
@@ -22,7 +22,7 @@ const startOfToday = () => {
 
 const rupiah = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const galleryUrl = (s: ExtendedPhotoSession) => s.guestDownloadUrl || guestGalleryUrl(s.id, s.compositeUrl);
+const galleryUrl = (s: SavedSession) => s.guestDownloadUrl || guestGalleryUrl(s.id, s.compositeUrl);
 
 interface StaffSessionsProps {
   pairing: LocalPairing;
@@ -47,12 +47,12 @@ export function StaffSessions({ pairing, pin, staff, reloadStaff, copies, daemon
       .filter((s) => s.createdAt >= from)
       .sort((a, b) => b.createdAt - a.createdAt);
   }, []);
-  const [open, setOpen] = useState<ExtendedPhotoSession | null>(null);
+  const [open, setOpen] = useState<SavedSession | null>(null);
   const [reprint, setReprint] = useState<Reprint>(null);
   const [msg, setMsg] = useState('');
   const [failed, setFailed] = useState(failedPrints);
 
-  const print = async (s: ExtendedPhotoSession, manual: boolean) => {
+  const print = async (s: SavedSession, manual: boolean) => {
     setReprint('printing');
     if (manual) await logBypass(pairing.source, makeBypassEntry(pairing, 'reprint', REPRINT_PRICE, s.id));
     // A failed print owes the guest everything they bought, extra prints included.

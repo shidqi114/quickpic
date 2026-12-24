@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { FrameTemplate, SlotAdjustment, WelcomeLanguage } from '@/types/photobooth';
+import type { FrameTemplate, SlotAdjustment, StripFooter, WelcomeLanguage } from '@/types/photobooth';
 import { FramePreview } from '@/components/ui/FramePreview';
 import { allSlotsFilled, nextEmptySlot, slotFilled } from '@/lib/booth/frames';
 
@@ -49,8 +49,7 @@ interface PhotoPickSlotsProps {
   onAutoFillInOrder: () => void;
   onProceedToEditor: () => void;
   onBackToCamera: () => void;
-  eventName?: string;
-  eventDate?: string;
+  footer: StripFooter;
 }
 
 export const PhotoPickSlots: React.FC<PhotoPickSlotsProps> = ({
@@ -62,8 +61,7 @@ export const PhotoPickSlots: React.FC<PhotoPickSlotsProps> = ({
   onAutoFillInOrder,
   onProceedToEditor,
   onBackToCamera,
-  eventName,
-  eventDate,
+  footer,
 }) => {
   const copy = COPY[language];
   const slotIds = template.slots.map((s) => s.id);
@@ -90,8 +88,7 @@ export const PhotoPickSlots: React.FC<PhotoPickSlotsProps> = ({
           template={template}
           slotPhotos={slotPhotos}
           width={template.category === 'strip' ? 'min(240px, 34vw, 22vh)' : 'min(340px, 40vw, 44vh)'}
-          eventName={eventName}
-          eventDate={eventDate}
+          footer={footer}
           emptyLabel={copy.empty}
           selectedSlotId={selectedSlotId}
           showNumbers

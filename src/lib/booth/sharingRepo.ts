@@ -1,35 +1,26 @@
-import { localStore, stripUndefined, withFallback } from '@/lib/cloud';
+import { ownerStore, storeOf, stripUndefined, type DocData } from '@/lib/cloud';
 import { toSharingLook, type SharingLook } from '@/lib/sharing';
 import { ownerDocs } from './ownerDocs';
 import type { LocalPairing } from './pairing';
 
 const docs = ownerDocs<SharingLook>('sharing', toSharingLook);
+const pathOf = (ownerId: string) => `sharing/${ownerId}`;
 
+/** Guest pages: the Owner's look, or null for the default one. */
 export async function getSharing(ownerId: string): Promise<SharingLook | null> {
-  try {
-    const { result } = await withFallback((s) => s.get<Record<string, unknown>>(`sharing/${ownerId}`));
-    return toSharingLook(result);
-  } catch {
-    return null;
-  }
+  return toSharingLook(await storeOf('firestore').get<DocData>(pathOf(ownerId)).catch(() => null));
+}
+
+/** Dashboard: the saved look, or null when there is none yet. Throws when it can't be read. */
+export async function loadSharing(ownerId: string): Promise<SharingLook | null> {
+  return toSharingLook(await ownerStore().get<DocData>(pathOf(ownerId)));
 }
 
 export async function saveSharing(look: SharingLook) {
-  await withFallback((s) => s.set(`sharing/${look.ownerId}`, stripUndefined({ ...look })));
+  await ownerStore().set(pathOf(look.ownerId), stripUndefined(look));
 }
 
 /** The booth's copy, for the consent screen. */
 export function useOwnerSharing(pairing: LocalPairing, idle: boolean): SharingLook | null {
   return docs.useDocs(pairing, idle)[0] ?? null;
-}
-
-/** The booth's display name, for the guest gallery. Booth docs are readable by id. */
-export async function getBoothName(boothId: string): Promise<string | null> {
-  try {
-    const { result, kind } = await withFallback((s) => s.get<{ name?: string }>(`booths/${boothId}`));
-    const doc = result ?? (kind === 'firestore' ? await localStore().get<{ name?: string }>(`booths/${boothId}`) : null);
-    return doc?.name?.trim() || null;
-  } catch {
-    return null;
-  }
 }

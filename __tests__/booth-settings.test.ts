@@ -2,10 +2,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_BOOTH_CONFIG,
-  applyRemote,
+  isDaemonAddress,
   mergeFields,
   pendingFields,
   setField,
+  stampFields,
   toConfig,
 } from '../src/lib/booth/settings.ts';
 
@@ -49,10 +50,16 @@ describe('booth settings sync', () => {
     assert.equal(merged.shotCount?.v, 4);
   });
 
-  it('holds remote changes during a session', () => {
-    const cur = { pin: { v: '1', at: 1 } };
-    const remote = { pin: { v: '2', at: 2 } };
-    assert.deepEqual(applyRemote(cur, remote, true), { applied: cur, held: remote });
-    assert.deepEqual(applyRemote(cur, remote, false), { applied: remote, held: null });
+  it('a dashboard edit wins over a booth whose clock runs ahead', () => {
+    const now = 1_000_000;
+    const onBooth = { price: { v: 30000, at: now + 5000 }, shotMax: { v: 4, at: 1 } };
+    const edit = stampFields({ price: 40000, shotMax: 6 }, onBooth, now);
+    assert.deepEqual(edit, { price: { v: 40000, at: now + 5001 }, shotMax: { v: 6, at: now } });
+    assert.equal(mergeFields(onBooth, edit).price?.v, 40000);
+  });
+
+  it('accepts only an address on this computer for the daemon', () => {
+    for (const ok of ['http://localhost:8000', 'http://127.0.0.1:8001', 'http://localhost']) assert.equal(isDaemonAddress(ok), true, ok);
+    for (const bad of ['https://localhost:8000', 'http://localhost:8000/', 'http://192.168.1.5:8000', 'localhost:8000', '']) assert.equal(isDaemonAddress(bad), false, bad);
   });
 });

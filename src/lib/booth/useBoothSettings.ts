@@ -83,11 +83,13 @@ export function useBoothSettings(pairing: LocalPairing, booth: BoothDoc | null, 
     }
   }, [id, pairing.source, commit, push]);
 
+  // During a session nothing is applied: the effect above catches up when it ends.
   useEffect(() => {
+    if (inSession) return;
     const onOnline = () => void sync();
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [sync]);
+  }, [sync, inSession]);
 
   const config = useMemo(() => toConfig(fields), [fields]);
   return { config, fields, update, sync, syncing, lastSyncedAt, offline, hasHeld: !!held };

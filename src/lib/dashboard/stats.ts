@@ -1,13 +1,9 @@
-// Numbers for the dashboard home.
+// Numbers for the dashboard's first page.
 // Pure module: unit tests import it directly.
+import { startOfDay } from '../day.ts';
+import { boothLocations, locationByBooth } from '../booth/templates.ts';
 
-export const ONLINE_WINDOW_MS = 3 * 60_000;
-
-export function startOfDay(now: number): number {
-  const d = new Date(now);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
+const ONLINE_WINDOW_MS = 3 * 60_000;
 
 export function isOnline(lastSeenAt: number | undefined, now: number): boolean {
   return typeof lastSeenAt === 'number' && now - lastSeenAt <= ONLINE_WINDOW_MS;
@@ -20,6 +16,12 @@ interface SessionLike {
   prints?: number;
 }
 
+interface BoothLike {
+  id: string;
+  location?: string;
+  lastSeenAt?: number;
+}
+
 export interface TodayStats {
   sessions: number;
   prints: number;
@@ -27,57 +29,24 @@ export interface TodayStats {
   booths: number;
 }
 
-export function todayStats(
-  sessions: SessionLike[],
-  booths: Array<{ id: string; lastSeenAt?: number }>,
-  now: number,
-): TodayStats {
+/** Today's numbers of these booths. Sessions of other booths, such as removed ones, are left out. */
+export function todayStats(sessions: SessionLike[], booths: BoothLike[], now: number): TodayStats {
   const ids = new Set(booths.map((b) => b.id));
   const from = startOfDay(now);
-  const seen = new Set<string>();
-  let count = 0;
-  let prints = 0;
-  for (const s of sessions) {
-    if (seen.has(s.id) || s.createdAt < from || !s.boothId || !ids.has(s.boothId)) continue;
-    seen.add(s.id);
-    count++;
-    prints += s.prints ?? 0;
-  }
+  const today = sessions.filter((s) => s.createdAt >= from && s.boothId && ids.has(s.boothId));
   return {
-    sessions: count,
-    prints,
+    sessions: today.length,
+    prints: today.reduce((n, s) => n + (s.prints ?? 0), 0),
     online: booths.filter((b) => isOnline(b.lastSeenAt, now)).length,
     booths: booths.length,
   };
 }
 
-export interface OutletStats {
-  outletId: string;
-  sessions: number;
-  prints: number;
-  online: number;
-  booths: number;
-}
-
-/** Today's numbers for each outlet, in the order the outlets are given. */
-export function outletStats(
-  sessions: SessionLike[],
-  booths: Array<{ id: string; outletId: string; lastSeenAt?: number }>,
-  outletIds: string[],
-  now: number,
-): OutletStats[] {
-  return outletIds.map((outletId) => {
-    const mine = booths.filter((b) => b.outletId === outletId);
-    return { outletId, ...todayStats(sessions, mine, now) };
-  });
-}
-
-/** Newest sessions of these booths, each session once. */
-export function recentSessions<T extends SessionLike>(sessions: T[], boothIds: string[], limit = 8): T[] {
-  const ids = new Set(boothIds);
-  const seen = new Set<string>();
-  return [...sessions]
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .filter((s) => s.boothId && ids.has(s.boothId) && !seen.has(s.id) && !!seen.add(s.id))
-    .slice(0, limit);
+/** Today's numbers per location, none when no booth has one. Booths without a location come last, under ''. */
+export function locationStats(sessions: SessionLike[], booths: BoothLike[], now: number): Array<TodayStats & { location: string }> {
+  const places = boothLocations(booths);
+  if (!places.length) return [];
+  const place = locationByBooth(booths);
+  if (booths.some((b) => !place.get(b.id))) places.push('');
+  return places.map((location) => ({ location, ...todayStats(sessions, booths.filter((b) => place.get(b.id) === location), now) }));
 }

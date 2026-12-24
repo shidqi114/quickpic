@@ -1,14 +1,13 @@
 'use client';
 
 import { trustedImageUrl } from '@/lib/safeUrl';
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
-import { getPhotoSession as getFirebasePhotoSession } from '@/lib/firebase';
-import { PhotoSession, WelcomeLanguage } from '@/types/photobooth';
-import Link from 'next/link';
-import { boothHref } from '@/lib/routes';
+import { getPhotoSession, type SavedSession } from '@/lib/sessions';
+import { saveBlob } from '@/lib/download';
+import type { WelcomeLanguage } from '@/types/photobooth';
 import confetti from 'canvas-confetti';
-import { getBoothName, getSharing } from '@/lib/booth/sharingRepo';
+import { getSharing } from '@/lib/booth/sharingRepo';
 import { lookVars, profileUrl, type SharingLook } from '@/lib/sharing';
 import { GUEST_DARK, guestSlides, isExpired, slideAt, type Slide } from '@/lib/guestGallery';
 
@@ -19,7 +18,6 @@ const COPY: Record<WelcomeLanguage, {
   notFoundBody: string;
   retry: string;
   retrying: string;
-  back: string;
   save: string;
   saveAll: string;
   saving: string;
@@ -39,7 +37,6 @@ const COPY: Record<WelcomeLanguage, {
     notFoundBody: 'The booth may still be uploading them. Try again in a moment.',
     retry: 'Check again',
     retrying: 'Checking…',
-    back: 'Booth',
     save: 'Save',
     saveAll: 'Save all',
     saving: 'Saving…',
@@ -59,7 +56,6 @@ const COPY: Record<WelcomeLanguage, {
     notFoundBody: 'Booth mungkin masih mengunggah foto. Coba lagi sebentar lagi.',
     retry: 'Periksa lagi',
     retrying: 'Memeriksa…',
-    back: 'Booth',
     save: 'Simpan',
     saveAll: 'Simpan semua',
     saving: 'Menyimpan…',
@@ -83,14 +79,23 @@ async function toFile(slide: Slide, sessionId: string): Promise<File> {
   return new File([blob], `quickpic-${sessionId}-${slide.name}`, { type: blob.type || (slide.kind === 'video' ? 'video/mp4' : 'image/jpeg') });
 }
 
-function downloadFile(file: File) {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+/** What the page shows for a link that carries only the strip's address. */
+const stripOnly = (id: string, url: string): SavedSession => ({
+  id: id || 'direct',
+  createdAt: Date.now(),
+  eventId: '',
+  packageId: '',
+  rawPhotos: [],
+  compositeUrl: url,
+  layout: 'strip-3',
+  filter: 'none',
+  themeId: '',
+  selectedTemplateId: '',
+  payment: { method: 'cash_bypass', amount: 0, transactionId: 'DIRECT', status: 'settled' },
+  consent: { granted: false, timestamp: 0 },
+  expiresAt: 0,
+  printStatus: 'not_requested',
+});
 
 const subscribeNever = () => () => {};
 
@@ -110,25 +115,15 @@ export default function GuestGalleryPage() {
   const id = typeof params?.id === 'string' ? params.id : '';
   const queryImg = trustedImageUrl(searchParams?.get('img'));
 
-  const [session, setSession] = useState<PhotoSession | null>(null);
+  const [session, setSession] = useState<SavedSession | null>(null);
   const [look, setLook] = useState<SharingLook | null>(null);
-  const ownerId = (session as { ownerId?: string } | null)?.ownerId;
-  const boothId = (session as { boothId?: string } | null)?.boothId;
-  const savedName = (session as { boothName?: string } | null)?.boothName;
-  const [boothName, setBoothName] = useState<string | null>(null);
+  const ownerId = session?.ownerId;
+  const boothName = session?.boothName;
   const [index, setIndex] = useState(0);
   const [files, setFiles] = useState<File[] | null>(null);
   const [saving, setSaving] = useState(false);
   const track = useRef<HTMLDivElement>(null);
   const slides = useMemo(() => (session ? guestSlides(session) : []), [session]);
-
-  useEffect(() => {
-    if (savedName) return setBoothName(savedName);
-    if (!boothId) return;
-    let live = true;
-    getBoothName(boothId).then((n) => { if (live) setBoothName(n); });
-    return () => { live = false; };
-  }, [boothId, savedName]);
 
   // Files are fetched ahead so the share sheet opens inside the tap (iOS needs that).
   useEffect(() => {
@@ -153,126 +148,27 @@ export default function GuestGalleryPage() {
   const lang = useSyncExternalStore(subscribeNever, detectLanguage, serverLanguage);
   const copy = COPY[lang];
 
-  const loadSessionResilient = async (isManual = false) => {
-    if (!id && !queryImg) {
-      setLoading(false);
-      return;
-    }
-
-    const directUrl = queryImg || trustedImageUrl(id);
-    const isDirectImage = Boolean(directUrl);
-
-    // Immediately instantiate fallback session if direct image or cloudinary URL is provided
-    if (directUrl) {
-      const immediateSession: PhotoSession = {
-        id: id || 'direct_url_session',
-        createdAt: Date.now(),
-        eventId: 'quickpic-guest',
-        packageId: 'standard-strip',
-        rawPhotos: [directUrl],
-        compositeUrl: directUrl,
-        layout: 'strip-3',
-        filter: 'none',
-        themeId: 'classic-white',
-        selectedTemplateId: 'tpl-strip-3-classic',
-        payment: {
-          method: 'cash_bypass',
-          amount: 0,
-          transactionId: 'DIRECT',
-          status: 'settled',
-        },
-        consent: { granted: true, timestamp: Date.now() },
-        expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
-        printStatus: 'printed',
-      };
-      setSession((prev) => prev || immediateSession);
+  const load = useCallback(async () => {
+    const direct = queryImg || trustedImageUrl(id);
+    if (direct) {
+      setSession((prev) => prev ?? stripOnly(id, direct));
       setLoading(false);
     }
-
-    try {
-      let foundSession: PhotoSession | null = null;
-      const maxAttempts = 3;
-
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        // Source 1: Firebase Cloud Firestore
-        if (id) {
-          try {
-            foundSession = await getFirebasePhotoSession(id);
-          } catch (firebaseErr) {
-            console.warn(`[Gallery] Firebase fetch attempt ${attempt} failed:`, firebaseErr);
-          }
-        }
-
-        // Source 2: Offline LocalStorage Cache
-        if (!foundSession && id && typeof window !== 'undefined') {
-          try {
-            const raw = localStorage.getItem('quickpic_sessions_cache');
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (parsed[id]) {
-                foundSession = parsed[id];
-              }
-            }
-          } catch {}
-        }
-
-        if (foundSession) {
-          break;
-        }
-
-        // Auto-retry delay: wait 1 second before next attempt if cloud sync was in flight
-        if (attempt < maxAttempts && !foundSession) {
-          await new Promise((res) => setTimeout(res, 1000));
-        }
-      }
-
-      // Source 4: Direct Cloudinary / Image URL parameter fallback
-      if (!foundSession && directUrl) {
-        foundSession = {
-          id: id || 'direct_url_session',
-          createdAt: Date.now(),
-          eventId: 'quickpic-guest',
-          packageId: 'standard-strip',
-          rawPhotos: [directUrl],
-          compositeUrl: directUrl,
-          layout: 'strip-3',
-          filter: 'none',
-          themeId: 'classic-white',
-          selectedTemplateId: 'tpl-strip-3-classic',
-          payment: {
-            method: 'cash_bypass',
-            amount: 0,
-            transactionId: 'DIRECT',
-            status: 'settled',
-          },
-          consent: { granted: true, timestamp: Date.now() },
-          expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
-          printStatus: 'printed',
-        };
-      }
-
-      if (foundSession) {
-        setSession(foundSession);
-        confetti({
-          particleCount: 60,
-          spread: 70,
-          origin: { y: 0.4 },
-          colors: ['#1a4be0', '#ffffff', '#111111'],
-        });
-      } else if (!isDirectImage) {
-        setSession(null);
-      }
-    } catch (err) {
-      console.error('[Gallery] Unexpected error resolving session:', err);
-    } finally {
-      setLoading(false);
-      setRetrying(false);
+    // The booth may still be sending the record, so look a few times.
+    let found: SavedSession | null = null;
+    for (let attempt = 0; id && !found && attempt < 3; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 1000));
+      found = await getPhotoSession(id);
     }
-  };
+    if (found) setSession(found);
+    if (found || direct) confetti({ particleCount: 60, spread: 70, origin: { y: 0.4 }, colors: ['#1a4be0', '#ffffff', '#111111'] });
+    setLoading(false);
+    setRetrying(false);
+  }, [id, queryImg]);
 
   useEffect(() => {
-    loadSessionResilient();
-  }, [id, queryImg]);
+    void load();
+  }, [load]);
 
   const saveSlides = async (which: number[]) => {
     if (!session) return;
@@ -289,7 +185,7 @@ export default function GuestGalleryPage() {
         }
       }
       for (const f of picked) {
-        downloadFile(f);
+        saveBlob(f, f.name);
         await new Promise((r) => setTimeout(r, 250));
       }
     } catch {
@@ -325,7 +221,7 @@ export default function GuestGalleryPage() {
 
   const handleManualRetry = () => {
     setRetrying(true);
-    loadSessionResilient();
+    void load();
   };
 
   if (loading) {
@@ -355,9 +251,6 @@ export default function GuestGalleryPage() {
           >
             {retrying ? copy.retrying : copy.retry}
           </button>
-          <Link href={boothHref()} className="h-14 rounded border border-paper-control text-[18px] flex items-center justify-center no-underline">
-            {copy.back}
-          </Link>
         </div>
       </div>
       </main>
@@ -487,7 +380,7 @@ export default function GuestGalleryPage() {
               {profileUrl('tiktok', look?.tiktok) && <a href={profileUrl('tiktok', look?.tiktok)!} target="_blank" rel="noreferrer" className="underline underline-offset-4">TikTok</a>}
             </p>
           )}
-          <p className="text-[14px] text-muted text-center">{copy.keptUntil(fmtDate(session.expiresAt, copy.locale))}</p>
+          {session.expiresAt > 0 && <p className="text-[14px] text-muted text-center">{copy.keptUntil(fmtDate(session.expiresAt, copy.locale))}</p>}
         </div>
       </div>
     </main>

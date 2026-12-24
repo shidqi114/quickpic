@@ -1,6 +1,6 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkVoucher, discountFor, isUntouchedStarter, makeCodes, normalizeCode, todayKey, toOwnerVoucher, voucherDocId, voucherStatus } from '../src/lib/booth/vouchers.ts';
+import { checkVoucher, discountFor, isUntouchedStarter, makeCodes, normalizeCode, toOwnerVoucher, voucherDocId, voucherStatus } from '../src/lib/booth/vouchers.ts';
 
 const base = { description: '', isActive: true, usageCount: 0, validUntil: '2026-12-31' };
 const list = [
@@ -63,7 +63,6 @@ describe('vouchers', () => {
     assert.deepEqual(v, { ownerId: 'o', code: 'SALE5', type: 'percentage', value: 7, description: '', validUntil: '', isActive: true, usageCount: 0 });
     assert.equal(voucherDocId('o', 'sale5'), 'o_SALE5');
     assert.equal(normalizeCode(' a b '), 'AB');
-    assert.equal(todayKey(new Date(2026, 0, 5)), '2026-01-05');
   });
 });
 

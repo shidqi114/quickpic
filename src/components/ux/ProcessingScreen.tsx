@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { WelcomeLanguage } from '@/types/photobooth';
 
 export type ProcessingStage = 'compose' | 'print' | 'upload';

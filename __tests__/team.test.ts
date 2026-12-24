@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeTeam, searchUsers, tabRoles, userProblem, type PersonRecord } from '../src/lib/dashboard/team.ts';
+import { mergeTeam, searchUsers, userProblem, type PersonRecord } from '../src/lib/dashboard/team.ts';
 
 const rec = (userId: string, o: Partial<PersonRecord> = {}): PersonRecord => ({ userId, email: '', roleId: 'staff', pin: '', canBypass: false, createdAt: 1, ...o });
 
@@ -56,11 +56,10 @@ test('invites appear as invited users', () => {
   assert.equal(u[0].status, 'invited');
 });
 
-test('search matches User ID and email; Admin tab comes first', () => {
+test('search matches User ID and email', () => {
   const u = mergeTeam({ owner: null, members: [{ uid: '1', email: 'rina@x.com', role: 'staff' }], invites: [], records: [] });
   assert.equal(searchUsers(u, 'RIN').length, 1);
   assert.equal(searchUsers(u, 'zzz').length, 0);
-  assert.deepEqual(tabRoles([{ id: 'x', createdAt: 5 }, { id: 'staff', createdAt: 1 }, { id: 'admin', createdAt: 9 }]).map((r) => r.id), ['admin', 'staff', 'x']);
 });
 
 test('problems: id, taken, pin, email, role', () => {
@@ -82,7 +81,6 @@ test('problems: id, taken, pin, email, role', () => {
 import { canOpen, dashRole, navFor } from '../src/lib/dashboard/access.ts';
 import { toInvite } from '../src/lib/dashboard/members.ts';
 import { roleProblem, toRole, withBuiltins, newRoleId } from '../src/lib/dashboard/roles.ts';
-import { userHistory } from '../src/lib/dashboard/team.ts';
 
 test('a custom role opens exactly its pages', () => {
   assert.equal(dashRole({ role: 'r_ab12cd34', ownerId: 'o' }), 'custom');
@@ -114,12 +112,6 @@ test('roles: Admin first and locked to every page, Staff default, custom by crea
   assert.equal(roleProblem('', []), 'name');
   assert.equal(roleProblem('cashier ', ['Cashier']), 'nameTaken');
   assert.equal(roleProblem('Boss', ['Cashier']), null);
-});
-
-test('history lists only that user’s sessions, newest first', () => {
-  const tx = [{ at: 1, staffId: 'rina' }, { at: 3, staffId: 'rina' }, { at: 2, staffId: 'dewa' }, { at: 4 }];
-  assert.deepEqual(userHistory(tx, 'rina').map((x) => x.at), [3, 1]);
-  assert.deepEqual(userHistory(tx, 'nobody'), []);
 });
 
 test('a deleted Staff role stays gone', () => {

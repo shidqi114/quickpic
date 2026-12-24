@@ -1,150 +1,133 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Dices, Save, SlidersHorizontal } from 'lucide-react';
-import { useDashT } from '@/lib/dashStrings';
-import { dashboardHref } from '@/lib/routes';
-import { randomPin } from '@/lib/booth/staff';
-import { ADMIN, userProblem, type TeamUser } from '@/lib/dashboard/team';
-import { saveUser } from '@/lib/dashboard/teamRepo';
+import { Dices, Save, SlidersHorizontal } from 'lucide-react';
+import { PIN_LENGTH, randomPin } from '@/lib/booth/staff';
 import { normalizeEmail } from '@/lib/dashboard/members';
-import { useTeam } from '@/lib/dashboard/useTeam';
-import { RolesDialog, useRoleLabel } from './RolesDialog';
+import { STAFF, userProblem, type TeamUser, type UserProblem } from '@/lib/dashboard/team';
+import { saveUser, type UserForm } from '@/lib/dashboard/teamRepo';
+import type { Loaded } from '@/lib/dashboard/useLoad';
+import { useDashT, type DashKey } from '@/lib/dashStrings';
+import { dashboardHref } from '@/lib/routes';
+import { DashLink, useDash, useUnsaved } from './DashContext';
+import { Field } from './fields';
+import { useFeedback } from './Feedback';
+import { PageHeader } from './PageHeader';
+import { RolesDialog } from './RolesDialog';
+import { Check, Ready, ui } from './ui';
+import { useRoleLabel, useTeam, type Team } from './useTeam';
 
-const input = 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px] w-full disabled:opacity-60';
-const label = 'grid gap-1.5 text-[14px] text-muted';
-
-/** One page for a user: `userId` is the User ID being edited, or "new". */
-export function UserEditor({ userId }: { userId: string }) {
+/** The page of one User. Without a User ID it adds a new one. */
+export function UserEditor({ userId, role }: { userId?: string; role?: string | null }) {
   const { t } = useDashT();
+  const team = useTeam();
+  return (
+    <>
+      <PageHeader back="/users" title={t(userId ? 'users.editTitle' : 'users.add')} />
+      <Ready of={team}>
+        {(data) => {
+          const prev = data.users.find((u) => u.userId === userId);
+          return userId && !prev ? <p className={`mt-6 ${ui.note}`}>{t('users.missing')}</p> : <EditForm team={team} data={data} prev={prev ?? null} startRole={role} />;
+        }}
+      </Ready>
+    </>
+  );
+}
+
+function EditForm({ team, data: { users, roles }, prev, startRole }: { team: Loaded<Team>; data: Team; prev: TeamUser | null; startRole?: string | null }) {
+  const { t } = useDashT();
+  const { user, ownerId } = useDash();
+  const { act } = useFeedback();
   const router = useRouter();
   const roleLabel = useRoleLabel();
-  const team = useTeam();
-  const isNew = userId === 'new';
-  const prev: TeamUser | null = isNew ? null : team.users.find((u) => u.userId === userId) ?? null;
-
-  const [form, setForm] = useState({ userId: '', email: '', pin: '', role: ADMIN, canBypass: false });
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState('');
+  const [start] = useState<UserForm>(() =>
+    prev
+      ? { userId: prev.userId, email: prev.email, pin: '', role: prev.role, canBypass: prev.canBypass }
+      : { userId: '', email: '', pin: randomPin(), role: roles.find((r) => r.id === startRole)?.id ?? STAFF, canBypass: false }
+  );
+  const [form, setForm] = useState(start);
+  const [checked, setChecked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rolesOpen, setRolesOpen] = useState(false);
+  useUnsaved(!saving && (Object.keys(start) as Array<keyof UserForm>).some((k) => form[k] !== start[k]));
 
-  useEffect(() => {
-    if (!team.ready || loaded) return;
-    if (isNew) {
-      const want = new URLSearchParams(window.location.search).get('role');
-      setForm({ userId: '', email: '', pin: randomPin(), role: want && team.roles.some((r) => r.id === want) ? want : 'staff', canBypass: false });
-    } else if (prev) {
-      setForm({ userId: prev.userId, email: prev.email, pin: '', role: prev.role, canBypass: prev.canBypass });
-    } else {
-      return;
-    }
-    setLoaded(true);
-  }, [team.ready, team.roles, loaded, isNew, prev]);
+  const set = (change: Partial<UserForm>) => setForm((f) => ({ ...f, ...change }));
+  // The email of an account that signed up is its sign-in, and nobody changes their own Role.
+  const emailLocked = prev?.status === 'owner' || prev?.status === 'active';
+  const roleLocked = prev !== null && (prev.isOwner || prev.uid === user.uid);
+  const role = roles.find((r) => r.id === form.role)?.id ?? '';
 
-  const back = dashboardHref('/users');
-  if (team.ready && !isNew && !prev) {
-    return (
-      <div className="grid gap-4">
-        <Link href={back} className="inline-flex items-center gap-2 text-[15px] text-muted hover:text-ink"><ArrowLeft className="w-4 h-4" />{t('nav.users')}</Link>
-        <p className="text-[18px]">{t('users.missing')}</p>
-      </div>
-    );
-  }
-  if (!loaded) return null;
+  const problem = userProblem(form, users.filter((u) => u !== prev), roles.map((r) => r.id), { emailLocked });
+  const wrong = (texts: Partial<Record<UserProblem, DashKey>>) => {
+    const key = checked && problem ? texts[problem] : undefined;
+    return key ? t(key, { email: normalizeEmail(form.email) }) : false;
+  };
 
-  const owner = prev?.isOwner === true;
-  const emailLocked = owner || prev?.status === 'active';
-  const mine = prev !== null && team.myEmail !== '' && normalizeEmail(prev.email) === normalizeEmail(team.myEmail);
-  const set = (p: Partial<typeof form>) => setForm({ ...form, ...p });
-
-  const submit = async (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const others = team.users.filter((u) => u !== prev);
-    const problem = userProblem(form, others, team.roles.map((r) => r.id), { emailLocked });
-    if (problem) {
-      setError(
-        problem === 'emailTaken' ? t('users.taken', { email: normalizeEmail(form.email) })
-        : problem === 'email' ? t('users.badEmail')
-        : problem === 'role' ? t('users.err.role')
-        : t(`staff.err.${problem}`)
-      );
-      return;
-    }
+    if (problem) return setChecked(true);
     setSaving(true);
-    try {
-      await saveUser(team.ownerId, prev, form);
-      router.push(back);
-    } finally {
-      setSaving(false);
-    }
+    if (await act(() => saveUser(ownerId, prev, form), t('common.saved'))) router.push(dashboardHref('/users'));
+    else setSaving(false);
   };
 
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-4">
-        <Link href={back} className="inline-flex items-center gap-2 text-[15px] text-muted hover:text-ink w-fit"><ArrowLeft className="w-4 h-4" />{t('nav.users')}</Link>
-        <h1 className="text-[clamp(26px,2.6vw,36px)] leading-none font-semibold tracking-[-0.02em]">{t(isNew ? 'users.newTitle' : 'users.editTitle')}</h1>
-      </div>
-
-      <form onSubmit={submit} className="grid gap-5 max-w-xl p-6 rounded border border-paper-line">
-        <label className={label}>
-          {t('staff.userId')}
-          <input autoFocus required value={form.userId} onChange={(e) => set({ userId: e.target.value })} className={input} />
-        </label>
-        <label className={label}>
-          {t('users.email')}
-          <input type="email" required={!emailLocked} disabled={emailLocked} value={form.email} onChange={(e) => set({ email: e.target.value })} className={input} />
-        </label>
-        <label className={label}>
-          {t(isNew ? 'staff.pin' : 'users.newPin')}
-          <span className="flex gap-2">
-            <input value={form.pin} inputMode="numeric" maxLength={6} placeholder={isNew ? '' : '••••••'} onChange={(e) => set({ pin: e.target.value.replace(/\D/g, '') })} className={`${input} tabular-nums`} />
-            <button type="button" onClick={() => set({ pin: randomPin() })} aria-label={t('staff.random')} title={t('staff.random')} className="w-11 h-11 shrink-0 rounded border border-paper-control grid place-items-center cursor-pointer hover:bg-paper-surface">
-              <Dices className="w-4 h-4" />
-            </button>
-          </span>
-        </label>
-        <div className={label}>
+    <>
+      <form onSubmit={(e) => void save(e)} className="mt-6 grid gap-5 max-w-xl p-6 rounded border border-paper-line">
+        <Field autoFocus={!prev} required maxLength={40} label={t('staff.userId')} value={form.userId} problem={wrong({ userId: 'staff.err.userId', userTaken: 'staff.err.userTaken' })} onChange={(v) => set({ userId: v })} />
+        <Field
+          type="email"
+          required={!emailLocked}
+          disabled={emailLocked}
+          label={t('users.email')}
+          value={form.email}
+          problem={wrong({ email: 'users.badEmail', emailTaken: 'users.taken' })}
+          onChange={(v) => set({ email: v })}
+        />
+        <div className="flex gap-2 items-start">
+          <Field
+            className="flex-1"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={PIN_LENGTH}
+            placeholder={prev?.pin ? '••••••' : ''}
+            label={t(prev?.pin ? 'users.newPin' : 'staff.pin')}
+            value={form.pin}
+            problem={wrong({ pin: 'staff.err.pin', pinTaken: 'staff.err.pinTaken' })}
+            onChange={(v) => set({ pin: v.replace(/\D/g, '') })}
+          />
+          <button type="button" onClick={() => set({ pin: randomPin() })} aria-label={t('staff.random')} title={t('staff.random')} className={`${ui.icon} w-11 h-11 mt-[25px]`}>
+            <Dices className="w-4 h-4" />
+          </button>
+        </div>
+        <div className={ui.label}>
           <span className="flex items-center justify-between">
             <label htmlFor="user-role">{t('users.role')}</label>
-            <button type="button" onClick={() => setRolesOpen(true)} className="inline-flex items-center gap-1.5 text-[14px] text-ink cursor-pointer hover:text-accent">
+            <button type="button" onClick={() => setRolesOpen(true)} className="inline-flex items-center gap-1.5 text-ink cursor-pointer hover:text-accent">
               <SlidersHorizontal className="w-4 h-4" /> {t('users.manageRoles')}
             </button>
           </span>
-          <select id="user-role" value={form.role} disabled={owner} onChange={(e) => set({ role: e.target.value })} className={input}>
-            {team.roles.map((r) => (
-              <option key={r.id} value={r.id}>{roleLabel(r)}</option>
+          <select id="user-role" required disabled={roleLocked} value={role} onChange={(e) => set({ role: e.target.value })} className={`${ui.input} w-full disabled:opacity-60`}>
+            {!role && <option value="" />}
+            {roles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {roleLabel(r)}
+              </option>
             ))}
           </select>
-          {mine && !owner && form.role !== prev?.role && <p className="text-[14px] text-ink">{t('users.selfWarn')}</p>}
         </div>
-        <label className="flex items-center gap-3 text-[16px]">
-          <input type="checkbox" checked={form.canBypass} onChange={(e) => set({ canBypass: e.target.checked })} className="w-5 h-5 accent-accent" />
-          {t('staff.bypass')}
-        </label>
-        {error && <p role="alert" className="text-[15px] text-negative">{error}</p>}
-        <div className="flex gap-2 pt-1">
-          <Link href={back} className="h-11 px-5 rounded border border-paper-control text-[16px] inline-flex items-center hover:bg-paper-surface">{t('common.cancel')}</Link>
-          <button type="submit" disabled={saving} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer inline-flex items-center gap-2 disabled:opacity-60">
+        <Check label={t('staff.bypass')} checked={form.canBypass} onChange={(canBypass) => set({ canBypass })} />
+        <div className="flex gap-2">
+          <DashLink href={dashboardHref('/users')} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
+            {t('common.cancel')}
+          </DashLink>
+          <button type="submit" disabled={saving} className={ui.primary}>
             <Save className="w-4 h-4" /> {t('common.save')}
           </button>
         </div>
       </form>
-
-      {rolesOpen && (
-        <RolesDialog
-          ownerId={team.ownerId}
-          roles={team.roles}
-          users={team.users}
-          onClose={() => setRolesOpen(false)}
-          onChanged={async () => {
-            await team.reload();
-          }}
-        />
-      )}
-    </div>
+      {rolesOpen && <RolesDialog team={team} data={{ users, roles }} onClose={() => setRolesOpen(false)} />}
+    </>
   );
 }

@@ -5,16 +5,21 @@
  * local implementation directly.
  */
 export type DocData = Record<string, unknown>;
-export type Where = [field: string, value: unknown];
+/** A field that equals a value, or a number that is at least `min`. Dots reach into nested fields. */
+export type Where = [field: string, value: unknown] | [field: string, op: '>=', min: number];
 
 export interface DocStore {
   readonly kind: 'firestore' | 'local';
   get<T = DocData>(path: string): Promise<T | null>;
   set(path: string, data: DocData, opts?: { merge?: boolean }): Promise<void>;
+  /** Adds to a number of an existing document. The cloud does the sum, so two booths never overwrite each other. */
+  add(path: string, field: string, n: number): Promise<void>;
   remove(path: string): Promise<void>;
   list<T = DocData>(collection: string, where?: Where[]): Promise<Array<T & { id: string }>>;
   /** `onDenied` fires when the cloud refuses the read, e.g. the booth is no longer bound to this device. */
   watch<T = DocData>(path: string, cb: (data: T | null) => void, onDenied?: () => void): () => void;
+  /** Calls `cb` with the matching documents now and after every change to them. */
+  watchList<T = DocData>(collection: string, where: Where[], cb: (docs: Array<T & { id: string }>) => void, onError?: (err: unknown) => void): () => void;
 }
 
 export interface KeyValue {
@@ -26,6 +31,15 @@ export interface KeyValue {
 
 export function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+const fieldOf = (data: DocData, path: string) => path.split('.').reduce<unknown>((v, key) => (isPlainObject(v) ? v[key] : undefined), data);
+
+export function matches(data: DocData, where: Where[]): boolean {
+  return where.every((w) => {
+    const v = fieldOf(data, w[0]);
+    return w.length === 3 ? typeof v === 'number' && v >= w[2] : v === w[1];
+  });
 }
 
 /** Recursive merge with Firestore `{ merge: true }` semantics for plain maps. */
@@ -63,6 +77,7 @@ const PREFIX = 'quickpic_store:';
 
 export function createLocalStore(kv: KeyValue = browserKeyValue() ?? memoryKeyValue()): DocStore {
   const listeners = new Map<string, Set<(d: DocData | null) => void>>();
+  const listListeners = new Set<{ collection: string; run: () => void }>();
   const read = (path: string): DocData | null => {
     const raw = kv.getItem(PREFIX + path);
     if (!raw) return null;
@@ -75,6 +90,20 @@ export function createLocalStore(kv: KeyValue = browserKeyValue() ?? memoryKeyVa
   const emit = (path: string) => {
     const data = read(path);
     listeners.get(path)?.forEach((cb) => cb(data));
+    const parent = path.slice(0, path.lastIndexOf('/'));
+    listListeners.forEach((l) => l.collection === parent && l.run());
+  };
+  const listNow = <T>(collection: string, where: Where[]) => {
+    const base = PREFIX + collection + '/';
+    const out: Array<T & { id: string }> = [];
+    for (const key of kv.keys()) {
+      if (!key.startsWith(base)) continue;
+      const id = key.slice(base.length);
+      if (id.includes('/')) continue;
+      const data = read(collection + '/' + id);
+      if (data && matches(data, where)) out.push({ ...(data as T), id });
+    }
+    return out;
   };
 
   if (typeof window !== 'undefined') {
@@ -93,22 +122,18 @@ export function createLocalStore(kv: KeyValue = browserKeyValue() ?? memoryKeyVa
       kv.setItem(PREFIX + path, JSON.stringify(next));
       emit(path);
     },
+    async add(path, field, n) {
+      const data = read(path);
+      if (!data) return;
+      kv.setItem(PREFIX + path, JSON.stringify({ ...data, [field]: (Number(data[field]) || 0) + n }));
+      emit(path);
+    },
     async remove(path) {
       kv.removeItem(PREFIX + path);
       emit(path);
     },
     async list<T>(collection: string, where: Where[] = []) {
-      const base = PREFIX + collection + '/';
-      const out: Array<T & { id: string }> = [];
-      for (const key of kv.keys()) {
-        if (!key.startsWith(base)) continue;
-        const id = key.slice(base.length);
-        if (id.includes('/')) continue;
-        const data = read(collection + '/' + id);
-        if (!data) continue;
-        if (where.every(([f, v]) => data[f] === v)) out.push({ ...(data as T), id });
-      }
-      return out;
+      return listNow<T>(collection, where);
     },
     watch<T>(path: string, cb: (d: T | null) => void) {
       const set = listeners.get(path) ?? new Set();
@@ -117,6 +142,12 @@ export function createLocalStore(kv: KeyValue = browserKeyValue() ?? memoryKeyVa
       listeners.set(path, set);
       queueMicrotask(() => fn(read(path)));
       return () => set.delete(fn);
+    },
+    watchList<T>(collection: string, where: Where[], cb: (docs: Array<T & { id: string }>) => void) {
+      const entry = { collection, run: () => cb(listNow<T>(collection, where)) };
+      listListeners.add(entry);
+      queueMicrotask(() => listListeners.has(entry) && entry.run());
+      return () => void listListeners.delete(entry);
     },
   };
 }

@@ -46,8 +46,3 @@ export function makeBypassEntry(
   if (r.packageId) e.packageId = r.packageId;
   return e;
 }
-
-/** Reprint flow guard: a manual reprint needs the right PIN. */
-export function canManualReprint(entered: string, pin: string) {
-  return entered.length > 0 && entered === pin;
-}

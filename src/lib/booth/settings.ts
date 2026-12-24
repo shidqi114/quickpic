@@ -3,6 +3,7 @@
  * when two copies meet, the newer value of each field wins.
  * Pure module: unit tests import it directly.
  */
+import { isColor } from '../color.ts';
 
 export interface BoothConfig {
   pin: string;
@@ -67,7 +68,10 @@ export interface BoothConfig {
   hideStartButton: boolean;
   startImageUrl: string;
   idleAdUrl: string;
-  /** Per screen look, keys like `payment.backgroundUrl` and `payment.title`. */
+  /**
+   * Per screen look, keys like `payment.backgroundUrl` and `payment.title`.
+   * Saving merges maps, so a key is cleared with '' and never left out.
+   */
   screenLook: Record<string, string>;
 }
 
@@ -151,6 +155,14 @@ export function setField<K extends BoothField>(map: FieldMap, key: K, value: Boo
   return { ...map, [key]: { v: value, at } };
 }
 
+/**
+ * Plain values as stamped fields that win over what the booth has now, also when that was stamped
+ * by a booth whose clock runs ahead.
+ */
+export function stampFields(values: Partial<BoothConfig>, current: FieldMap = {}, now = Date.now()): FieldMap {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, { v, at: Math.max(now, (current[k]?.at ?? 0) + 1) }]));
+}
+
 /** Fields in `local` that are newer than in `remote`: the ones still to push. */
 export function pendingFields(local: FieldMap = {}, remote: FieldMap = {}): FieldMap {
   const out: FieldMap = {};
@@ -160,7 +172,8 @@ export function pendingFields(local: FieldMap = {}, remote: FieldMap = {}): Fiel
   return out;
 }
 
-const HEX = /^#[0-9a-fA-F]{6}$/;
+/** The daemon runs on the booth's own computer; a synced setting must not point the booth anywhere else. */
+export const isDaemonAddress = (v: string) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(v);
 
 export function clampInt(n: unknown, min: number, max: number, fallback: number): number {
   const x = typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : fallback;
@@ -211,20 +224,9 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   if (!['photo_first', 'frame_first', 'unlimited'].includes(c.flow)) c.flow = 'photo_first';
   if (c.orientation !== 'portrait') c.orientation = 'landscape';
   if (c.language !== 'id') c.language = 'en';
-  for (const k of ['accentColor', 'backdropColor', 'inkColor'] as const) if (c[k] && !HEX.test(c[k])) c[k] = '';
+  for (const k of ['accentColor', 'backdropColor', 'inkColor'] as const) if (!isColor(c[k])) c[k] = '';
   if (c.mode !== 'regular') c.mode = 'event';
-  // The daemon is on this computer; a synced setting must not point the booth anywhere else.
-  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(c.daemonUrl)) c.daemonUrl = DEFAULT_BOOTH_CONFIG.daemonUrl;
+  if (!isDaemonAddress(c.daemonUrl)) c.daemonUrl = DEFAULT_BOOTH_CONFIG.daemonUrl;
   if (!/^\d{4,6}$/.test(c.pin)) c.pin = '';
   return c;
-}
-
-/** Decides what the running booth should use: remote changes wait while a guest session is running. */
-export function applyRemote(
-  current: FieldMap,
-  remote: FieldMap,
-  inSession: boolean
-): { applied: FieldMap; held: FieldMap | null } {
-  if (inSession) return { applied: current, held: remote };
-  return { applied: mergeFields(current, remote), held: null };
 }

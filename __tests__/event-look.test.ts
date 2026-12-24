@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventLookFields, framesFor } from '../src/lib/booth/eventLook.ts';
-import { toConfig, setField, applyRemote } from '../src/lib/booth/settings.ts';
+import { framesFor, templateConfig, type EventLook } from '../src/lib/booth/eventLook.ts';
+import { stampFields, toConfig } from '../src/lib/booth/settings.ts';
 
 const ev = {
   id: 'ev-9',
@@ -14,9 +14,10 @@ const ev = {
   frameIds: ['a', 'c'],
   filterIds: ['flt-1'],
 };
+const look = (e: EventLook | undefined, at: number) => stampFields(templateConfig(e), {}, at);
 
 test('picking an event copies its look into the booth config', () => {
-  const c = toConfig(eventLookFields(ev, 5));
+  const c = toConfig(look(ev, 5));
   assert.equal(c.activeEventId, 'ev-9');
   assert.equal(c.mode, 'regular');
   assert.equal(c.eventTitle, 'Wedding');
@@ -29,12 +30,12 @@ test('picking an event copies its look into the booth config', () => {
 });
 
 test('an explicit title wins over the event name', () => {
-  assert.equal(toConfig(eventLookFields({ ...ev, title: 'Welcome' })).eventTitle, 'Welcome');
+  assert.equal(toConfig(look({ ...ev, title: 'Welcome' }, 5)).eventTitle, 'Welcome');
 });
 
 test('switching events clears the old look', () => {
-  const first = eventLookFields(ev, 1);
-  const second = eventLookFields({ id: 'ev-2', name: 'Expo' }, 2);
+  const first = look(ev, 1);
+  const second = look({ id: 'ev-2', name: 'Expo' }, 2);
   const c = toConfig({ ...first, ...second });
   assert.equal(c.mode, 'event');
   assert.equal(c.logoUrl, '');
@@ -46,11 +47,12 @@ test('frameIds ignores non-arrays and non-string items', () => {
   assert.deepEqual(toConfig({ frameIds: { v: ['a', 3, null, 'b'], at: 1 } }).frameIds, ['a', 'b']);
 });
 
-test('a new event waits while a guest is in a session', () => {
-  const cur = setField({}, 'eventTitle', 'Old', 1);
-  const r = applyRemote(cur, eventLookFields(ev, 2), true);
-  assert.equal(toConfig(r.applied).eventTitle, 'Old');
-  assert.equal(toConfig(applyRemote(cur, r.held!, false).applied).eventTitle, 'Wedding');
+test('taking the template off clears the look and keeps the mode', () => {
+  const c = toConfig({ ...look(ev, 1), ...look(undefined, 2) });
+  assert.equal(c.activeEventId, '');
+  assert.equal(c.eventTitle, '');
+  assert.equal(c.backgroundUrl, '');
+  assert.equal(c.mode, 'regular');
 });
 
 test('framesFor keeps chosen frames, or all when none match', () => {

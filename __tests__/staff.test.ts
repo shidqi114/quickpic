@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPin, hashPin, isStaffPin, matchStaff, normalizeUserId, randomPin, staffDocId, staffProblem, toStaff, type StaffMember } from '../src/lib/booth/staff.ts';
+import { checkPin, hashPin, isStaffPin, matchStaff, normalizeUserId, randomPin, staffDocId, toStaff, type StaffMember } from '../src/lib/booth/staff.ts';
 
 const member = async (ownerId: string, userId: string, pin: string, canBypass = false): Promise<StaffMember> => ({
   ownerId,
@@ -39,17 +39,6 @@ test('skipping payment needs the bypass switch', async () => {
 test('the same PIN under another owner does not match', async () => {
   const other = await member('o2', 'rina', '111111');
   assert.equal(await matchStaff([{ ...other, ownerId: 'o1' }], '111111'), null);
-});
-
-test('forms need a user id, a six digit PIN, and unique values', () => {
-  const others = [{ userId: 'rina', pin: '111111' }];
-  assert.equal(staffProblem('r', '123456', others), 'userId');
-  assert.equal(staffProblem('dewa', '12', others), 'pin');
-  assert.equal(staffProblem('Rina', '123456', others), 'userTaken');
-  assert.equal(staffProblem('dewa', '111111', others), 'pinTaken');
-  assert.equal(staffProblem('dewa', '222222', others), null);
-  // Editing someone: their own PIN is not a clash.
-  assert.equal(staffProblem('rina', '111111', [{ userId: 'rina', pin: '111111' }].filter((o) => o.userId !== 'rina')), null);
 });
 
 test('stored staff without a hash or owner are ignored', () => {

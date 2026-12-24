@@ -2,35 +2,38 @@
 
 import React, { useRef, useState } from 'react';
 import { Plus, ScanSearch, Trash2 } from 'lucide-react';
+import { MAX_SLOTS, newSlot, snapSlot, type OwnerFrame, type SnapGuides } from '@/lib/booth/customFrames';
 import { useDashT } from '@/lib/dashStrings';
 import { detectTemplateSlots } from '@/lib/slotDetector';
-import { MAX_SLOTS, newSlot, snapSlot, type OwnerFrame, type SnapGuides } from '@/lib/booth/customFrames';
 import type { FrameSlot } from '@/types/photobooth';
-
-const input = 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]';
+import { useUnsaved } from './DashContext';
+import { Field, SelectField } from './fields';
+import { useFeedback } from './Feedback';
+import { Check, ui } from './ui';
 
 type Drag = { id: string; mode: 'move' | 'size'; px: number; py: number; start: FrameSlot };
 
 /** Edits one frame: name, category, size, and the photo slots over its PNG. */
-export function FrameBuilder({
-  initial,
-  groups,
-  onSave,
-  onCancel,
-}: {
+export function FrameBuilder({ initial, groups, isNew, onSave, onCancel }: {
   initial: OwnerFrame;
   groups: string[];
-  onSave: (f: OwnerFrame) => Promise<void>;
+  isNew: boolean;
+  /** Answers whether it was saved. */
+  onSave: (frame: OwnerFrame) => Promise<boolean>;
   onCancel: () => void;
 }) {
   const { t } = useDashT();
+  const { tell } = useFeedback();
   const [frame, setFrame] = useState<OwnerFrame>(initial);
   const [selected, setSelected] = useState<string | null>(initial.slots[0]?.id ?? null);
   const [guides, setGuides] = useState<SnapGuides>({});
-  const [state, setState] = useState<'idle' | 'saving' | 'detecting' | 'error'>('idle');
+  const [busy, setBusy] = useState<'saving' | 'detecting' | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
 
+  useUnsaved(isNew || frame !== initial);
+
+  const set = (change: Partial<OwnerFrame>) => setFrame((f) => ({ ...f, ...change }));
   const setSlots = (slots: FrameSlot[]) => setFrame((f) => ({ ...f, slots, slotCount: slots.length }));
 
   const onDown = (e: React.PointerEvent, slot: FrameSlot, mode: Drag['mode']) => {
@@ -58,15 +61,15 @@ export function FrameBuilder({
   };
 
   const redetect = async () => {
-    setState('detecting');
+    setBusy('detecting');
     try {
       const r = await detectTemplateSlots(frame.overlayPngUrl!);
-      setFrame((f) => ({ ...f, slots: r.slots, slotCount: r.slots.length, aspectRatio: r.aspectRatio }));
+      set({ slots: r.slots, slotCount: r.slots.length, aspectRatio: r.aspectRatio });
       setSelected(r.slots[0]?.id ?? null);
-      setState('idle');
     } catch {
-      setState('error');
+      tell(t('frame.noSlots'), true);
     }
+    setBusy(null);
   };
 
   const line = 'absolute bg-accent pointer-events-none z-30';
@@ -76,12 +79,8 @@ export function FrameBuilder({
       className="flex flex-wrap items-start gap-8 py-6"
       onSubmit={async (e) => {
         e.preventDefault();
-        setState('saving');
-        try {
-          await onSave(frame);
-        } catch {
-          setState('error');
-        }
+        setBusy('saving');
+        if (!(await onSave(frame))) setBusy(null);
       }}
     >
       <div
@@ -115,97 +114,78 @@ export function FrameBuilder({
         {guides.topEdge && <div className={`${line} left-0 right-0 top-[5%] h-px`} />}
       </div>
 
-      <div className="grid gap-5 content-start flex-1 min-w-[300px] max-w-[520px]">
-        <label className="grid gap-1 text-[14px] text-muted">
-          {t('frame.name')}
-          <input required value={frame.name} onChange={(e) => setFrame({ ...frame, name: e.target.value })} className={input} />
-        </label>
+      <div className="grid gap-5 content-start flex-1 min-w-[min(300px,100%)] max-w-[520px]">
+        <Field required pattern=".*\S.*" maxLength={60} label={t('frame.name')} value={frame.name} onChange={(name) => set({ name })} />
         <div className="grid grid-cols-2 gap-4">
-          <label className="grid gap-1 text-[14px] text-muted">
-            {t('frame.category')}
-            <select value={frame.group ?? ''} onChange={(e) => setFrame({ ...frame, group: e.target.value || undefined })} className={input}>
-              <option value="">{t('frame.noCategory')}</option>
-              {groups.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-[14px] text-muted">
-            {t('frame.size')}
-            <select value={frame.category} onChange={(e) => setFrame({ ...frame, category: e.target.value as OwnerFrame['category'] })} className={input}>
-              <option value="strip">Strip 2×6</option>
-              <option value="4r">4R 4×6</option>
-            </select>
-          </label>
+          <SelectField label={t('frame.category')} value={frame.group ?? ''} onChange={(group) => set({ group: group || undefined })}>
+            <option value="">{t('frame.noCategory')}</option>
+            {groups.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField label={t('frame.size')} value={frame.category} onChange={(category) => set({ category })}>
+            <option value="strip">Strip 2×6</option>
+            <option value="4r">4R 4×6</option>
+          </SelectField>
+          <Field type="date" label={t('frame.from')} value={frame.activeFrom ?? ''} onChange={(day) => set({ activeFrom: day || undefined })} />
+          <Field type="date" label={t('frame.until')} value={frame.activeUntil ?? ''} min={frame.activeFrom} onChange={(day) => set({ activeUntil: day || undefined })} />
         </div>
-
-        <div className="grid grid-cols-[auto_1fr_1fr] items-end gap-4">
-          <label className="flex items-center gap-2 text-[15px] h-10">
-            <input type="checkbox" className="w-4 h-4 accent-accent" checked={frame.active !== false} onChange={(e) => setFrame({ ...frame, active: e.target.checked ? undefined : false })} />
-            {t('frame.active')}
-          </label>
-          <label className="grid gap-1 text-[14px] text-muted">
-            {t('frame.from')}
-            <input type="date" value={frame.activeFrom ?? ''} onChange={(e) => setFrame({ ...frame, activeFrom: e.target.value || undefined })} className={input} />
-          </label>
-          <label className="grid gap-1 text-[14px] text-muted">
-            {t('frame.until')}
-            <input type="date" value={frame.activeUntil ?? ''} min={frame.activeFrom} onChange={(e) => setFrame({ ...frame, activeUntil: e.target.value || undefined })} className={input} />
-          </label>
-        </div>
+        <Check label={t('frame.active')} checked={frame.active !== false} onChange={(on) => set({ active: on ? undefined : false })} />
 
         <div className="grid gap-2">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[14px] text-muted">{t('frame.slots')}</span>
-            <div className="flex gap-2">
-              <button type="button" onClick={redetect} disabled={state === 'detecting'} className="h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2 disabled:opacity-50">
-                <ScanSearch className="w-4 h-4" /> {state === 'detecting' ? t('frame.detecting') : t('frame.redetect')}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void redetect()} disabled={busy !== null} className={ui.ghost}>
+                <ScanSearch className="w-4 h-4" /> {t(busy === 'detecting' ? 'frame.detecting' : 'frame.redetect')}
               </button>
               <button
                 type="button"
                 disabled={frame.slots.length >= MAX_SLOTS}
                 onClick={() => {
-                  const s = newSlot(frame.slots);
-                  setSlots([...frame.slots, s]);
-                  setSelected(s.id);
+                  const slot = newSlot(frame.slots);
+                  setSlots([...frame.slots, slot]);
+                  setSelected(slot.id);
                 }}
-                className="h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2 disabled:opacity-50"
+                className={ui.ghost}
               >
                 <Plus className="w-4 h-4" /> {t('frame.addSlot')}
               </button>
             </div>
           </div>
-          {frame.slots.length === 0 && <p className="text-[15px] text-muted">{t('frame.noSlots')}</p>}
-          <ul className="border border-paper-line rounded divide-y divide-paper-line">
-            {frame.slots.map((s, i) => (
-              <li key={s.id} className={`flex items-center gap-3 px-3 h-12 ${selected === s.id ? 'bg-paper-surface' : ''}`}>
-                <button type="button" onClick={() => setSelected(s.id)} className="flex-1 text-left text-[15px] tabular-nums cursor-pointer">
-                  {i + 1} · {Math.round(s.x)}, {Math.round(s.y)} · {Math.round(s.width)}×{Math.round(s.height)}%
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSlots(frame.slots.filter((x) => x.id !== s.id))}
-                  aria-label={t('frame.delete')}
-                  title={t('frame.delete')}
-                  className="w-9 h-9 rounded flex items-center justify-center text-negative cursor-pointer hover:bg-paper"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
+          {frame.slots.length === 0 ? (
+            <p className="text-[15px] text-muted">{t('frame.noSlots')}</p>
+          ) : (
+            <ul className="border border-paper-line rounded divide-y divide-paper-line">
+              {frame.slots.map((s, i) => (
+                <li key={s.id} className={`flex items-center gap-3 px-3 h-12 ${selected === s.id ? 'bg-paper-surface' : ''}`}>
+                  <button type="button" onClick={() => setSelected(s.id)} aria-pressed={selected === s.id} className="flex-1 self-stretch text-left text-[15px] tabular-nums cursor-pointer">
+                    {i + 1} · {Math.round(s.x)}, {Math.round(s.y)} · {Math.round(s.width)}×{Math.round(s.height)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSlots(frame.slots.filter((x) => x.id !== s.id))}
+                    aria-label={`${t('common.delete')} ${i + 1}`}
+                    title={t('common.delete')}
+                    className="w-10 h-10 rounded grid place-items-center text-negative cursor-pointer hover:bg-paper-surface"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <button type="submit" disabled={state === 'saving' || !frame.name.trim() || frame.slots.length === 0} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer disabled:opacity-50">
+        <div className="flex gap-2">
+          <button type="submit" disabled={busy !== null || frame.slots.length === 0} className={ui.primary}>
             {t('common.save')}
           </button>
-          <button type="button" onClick={onCancel} className="h-11 px-4 rounded border border-paper-control text-[16px] cursor-pointer hover:bg-paper-surface">
+          <button type="button" onClick={onCancel} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
             {t('common.cancel')}
           </button>
-          {state === 'error' && <span className="text-[14px] text-negative">{t('common.offline')}</span>}
         </div>
       </div>
     </form>

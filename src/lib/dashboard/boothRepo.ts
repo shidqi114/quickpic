@@ -1,0 +1,97 @@
+import { localStore, ownerStore, stripUndefined, type DocData, type DocStore } from '@/lib/cloud';
+import { generatePairingCode, newBoothId, PAIRING_TTL_MS, type BoothDoc } from '@/lib/booth/pairing';
+import { stampFields, toConfig, type BoothConfig } from '@/lib/booth/settings';
+import { MAIN_OUTLET, mergeTemplates, templateOutletIds } from '@/lib/booth/templates';
+import type { OutletEvent } from '@/types/photobooth';
+
+/** A booth as the dashboard lists it. `kind` says where it is saved: in the cloud, or only in this browser. */
+export type BoothRow = BoothDoc & { id: string; kind: DocStore['kind'] };
+export type PairingCode = { code: string; expiresAt: number };
+
+export async function listBooths(ownerId: string): Promise<BoothRow[]> {
+  const rows = new Map<string, BoothRow>();
+  for (const s of [localStore(), ownerStore()]) {
+    for (const b of await s.list<BoothDoc>('booths', [['ownerId', ownerId]])) rows.set(b.id, { ...b, kind: s.kind });
+  }
+  return [...rows.values()].sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/** A new code for pairing a device with the booth. It works once, for 15 minutes. */
+export async function newPairingCode({ id, ownerId, outletId, kind }: BoothRow): Promise<PairingCode> {
+  const code = generatePairingCode();
+  const expiresAt = Date.now() + PAIRING_TTL_MS;
+  await ownerStore(kind).set(`pairingCodes/${code}`, { boothId: id, ownerId, outletId, expiresAt });
+  return { code, expiresAt };
+}
+
+export async function createBooth(ownerId: string, name: string): Promise<BoothRow> {
+  const store = ownerStore();
+  const id = newBoothId();
+  const booth: BoothDoc = { ownerId, outletId: MAIN_OUTLET, name, createdAt: Date.now() };
+  await store.set(`booths/${id}`, { ...booth });
+  return { ...booth, id, kind: store.kind };
+}
+
+/** Saves the booth's name, location and changed settings in one go, and answers the booth as it is now. */
+export async function updateBooth(booth: BoothRow, change: { name?: string; location?: string; config?: Partial<BoothConfig> }): Promise<BoothRow> {
+  const { config = {}, ...rest } = change;
+  const patch: DocData = stripUndefined(rest);
+  const fields = stampFields(config, booth.fields);
+  if (Object.keys(config).length) patch.fields = fields;
+  if (Object.keys(patch).length) await ownerStore(booth.kind).set(`booths/${booth.id}`, patch, { merge: true });
+  return { ...booth, ...patch, fields: { ...booth.fields, ...fields } as BoothRow['fields'] };
+}
+
+export async function unpairBooth({ id, kind }: BoothRow) {
+  await ownerStore(kind).set(`booths/${id}`, { unpairedAt: Date.now(), deviceUid: '' }, { merge: true });
+}
+
+export async function deleteBooth({ id, kind }: BoothRow) {
+  await ownerStore(kind).remove(`booths/${id}`);
+}
+
+const outletsOf = (ownerId: string) => `users/${ownerId}/outlets`;
+const eventsOf = (ownerId: string, outletId: string) => `${outletsOf(ownerId)}/${outletId}/events`;
+
+/** Outlet names by id. Only older vouchers still point at an outlet. */
+export async function outletNames(ownerId: string): Promise<Map<string, string>> {
+  const outlets = await ownerStore().list<{ name?: string }>(outletsOf(ownerId));
+  return new Map(outlets.map((o) => [o.id, o.name ?? o.id]));
+}
+
+/** All templates of the Owner, newest first. Older accounts filed them under several outlets. */
+export async function listTemplates(ownerId: string, booths: BoothRow[]): Promise<OutletEvent[]> {
+  const store = ownerStore();
+  const outlets = await store.list(outletsOf(ownerId));
+  const ids = templateOutletIds(outlets.map((o) => o.id), booths);
+  const lists = await Promise.all(
+    ids.map(async (outletId) => (await store.list<OutletEvent>(eventsOf(ownerId, outletId))).map((e) => ({ ...e, outletId })))
+  );
+  return mergeTemplates(lists);
+}
+
+export async function saveTemplate(ownerId: string, template: OutletEvent) {
+  await ownerStore().set(`${eventsOf(ownerId, template.outletId)}/${template.id}`, stripUndefined({ ...template, updatedAt: Date.now() }));
+}
+
+export async function deleteTemplate(ownerId: string, template: OutletEvent) {
+  await ownerStore().remove(`${eventsOf(ownerId, template.outletId)}/${template.id}`);
+}
+
+/** Calls back once a device has paired with the booth. */
+export function onPaired({ id, kind, pairedAt }: BoothRow, done: () => void) {
+  return ownerStore(kind).watch<BoothDoc>(`booths/${id}`, (b) => {
+    if (b?.pairedAt && b.pairedAt !== pairedAt) done();
+  });
+}
+
+/** Keeps the prices of a renamed frame category under its new name, and drops those of a deleted one. */
+export async function moveCategoryPrice(ownerId: string, from: string, to?: string) {
+  for (const booth of await listBooths(ownerId)) {
+    const { categoryPrices } = toConfig(booth.fields);
+    if (!categoryPrices[from]) continue;
+    // Saving merges maps, so a price is cleared with 0.
+    const moved = { ...categoryPrices, [from]: 0, ...(to ? { [to]: categoryPrices[from] } : {}) };
+    await updateBooth(booth, { config: { categoryPrices: moved } });
+  }
+}

@@ -1,39 +1,44 @@
-import { stripUndefined, withFallback } from '@/lib/cloud';
+import { ownerStore, storeOf, stripUndefined } from '@/lib/cloud';
 import { isUntouchedStarter, toOwnerVoucher, voucherDocId, type OwnerVoucher } from './vouchers';
 import { ownerDocs } from './ownerDocs';
-import type { LocalPairing } from './pairing';
 
 const docs = ownerDocs<OwnerVoucher>('vouchers', toOwnerVoucher);
 const RETIRED = (ownerId: string) => `quickpic_vouchers_retired_${ownerId}`;
+const pathOf = (ownerId: string, code: string) => `vouchers/${voucherDocId(ownerId, code)}`;
 
+/** Booth: the Owner's vouchers. */
+export const useOwnerVouchers = docs.useDocs;
+
+/** Saving a change merges, so a field that was taken off is written empty. */
+const EMPTY = { validFrom: '', maxUses: 0, frameId: '', outletId: '', location: '' };
+
+export async function createVoucher(v: OwnerVoucher) {
+  await ownerStore().set(pathOf(v.ownerId, v.code), stripUndefined(v));
+}
+
+/** Changes a voucher. The use count is left out: booths may have raised it since the page was opened. */
 export async function saveVoucher(v: OwnerVoucher) {
-  const { ownerId, ...rest } = v;
-  await withFallback((s) => s.set(`vouchers/${voucherDocId(ownerId, v.code)}`, stripUndefined({ ownerId, ...rest })));
+  const { usageCount: _, ...rest } = v;
+  await ownerStore().set(pathOf(v.ownerId, v.code), { ...EMPTY, ...stripUndefined(rest) }, { merge: true });
 }
 
 export async function deleteVoucher(ownerId: string, code: string) {
-  await withFallback((s) => s.remove(`vouchers/${voucherDocId(ownerId, code)}`));
+  await ownerStore().remove(pathOf(ownerId, code));
 }
 
 /** Switches off untouched starter codes once per browser, so an Owner who turns one back on keeps it. */
 export async function listVouchers(ownerId: string): Promise<OwnerVoucher[]> {
-  const read = async () => docs.parseAll((await withFallback((s) => s.list<Record<string, unknown>>('vouchers', [['ownerId', ownerId]]))).result);
-  let list = await read();
-  if (typeof window !== 'undefined' && !localStorage.getItem(RETIRED(ownerId))) {
-    const stale = list.filter(isUntouchedStarter);
-    if (stale.length) {
-      await Promise.all(stale.map((v) => saveVoucher({ ...v, isActive: false }))).catch(() => {});
-      list = await read();
+  let list = await docs.list(ownerId);
+  if (!localStorage.getItem(RETIRED(ownerId))) {
+    const off = list.filter(isUntouchedStarter).map((v) => ({ ...v, isActive: false }));
+    const done = await Promise.all(off.map(saveVoucher)).then(() => true, () => false);
+    if (done) {
+      list = list.map((v) => off.find((o) => o.code === v.code) ?? v);
+      localStorage.setItem(RETIRED(ownerId), '1');
     }
-    if (!list.some(isUntouchedStarter)) localStorage.setItem(RETIRED(ownerId), '1');
   }
   return list.sort((a, b) => a.code.localeCompare(b.code));
 }
 
-export async function countVoucherUse(v: OwnerVoucher) {
-  // Only the use count, so a booth can't rewrite the voucher.
-  const path = `vouchers/${voucherDocId(v.ownerId, v.code)}`;
-  await withFallback((s) => s.set(path, { usageCount: v.usageCount + 1 }, { merge: true }));
-}
-
-export const useOwnerVouchers = (pairing: LocalPairing, idle: boolean) => docs.useDocs(pairing, idle);
+/** Booth: counts one use. */
+export const countVoucherUse = (v: OwnerVoucher) => storeOf('firestore').add(pathOf(v.ownerId, v.code), 'usageCount', 1);

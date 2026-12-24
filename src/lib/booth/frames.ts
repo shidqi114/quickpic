@@ -21,6 +21,12 @@ export function framesIn<T extends FrameLike>(frames: T[], category: string | nu
   return category ? frames.filter((f) => (f.group || f.category) === category) : frames;
 }
 
+/** What a guest picks from: the voucher's frame, or the category that was bought. Never an empty list. */
+export function framesToPick<T extends FrameLike>(frames: T[], category?: string, voucherFrame?: string): T[] {
+  const lists = [voucherFrame ? frames.filter((f) => f.id === voucherFrame) : [], category ? framesIn(frames, category) : []];
+  return lists.find((l) => l.length > 0) ?? frames;
+}
+
 /** Shots in order, repeating when the frame has more slots than shots. */
 export function previewPhotos(slotCount: number, photos: (string | null | undefined)[]): (string | null)[] {
   const taken = photos.filter((p): p is string => Boolean(p));

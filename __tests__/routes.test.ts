@@ -1,10 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { boothHref, dashboardHref, galleryHref, guestGalleryUrl, rootTarget } from '../src/lib/routes.ts';
+import { dashboardHref, galleryHref, guestGalleryUrl, rootTarget } from '../src/lib/routes.ts';
 
 describe('routes', () => {
   it('builds app paths', () => {
-    assert.equal(boothHref(), '/booth');
     assert.equal(dashboardHref('/vouchers'), '/dashboard/vouchers');
     assert.equal(galleryHref('abc'), '/g/abc');
   });

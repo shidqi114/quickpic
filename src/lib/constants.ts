@@ -1,41 +1,4 @@
-import { PhotoboothPackage, FrameTemplate, POSItem } from '@/types/photobooth';
-
-export const PHOTOBOOTH_PACKAGES: PhotoboothPackage[] = [
-  {
-    id: 'pkg-standard-strip',
-    name: 'Classic Twin Strips',
-    description: '2x Physical 2x6 Photo Strips (3 or 4 poses) + Soft files',
-    price: 35000,
-    formattedPrice: 'Rp 35.000',
-    shotsCount: 4,
-    physicalPrintsCount: 2,
-    includesLivePhotoGif: false,
-    includesSoftFiles: true,
-    isPopular: true,
-  },
-  {
-    id: 'pkg-4r-polaroid',
-    name: '4R Polaroid Vintage',
-    description: '1x Large 4R (4x6 inch) High-Gloss Print with 2 or 4 slots',
-    price: 40000,
-    formattedPrice: 'Rp 40.000',
-    shotsCount: 4,
-    physicalPrintsCount: 1,
-    includesLivePhotoGif: true,
-    includesSoftFiles: true,
-  },
-  {
-    id: 'pkg-vip-livephoto',
-    name: 'VIP Live Photo + Quad Strips',
-    description: '4x Photo Strips + 5s Animated Boomerang GIFs + 30-Day Cloud VIP Access',
-    price: 55000,
-    formattedPrice: 'Rp 55.000',
-    shotsCount: 4,
-    physicalPrintsCount: 4,
-    includesLivePhotoGif: true,
-    includesSoftFiles: true,
-  },
-];
+import type { FrameTemplate } from '@/types/photobooth';
 
 export const FRAME_TEMPLATES: FrameTemplate[] = [
   // 1. Strip Category (2x6 inches)
@@ -118,36 +81,5 @@ export const FRAME_TEMPLATES: FrameTemplate[] = [
       { id: 's3', x: 6, y: 49, width: 42, height: 40, aspectRatio: 4 / 3 },
       { id: 's4', x: 52, y: 49, width: 42, height: 40, aspectRatio: 4 / 3 },
     ],
-  },
-];
-
-export const INITIAL_POS_ITEMS: POSItem[] = [
-  {
-    id: 'pos-keychain-acrylic',
-    name: 'Custom Acrylic Photo Keychain',
-    category: 'keychain',
-    price: 15000,
-    stock: 45,
-  },
-  {
-    id: 'pos-magnetic-frame',
-    name: 'Magnetic Wooden Photo Frame (2x6)',
-    category: 'frame',
-    price: 25000,
-    stock: 30,
-  },
-  {
-    id: 'pos-protective-sleeve',
-    name: 'Holographic Protective Sleeve (Pack of 2)',
-    category: 'packaging',
-    price: 5000,
-    stock: 120,
-  },
-  {
-    id: 'pos-extra-strip-cut',
-    name: 'Extra Photo Strip Duplicate',
-    category: 'merchandise',
-    price: 10000,
-    stock: 999,
   },
 ];

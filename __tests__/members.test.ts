@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claimInvite, isEmail, normalizeEmail, toInvite, toMember } from '../src/lib/dashboard/members.ts';
+import { normalizeEmail, toInvite, toMember } from '../src/lib/dashboard/members.ts';
 import { canOpen, dashRole } from '../src/lib/dashboard/access.ts';
 
 test('invites are keyed by the lower-case email', () => {
   assert.equal(normalizeEmail('  Ana@Mail.COM '), 'ana@mail.com');
-  assert.equal(isEmail('ana@mail.com'), true);
-  assert.equal(isEmail('ana@mail'), false);
 });
 
 test('invites and members need a known role', () => {
@@ -19,8 +17,8 @@ test('invites and members need a known role', () => {
 });
 
 test('an invited staff account opens only gallery and bypass log', () => {
-  const claim = claimInvite(toInvite({ email: 'a@b.co', ownerId: 'o1', role: 'staff' }));
-  const role = dashRole({ ...claim });
+  const invite = toInvite({ email: 'a@b.co', ownerId: 'o1', role: 'staff' })!;
+  const role = dashRole({ ownerId: invite.ownerId, role: invite.role });
   assert.equal(role, 'staff');
   for (const p of ['/dashboard', '/dashboard/photobox', '/dashboard/users', '/dashboard/vouchers', '/dashboard/settings']) {
     assert.equal(canOpen(role, p), false, p);

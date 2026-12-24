@@ -1,153 +1,180 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
-import { PageHeader } from '@/components/dashboard/PageHeader';
+import React, { useCallback, useRef, useState } from 'react';
+import { Check, Loader2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { useDash } from '@/components/dashboard/DashContext';
+import { useFeedback } from '@/components/dashboard/Feedback';
 import { FrameBuilder } from '@/components/dashboard/FrameBuilder';
+import { PageHeader } from '@/components/dashboard/PageHeader';
+import { Ready, ui } from '@/components/dashboard/ui';
 import { FramePreview } from '@/components/ui/FramePreview';
-import { useDashT } from '@/lib/dashStrings';
-import { currentOwnerId } from '@/lib/owner';
-import { FRAME_TEMPLATES } from '@/lib/constants';
-import { detectTemplateSlots } from '@/lib/slotDetector';
-import { shrinkImage, uploadDataUrl } from '@/lib/dashboard/imageUpload';
 import { byOrder, frameIsLive, groupNames, liveCounts, moveFrame, regroup, type OwnerFrame } from '@/lib/booth/customFrames';
 import { deleteFrame, listFrames, listGroups, saveFrame, saveGroups } from '@/lib/booth/frameRepo';
+import { FRAME_TEMPLATES } from '@/lib/constants';
+import { moveCategoryPrice } from '@/lib/dashboard/boothRepo';
+import { BadPicture, shrinkImage, uploadPicture } from '@/lib/dashboard/imageUpload';
+import { useLoad } from '@/lib/dashboard/useLoad';
+import { useDashT } from '@/lib/dashStrings';
+import { dayKey } from '@/lib/day';
+import { detectTemplateSlots } from '@/lib/slotDetector';
+import type { FrameTemplate } from '@/types/photobooth';
 
-const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
-const ghost = 'h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2';
-
-function titleFromFile(name: string) {
-  return name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ').trim();
+interface Library {
+  frames: OwnerFrame[];
+  /** Category names saved on their own, so an empty category stays. */
+  groups: string[];
 }
+
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4';
+const titleFromFile = (name: string) => name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ').trim();
 
 export default function FramesPage() {
   const { t } = useDashT();
-  const [ownerId, setOwnerId] = useState('');
-  const [frames, setFrames] = useState<OwnerFrame[]>([]);
-  const [saved, setSaved] = useState<string[]>([]);
-  const [filter, setFilter] = useState<string | null>(null);
+  const { ownerId, can } = useDash();
+  const { ask, act, tell } = useFeedback();
+  const library = useLoad<Library>(
+    useCallback(async () => {
+      const [frames, groups] = await Promise.all([listFrames(ownerId), listGroups(ownerId)]);
+      return { frames, groups };
+    }, [ownerId])
+  );
+  const [group, setGroup] = useState<string | null>(null);
   const [editing, setEditing] = useState<OwnerFrame | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [detecting, setDetecting] = useState(false);
   const [naming, setNaming] = useState<{ from?: string; value: string } | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(async (owner: string) => {
-    const [f, g] = await Promise.all([listFrames(owner), listGroups(owner)]);
-    setFrames(f);
-    setSaved(g);
-  }, []);
-
-  useEffect(() => {
-    const id = currentOwnerId();
-    setOwnerId(id);
-    void load(id);
-  }, [load]);
-
-  const groups = groupNames(frames, saved);
-  const today = new Date().toISOString().slice(0, 10);
-  const ordered = byOrder(frames);
-  const shown = filter ? ordered.filter((f) => f.group === filter) : ordered;
-  const [dragId, setDragId] = useState<string | null>(null);
-
-  /** Drops a frame where another sits; the order is saved for every frame that moved. */
-  const drop = async (overId: string) => {
-    if (!dragId || dragId === overId) return;
-    const to = ordered.findIndex((f) => f.id === overId);
-    const next = moveFrame(ordered, dragId, to);
-    setDragId(null);
-    setFrames(next);
-    await Promise.all(next.filter((f) => ordered.find((o) => o.id === f.id)?.order !== f.order).map(saveFrame));
-  };
+  const today = dayKey();
+  const frames = byOrder(library.data?.frames ?? []);
+  const groups = groupNames(frames, library.data?.groups);
 
   const pick = async (f: File) => {
-    setBusy(true);
+    setDetecting(true);
     try {
-      const data = await shrinkImage(f, 1800, 'image/png');
-      const r = await detectTemplateSlots(data).catch(() => null);
+      const picture = await shrinkImage(f, 1800, 'image/png');
+      const found = await detectTemplateSlots(picture).catch(() => null);
       setEditing({
         id: `frm-${Date.now().toString(36)}`,
         ownerId,
         name: titleFromFile(f.name) || 'Frame',
-        group: filter ?? undefined,
-        category: r?.category === '4r' ? '4r' : 'strip',
-        layout: r?.layout ?? 'strip-3',
-        slotCount: r?.slots.length ?? 0,
-        slots: r?.slots ?? [],
-        backgroundColor: r?.backgroundColor ?? '#ffffff',
-        textColor: r?.textColor ?? '#111111',
-        accentColor: r?.accentColor ?? '#111111',
-        overlayPngUrl: data,
-        customImageUrl: data,
-        isCustom: true,
-        aspectRatio: r?.aspectRatio,
+        group: group ?? undefined,
+        category: found?.category === '4r' ? '4r' : 'strip',
+        layout: found?.layout ?? 'strip-3',
+        slotCount: found?.slots.length ?? 0,
+        slots: found?.slots ?? [],
+        backgroundColor: found?.backgroundColor ?? '#ffffff',
+        textColor: found?.textColor ?? '#111111',
+        accentColor: found?.accentColor ?? '#111111',
+        overlayPngUrl: picture,
+        aspectRatio: found?.aspectRatio,
         includeText: false,
         updatedAt: 0,
       });
-    } finally {
-      setBusy(false);
+    } catch (err) {
+      tell(t(err instanceof BadPicture ? 'frame.badFile' : 'common.notSaved'), true);
     }
+    setDetecting(false);
   };
 
-  const onSave = async (f: OwnerFrame) => {
-    const url = await uploadDataUrl(f.overlayPngUrl!, 'quickpic_frames', ['frame']);
-    await saveFrame({ ...f, overlayPngUrl: url, customImageUrl: url });
-    setEditing(null);
-    await load(ownerId);
+  const save = (frame: OwnerFrame) =>
+    act(async () => {
+      const url = await uploadPicture(frame.overlayPngUrl!, 'frame');
+      const stored = { ...frame, name: frame.name.trim(), overlayPngUrl: url };
+      await saveFrame(stored);
+      library.change((d) => ({ ...d, frames: d.frames.some((f) => f.id === stored.id) ? d.frames.map((f) => (f.id === stored.id ? stored : f)) : [stored, ...d.frames] }));
+      setEditing(null);
+    });
+
+  const remove = async (frame: OwnerFrame) => {
+    if (!(await ask({ text: t('frame.confirmDelete', { name: frame.name }), action: t('common.delete') }))) return;
+    await act(async () => {
+      await deleteFrame(frame.id);
+      library.change((d) => ({ ...d, frames: d.frames.filter((f) => f.id !== frame.id) }));
+    });
   };
 
-  const commitName = async () => {
-    if (!naming) return;
-    const name = naming.value.trim();
-    if (!name || (name !== naming.from && groups.includes(name))) return setNaming(null);
-    if (naming.from) {
-      await Promise.all(regroup(frames, naming.from, name).map(saveFrame));
-      await saveGroups(ownerId, saved.map((g) => (g === naming.from ? name : g)));
-      if (filter === naming.from) setFilter(name);
-    } else {
-      await saveGroups(ownerId, [...saved, name]);
+  /** Drops a frame where another one sits. Only frames whose place changed are saved. */
+  const drop = async (overId: string) => {
+    setDragId(null);
+    if (!dragId || dragId === overId) return;
+    const next = moveFrame(frames, dragId, frames.findIndex((f) => f.id === overId));
+    const moved = next.filter((f) => f.order !== frames.find((o) => o.id === f.id)?.order);
+    library.change((d) => ({ ...d, frames: next }));
+    if (!(await act(() => Promise.all(moved.map(saveFrame))))) library.reload();
+  };
+
+  /** Renames a category, or deletes it when there is no new name. Its frames and prices go along. */
+  const changeGroup = (from: string, to?: string) =>
+    act(async () => {
+      const changed = regroup(frames, from, to);
+      const names = (library.data?.groups ?? []).flatMap((g) => (g !== from ? [g] : to ? [to] : []));
+      await Promise.all(changed.map(saveFrame));
+      await saveGroups(ownerId, names);
+      if (can('photobox')) await moveCategoryPrice(ownerId, from, to);
+      library.change((d) => ({ frames: d.frames.map((f) => changed.find((c) => c.id === f.id) ?? f), groups: names }));
+      setGroup(to ?? null);
+    });
+
+  const nameGroup = async () => {
+    const name = naming?.value.trim();
+    if (naming && name && !groups.includes(name)) {
+      const saved = naming.from
+        ? await changeGroup(naming.from, name)
+        : await act(async () => {
+            const names = [...(library.data?.groups ?? []), name];
+            await saveGroups(ownerId, names);
+            library.change((d) => ({ ...d, groups: names }));
+          });
+      if (!saved) return;
     }
     setNaming(null);
-    await load(ownerId);
   };
 
-  const removeGroup = async (g: string) => {
-    if (!confirm(t('frame.confirmCategory', { name: g }))) return;
-    await Promise.all(regroup(frames, g).map(saveFrame));
-    await saveGroups(ownerId, saved.filter((x) => x !== g));
-    setFilter(null);
-    await load(ownerId);
+  const removeGroup = async (name: string) => {
+    if (await ask({ text: t('frame.confirmCategory', { name }), action: t('common.delete') })) await changeGroup(name);
   };
+
+  if (editing) {
+    return (
+      <>
+        <PageHeader title={editing.name || t('nav.frames')} />
+        <FrameBuilder key={editing.id} initial={editing} groups={groups} isNew={!frames.some((f) => f.id === editing.id)} onSave={save} onCancel={() => setEditing(null)} />
+      </>
+    );
+  }
 
   const chip = (value: string | null, label: string) => {
-    const c = liveCounts(value ? frames.filter((f) => f.group === value) : frames, today);
+    const count = liveCounts(value === null ? frames : frames.filter((f) => f.group === value), today);
     return (
-    <button
-      key={value ?? 'all'}
-      type="button"
-      onClick={() => setFilter(value)}
-      aria-pressed={filter === value}
-      className={`h-10 px-4 rounded text-[15px] cursor-pointer ${filter === value ? 'bg-ink text-paper font-medium' : 'border border-paper-control hover:bg-paper-surface'}`}
-    >
-      {label} <span className="tabular-nums opacity-70">{c.live}/{c.total}</span>
-    </button>
+      <button
+        key={value}
+        type="button"
+        onClick={() => setGroup(value)}
+        aria-pressed={group === value}
+        className={`h-10 px-4 rounded text-[15px] cursor-pointer ${group === value ? 'bg-ink text-paper font-medium' : 'border border-paper-control hover:bg-paper-surface'}`}
+      >
+        {label}{' '}
+        <span className="tabular-nums opacity-70">
+          {count.live}/{count.total}
+        </span>
+      </button>
     );
   };
 
   return (
     <>
       <PageHeader title={t('nav.frames')}>
-        {!editing && (
-          <div className="flex items-center gap-3">
-            <span className="text-[14px] text-muted hidden md:inline">{t('frame.png')}</span>
-            <button type="button" disabled={busy} onClick={() => file.current?.click()} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer inline-flex items-center gap-2 disabled:opacity-50">
-              <Upload className="w-4 h-4" /> {busy ? t('frame.detecting') : t('frame.add')}
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[14px] text-muted">{t('frame.png')}</span>
+          <button type="button" disabled={detecting} onClick={() => file.current?.click()} className={ui.primary}>
+            {detecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} {t(detecting ? 'frame.detecting' : 'frame.add')}
+          </button>
+        </div>
         <input
           ref={file}
           type="file"
-          accept="image/png"
+          accept="image/png,image/webp"
           hidden
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -157,116 +184,107 @@ export default function FramesPage() {
         />
       </PageHeader>
 
-      {editing ? (
-        <FrameBuilder key={editing.id} initial={editing} groups={groups} onSave={onSave} onCancel={() => setEditing(null)} />
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-2 py-5">
-            {chip(null, t('frame.all'))}
-            {groups.map((g) =>
-              naming?.from === g ? null : chip(g, g)
-            )}
-            {naming ? (
-              <form
-                className="flex items-center gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void commitName();
-                }}
-              >
-                <input autoFocus value={naming.value} onChange={(e) => setNaming({ ...naming, value: e.target.value })} className={input} aria-label={t('frame.category')} />
-                <button type="submit" aria-label={t('common.save')} className="w-10 h-10 rounded border border-paper-control flex items-center justify-center cursor-pointer hover:bg-paper-surface">
-                  <Check className="w-4 h-4" />
-                </button>
-                <button type="button" onClick={() => setNaming(null)} aria-label={t('common.cancel')} className="w-10 h-10 rounded border border-paper-control flex items-center justify-center cursor-pointer hover:bg-paper-surface">
-                  <X className="w-4 h-4" />
-                </button>
-              </form>
-            ) : (
-              <button type="button" onClick={() => setNaming({ value: '' })} className={ghost}>
-                <Plus className="w-4 h-4" /> {t('frame.newCategory')}
-              </button>
-            )}
-            {filter && !naming && (
-              <span className="flex gap-2 ml-auto">
-                <button type="button" onClick={() => setNaming({ from: filter, value: filter })} className={ghost}>
-                  <Pencil className="w-4 h-4" /> {t('frame.rename')}
-                </button>
-                <button type="button" onClick={() => void removeGroup(filter)} className={`${ghost} text-negative`}>
-                  <Trash2 className="w-4 h-4" /> {t('frame.delete')}
-                </button>
-              </span>
-            )}
-          </div>
-
-          {shown.length === 0 ? (
-            <p className="text-[16px] text-muted">{t('frame.none')}</p>
-          ) : (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
-              {shown.map((f) => (
-                <li
-                  key={f.id}
-                  draggable
-                  onDragStart={() => setDragId(f.id)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => void drop(f.id)}
-                  onDragEnd={() => setDragId(null)}
-                  className={`flex flex-col gap-3 p-4 rounded border border-paper-line cursor-grab ${dragId === f.id ? 'opacity-50' : ''} ${frameIsLive(f, today) ? '' : 'bg-paper-surface'}`}
-                >
-                  <div className="flex justify-center h-[220px] items-center">
-                    <FramePreview template={f} width={f.category === 'strip' ? '72px' : '140px'} />
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[16px] font-medium truncate">{f.name}</p>
-                      <p className="text-[14px] text-muted truncate">
-                        {t('frame.slotCount', { n: f.slots.length })}
-                        {f.group && ` · ${f.group}`}
-                        {!frameIsLive(f, today) && ` · ${t('frame.hidden')}`}
-                      </p>
-                    </div>
-                    <button type="button" onClick={() => setEditing(f)} aria-label={t('common.edit')} title={t('common.edit')} className="w-9 h-9 rounded border border-paper-control flex items-center justify-center cursor-pointer hover:bg-paper-surface">
-                      <Pencil className="w-4 h-4" />
+      <Ready of={library}>
+        {() => {
+          const shown = group === null ? frames : frames.filter((f) => f.group === group);
+          return (
+            <>
+              <div className="flex flex-wrap items-center gap-2 py-5">
+                {chip(null, t('frame.all'))}
+                {groups.map((g) => (naming?.from === g ? null : chip(g, g)))}
+                {naming ? (
+                  <form
+                    className="flex items-center gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void nameGroup();
+                    }}
+                  >
+                    <input autoFocus value={naming.value} maxLength={40} onChange={(e) => setNaming({ ...naming, value: e.target.value })} aria-label={t('frame.category')} className={ui.tool} />
+                    <button type="submit" aria-label={t('common.save')} title={t('common.save')} className={ui.icon}>
+                      <Check className="w-4 h-4" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!confirm(t('frame.confirmDelete', { name: f.name }))) return;
-                        await deleteFrame(f.id);
-                        await load(ownerId);
-                      }}
-                      aria-label={t('frame.delete')}
-                      title={t('frame.delete')}
-                      className="w-9 h-9 rounded border border-paper-control flex items-center justify-center text-negative cursor-pointer hover:bg-paper-surface"
+                    <button type="button" onClick={() => setNaming(null)} aria-label={t('common.cancel')} title={t('common.cancel')} className={ui.icon}>
+                      <X className="w-4 h-4" />
+                    </button>
+                  </form>
+                ) : (
+                  <button type="button" onClick={() => setNaming({ value: '' })} className={ui.ghost}>
+                    <Plus className="w-4 h-4" /> {t('frame.newCategory')}
+                  </button>
+                )}
+                {group !== null && !naming && (
+                  <span className="flex gap-2 md:ml-auto">
+                    <button type="button" onClick={() => setNaming({ from: group, value: group })} className={ui.ghost}>
+                      <Pencil className="w-4 h-4" /> {t('frame.rename')}
+                    </button>
+                    <button type="button" onClick={() => void removeGroup(group)} className={`${ui.ghost} text-negative`}>
+                      <Trash2 className="w-4 h-4" /> {t('common.delete')}
+                    </button>
+                  </span>
+                )}
+              </div>
+
+              {shown.length === 0 ? (
+                <p className={ui.note}>{t('frame.none')}</p>
+              ) : (
+                <ul className={grid}>
+                  {shown.map((f) => (
+                    <FrameCard
+                      key={f.id}
+                      frame={f}
+                      details={[f.group, !frameIsLive(f, today) && t('frame.hidden')]}
+                      dim={!frameIsLive(f, today)}
+                      className={`cursor-grab ${dragId === f.id ? 'opacity-50' : ''}`}
+                      draggable
+                      onDragStart={() => setDragId(f.id)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => void drop(f.id)}
+                      onDragEnd={() => setDragId(null)}
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+                      <button type="button" onClick={() => setEditing(f)} aria-label={`${t('common.edit')} ${f.name}`} title={t('common.edit')} className={ui.icon}>
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button type="button" onClick={() => void remove(f)} aria-label={`${t('common.delete')} ${f.name}`} title={t('common.delete')} className={`${ui.icon} text-negative`}>
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </FrameCard>
+                  ))}
+                </ul>
+              )}
 
-          {!filter && (
-            <section className="mt-10 grid gap-4">
-              <h2 className="text-[18px] font-semibold">{t('frame.presets')}</h2>
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
-                {FRAME_TEMPLATES.map((f) => (
-                  <li key={f.id} className="flex flex-col gap-3 p-4 rounded border border-paper-line">
-                    <div className="flex justify-center h-[220px] items-center">
-                      <FramePreview template={f} width={f.category === 'strip' ? '72px' : '140px'} />
-                    </div>
-                    <div>
-                      <p className="text-[16px] font-medium truncate">{f.name}</p>
-                      <p className="text-[14px] text-muted">{t('frame.slotCount', { n: f.slots.length })}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
-      )}
+              {group === null && (
+                <section className="mt-10 grid gap-4">
+                  <h2 className={ui.heading}>{t('frame.presets')}</h2>
+                  <ul className={grid}>
+                    {FRAME_TEMPLATES.map((f) => (
+                      <FrameCard key={f.id} frame={f} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          );
+        }}
+      </Ready>
     </>
+  );
+}
+
+function FrameCard({ frame, details = [], dim = false, className = '', children, ...rest }: { frame: FrameTemplate; details?: Array<string | false | undefined>; dim?: boolean } & React.ComponentProps<'li'>) {
+  const { t } = useDashT();
+  return (
+    <li {...rest} className={`grid gap-3 p-4 rounded border border-paper-line ${dim ? 'bg-paper-surface' : ''} ${className}`}>
+      <div className="grid place-items-center h-[220px]">
+        <FramePreview template={frame} width={frame.category === 'strip' ? '72px' : '140px'} />
+      </div>
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="flex-1 min-w-0">
+          <p className="text-[16px] font-medium truncate">{frame.name}</p>
+          <p className="text-[14px] text-muted truncate">{[t('frame.slotCount', { n: frame.slots.length }), ...details].filter(Boolean).join(' · ')}</p>
+        </div>
+        {children}
+      </div>
+    </li>
   );
 }

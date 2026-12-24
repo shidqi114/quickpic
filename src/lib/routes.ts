@@ -1,8 +1,8 @@
 /**
  * One place for the three apps' paths and base URLs.
  *
- * Today all three run on one deployment, so the bases are empty and links stay
- * relative. To move an app to its own subdomain, set its NEXT_PUBLIC_*_URL.
+ * Today all three run on one deployment, so links stay relative. To move the
+ * dashboard to its own subdomain, set NEXT_PUBLIC_DASHBOARD_URL.
  */
 
 const trim = (url: string | undefined) => (url || '').trim().replace(/\/+$/, '');
@@ -11,7 +11,6 @@ export const BOOTH_PATH = '/booth';
 export const DASHBOARD_PATH = '/dashboard';
 export const GALLERY_PATH = '/g';
 
-const BOOTH_BASE = trim(process.env.NEXT_PUBLIC_BOOTH_URL);
 const DASHBOARD_BASE = trim(process.env.NEXT_PUBLIC_DASHBOARD_URL);
 
 /** Public origin for guest QR links; never localhost, since phones open it. */
@@ -20,10 +19,6 @@ export const PUBLIC_GALLERY_ORIGIN = trim(
     process.env.NEXT_PUBLIC_APP_URL ||
     'https://quickpic-olive.vercel.app'
 );
-
-export function boothHref(path = ''): string {
-  return `${BOOTH_BASE}${BOOTH_PATH}${path}`;
-}
 
 export function dashboardHref(path = ''): string {
   return `${DASHBOARD_BASE}${DASHBOARD_PATH}${path}`;

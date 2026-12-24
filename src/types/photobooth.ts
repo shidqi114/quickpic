@@ -1,15 +1,3 @@
-export type BoothOperatingMode = 'event' | 'regular';
-
-export type CaptureModeType = 'photo' | 'gif' | 'boomerang' | 'video';
-
-export type WelcomeScreenTheme =
-  | 'neon_cyber'
-  | 'luxury_gold'
-  | 'retro_y2k'
-  | 'clean_studio'
-  | 'pastel_romance'
-  | 'custom';
-
 export type StripLayout = 'strip-3' | 'strip-4' | 'grid-2x2' | 'single' | '4r-classic' | 'a4-collage';
 
 export type FrameCategory = 'strip' | '4r' | 'a4' | 'square';
@@ -26,15 +14,6 @@ export interface StickerItem {
   rotation: number;   // Rotation in degrees (0-360)
 }
 
-export interface FrameTheme {
-  id: string;
-  name: string;
-  backgroundColor: string;
-  textColor: string;
-  accentColor: string;
-  borderWidth: number;
-}
-
 export interface FrameSlot {
   id: string;
   x: number;          // Percentage or pixel offset (0-100%)
@@ -43,26 +22,6 @@ export interface FrameSlot {
   height: number;
   rotation?: number;
   aspectRatio: number; // e.g. 4/3 or 1/1
-}
-
-export interface PrintLayoutConfig {
-  paperSize: 'strip-2x6' | 'photo-4x6' | 'poster-a4' | 'custom';
-  widthMm: number;
-  heightMm: number;
-  slots: FrameSlot[];
-  backgroundColor: string;
-  themeId: string;
-}
-
-export interface LumaBoothConfig {
-  operatingMode: BoothOperatingMode;
-  activeCaptureModes: CaptureModeType[];
-  selectedCaptureMode: CaptureModeType;
-  printLayout: PrintLayoutConfig;
-  countdownSeconds: number;
-  delayBetweenShots: number;
-  photoReviewDurationSeconds: number;
-  autoPrint: boolean;
 }
 
 export interface FrameTemplate {
@@ -78,12 +37,14 @@ export interface FrameTemplate {
   textColor: string;
   accentColor: string;
   overlayPngUrl?: string; // Optional custom PNG border
-  previewThumbnailUrl?: string;
-  isCustom?: boolean;
-  customImageUrl?: string;
   aspectRatio?: number; // width / height
-  includeText?: boolean; // Whether to render footer event text/branding
-  customText?: string;
+  includeText?: boolean; // Whether to print the footer
+}
+
+/** The two lines printed at the bottom of a strip. */
+export interface StripFooter {
+  title: string;
+  date: string;
 }
 
 export interface SlotAdjustment {
@@ -99,25 +60,14 @@ export interface SlotAdjustment {
 export interface PhotoboothPackage {
   id: string;
   name: string;
-  description: string;
-  price: number;              // in IDR / currency
+  /** Rupiah. */
+  price: number;
   formattedPrice: string;
-  shotsCount: number;
   physicalPrintsCount: number;
-  includesLivePhotoGif: boolean;
-  includesSoftFiles: boolean;
-  isPopular?: boolean;
   /** Sessions this purchase covers; 1 when missing. */
   sessions?: number;
   /** Frame category this package sells (category pricing). */
   category?: string;
-}
-
-export interface ExtraPrintOption {
-  id: string;
-  name: string;
-  pricePerUnit: number;
-  quantity: number;
 }
 
 export interface VoucherCode {
@@ -144,7 +94,6 @@ export interface PaymentDetails {
   method: 'qris_midtrans' | 'qris_xendit' | 'cash_bypass';
   amount: number;
   qrisPayloadString?: string;
-  qrisImageUrl?: string;
   transactionId: string;
   status: 'pending' | 'settled' | 'bypassed';
   staffBypassPinUsed?: boolean;
@@ -187,72 +136,11 @@ export interface PhotoSession {
   slotAdjustments?: SlotAdjustment[];
   payment: PaymentDetails;
   consent: SocialConsent;
-  storagePath?: string;
   guestDownloadUrl?: string;
   expiresAt: number;            // createdAt + retention days
   /** Every uploaded file of the session. */
   assets?: SessionAsset[];
   printStatus: 'not_requested' | 'queued' | 'printed' | 'failed';
-}
-
-export interface POSItem {
-  id: string;
-  name: string;
-  category: 'merchandise' | 'frame' | 'keychain' | 'packaging';
-  price: number;
-  stock: number;
-  imageUrl?: string;
-}
-
-export interface QueueTicket {
-  ticketNumber: string;
-  customerName?: string;
-  packageName: string;
-  createdAt: number;
-  estimatedWaitMinutes: number;
-  status: 'waiting' | 'called' | 'completed' | 'cancelled';
-  qrVerificationCode: string;
-}
-
-export interface DeviceTelemetry {
-  deviceId: string;
-  lastPingTime: number;
-  isOnline: boolean;
-  cpuPct: number;
-  ramPct: number;
-  camera: {
-    connected: boolean;
-    model: string;
-  };
-  printer: {
-    connected: boolean;
-    name: string;
-    /** Only the unused HardwareStatusBar still reads these; the daemon does not report them. */
-    ribbonRemaining?: number;
-    ribbonPercentage?: number;
-    queueDepth?: number;
-  };
-}
-
-export interface BoothSettings {
-  eventName: string;
-  eventDate: string;
-  eventHashtag: string;
-  layout: StripLayout;
-  countdownSeconds: number;
-  showFlashEffect: boolean;
-  playAudioCues: boolean;
-  selectedFilter: PhotoFilter;
-  selectedThemeId: string;
-  welcomeTheme?: WelcomeScreenTheme;
-  customWelcomeImageUrl?: string;
-  customWelcomeHeadline?: string;
-  customOverlayUrl?: string;
-  mirrorCamera: boolean;
-  printEnabled: boolean;
-  hardwareDaemonUrl?: string; // e.g. http://localhost:8000
-  cameraDeviceId?: string;
-  useDslr?: boolean;
 }
 
 // ============================================================================
@@ -271,31 +159,16 @@ export interface UserProfile {
   /** Invited members: the owner whose booths they manage. Owners leave it unset. */
   ownerId?: string;
   createdAt: number;
-  lastLoginAt?: number;
 }
 
-export interface Outlet {
-  id: string;
-  userId: string;       // Owner or parent user account ID
-  name: string;         // e.g. "Grand Indonesia - Flagship"
-  location: string;     // e.g. "West Mall Level 3, Jakarta"
-  code: string;         // e.g. "GI-JKT-01"
-  createdAt: number;
-  updatedAt?: number;
-}
-
+/** A template: a start screen look and a choice of frames, shared by every booth that runs it. */
 export interface OutletEvent {
   id: string;
-  outletId: string;     // Parent outlet reference
-  userId: string;       // Parent user reference
-  name: string;         // e.g. "Summer Gala 2026"
-  date: string;         // e.g. "OCT 2026"
-  hashtag: string;      // e.g. "#QuickPicSummer"
-  stripFooterText?: string;
-  operatingMode?: BoothOperatingMode;
-  welcomeTheme?: WelcomeScreenTheme;
-  customWelcomeImageUrl?: string;
-  customWelcomeHeadline?: string;
+  /** The outlet it is stored under. New ones all go under the main one. */
+  outletId: string;
+  userId: string;
+  name: string;
+  operatingMode?: OperatingMode;
   /** Start screen look, copied to booths that run this event. */
   title?: string;
   subtitle?: string;
@@ -313,11 +186,3 @@ export interface OutletEvent {
 export type WelcomeLanguage = 'en' | 'id';
 
 export type OperatingMode = 'regular' | 'event';
-
-/** What the running kiosk uses: event look plus the booth's synced settings. */
-export interface ExtendedOperatorSettings extends BoothSettings {
-  operatingMode: OperatingMode;
-  activeCaptureModes: CaptureModeType[];
-  delayBetweenShots: number;
-  reviewDurationSeconds: number;
-}

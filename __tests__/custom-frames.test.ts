@@ -10,7 +10,7 @@ describe('Owner frames', () => {
     const ok = toOwnerFrame({ id: 'f1', ownerId: 'u1', name: 'Gold', group: 'Wedding', overlayPngUrl: 'data:x', slots: [slot] });
     assert.equal(ok?.slotCount, 1);
     assert.equal(ok?.group, 'Wedding');
-    assert.equal(ok?.isCustom, true);
+    assert.equal(ok?.includeText, false);
     assert.equal(toOwnerFrame({ id: 'f2', ownerId: 'u1', overlayPngUrl: 'x', slots: [] }), null);
     assert.equal(toOwnerFrame({ id: 'f3', slots: [slot], overlayPngUrl: 'x' }), null);
   });

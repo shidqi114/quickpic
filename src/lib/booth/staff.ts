@@ -80,13 +80,3 @@ export function toStaff(raw: Record<string, unknown> & { id: string }): StaffMem
   if (!ownerId || !userId || !pinHash) return null;
   return { ownerId, userId, pinHash, canBypass: raw.canBypass === true, createdAt: Number(raw.createdAt) || 0 };
 }
-
-/** Why a staff form cannot be saved, or null. PINs must be unique across the owner's staff. */
-export function staffProblem(userId: string, pin: string, others: Array<{ userId: string; pin: string }>): 'userId' | 'pin' | 'userTaken' | 'pinTaken' | null {
-  const id = normalizeUserId(userId);
-  if (id.length < 2) return 'userId';
-  if (!isStaffPin(pin)) return 'pin';
-  if (others.some((o) => o.userId === id)) return 'userTaken';
-  if (others.some((o) => o.pin === pin && o.userId !== id)) return 'pinTaken';
-  return null;
-}

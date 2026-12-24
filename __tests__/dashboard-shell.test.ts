@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canOpen, dashRole, navFor, navKeyOf } from '../src/lib/dashboard/access.ts';
-import { isOnline, startOfDay, todayStats } from '../src/lib/dashboard/stats.ts';
+import { isOnline, locationStats, todayStats } from '../src/lib/dashboard/stats.ts';
+import { isNewUpdate } from '../src/lib/dashboard/updates.ts';
+import { startOfDay } from '../src/lib/day.ts';
 
 test('an account without ownerId is an owner; members need admin or staff', () => {
   assert.equal(dashRole({ role: 'operator' }), 'owner');
@@ -35,7 +37,6 @@ test('today stats count only this owner’s booths since midnight', () => {
   const s = todayStats(
     [
       { id: 'a', createdAt: today, boothId: 'b1', prints: 2 },
-      { id: 'a', createdAt: today, boothId: 'b1', prints: 2 },
       { id: 'b', createdAt: today, boothId: 'b2' },
       { id: 'c', createdAt: today - 2 * 86_400_000, boothId: 'b1', prints: 1 },
       { id: 'd', createdAt: today, boothId: 'other', prints: 5 },
@@ -50,31 +51,26 @@ test('today stats count only this owner’s booths since midnight', () => {
   assert.equal(isOnline(undefined, now), false);
 });
 
-test('an update is new for 14 days', async () => {
-  const { isNewUpdate } = await import('../src/lib/dashboard/updates.ts');
-  const day = Date.parse('2026-12-15T00:00:00Z');
-  assert.equal(isNewUpdate('2026-12-15', day + 3600_000), true);
-  assert.equal(isNewUpdate('2026-12-15', day + 13 * 86_400_000), true);
-  assert.equal(isNewUpdate('2026-12-15', day + 14 * 86_400_000), false);
-  assert.equal(isNewUpdate('2026-12-15', day - 1), false);
-  assert.equal(isNewUpdate('nope', day), false);
+test('an update is new for 14 days, counted in local days', () => {
+  const at = (d: number, h = 0) => new Date(2026, 11, d, h).getTime();
+  assert.equal(isNewUpdate('2026-12-15', at(15)), true);
+  assert.equal(isNewUpdate('2026-12-15', at(28, 23)), true);
+  assert.equal(isNewUpdate('2026-12-15', at(29)), false);
+  assert.equal(isNewUpdate('2026-12-15', at(14, 23)), false);
 });
 
-test('outlet stats split today by outlet; recent sessions are unique and newest first', async () => {
-  const { outletStats, recentSessions } = await import('../src/lib/dashboard/stats.ts');
+test('today per location; photoboxes without one come last', () => {
   const now = new Date(2026, 11, 15, 14).getTime();
   const t0 = new Date(2026, 11, 15, 9).getTime();
   const sessions = [
     { id: 'a', createdAt: t0, boothId: 'b1', prints: 1 },
     { id: 'b', createdAt: t0 + 1000, boothId: 'b2', prints: 2 },
-    { id: 'b', createdAt: t0 + 1000, boothId: 'b2', prints: 2 },
-    { id: 'c', createdAt: t0 + 2000, boothId: 'zz', prints: 9 },
+    { id: 'c', createdAt: t0 + 2000, boothId: 'b3', prints: 9 },
   ];
-  const booths = [
-    { id: 'b1', outletId: 'x1', lastSeenAt: now - 1000 },
-    { id: 'b2', outletId: 'x2' },
-  ];
-  const o = outletStats(sessions, booths, ['x1', 'x2'], now);
-  assert.deepEqual(o.map((x) => [x.outletId, x.sessions, x.prints, x.online, x.booths]), [['x1', 1, 1, 1, 1], ['x2', 1, 2, 0, 1]]);
-  assert.deepEqual(recentSessions(sessions, ['b1', 'b2']).map((s) => s.id), ['b', 'a']);
+  const booths = [{ id: 'b1', location: 'PIM', lastSeenAt: now - 1000 }, { id: 'b2', location: ' pim ' }, { id: 'b3' }];
+  assert.deepEqual(locationStats(sessions, booths, now), [
+    { location: 'PIM', sessions: 2, prints: 3, online: 1, booths: 2 },
+    { location: '', sessions: 1, prints: 9, online: 0, booths: 1 },
+  ]);
+  assert.deepEqual(locationStats(sessions, [{ id: 'b1' }], now), []);
 });

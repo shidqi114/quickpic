@@ -1,60 +1,8 @@
-import {
-  StripLayout,
-  PhotoFilter,
-  FrameTheme,
-  BoothSettings,
-  FrameTemplate,
-  SlotAdjustment,
-  StickerItem,
-  PrintLayoutConfig,
-} from '@/types/photobooth';
+import type { FrameTemplate, PhotoFilter, SlotAdjustment, StripFooter } from '@/types/photobooth';
 import { filterCss, filterGrain, FilterDef } from '@/lib/booth/filters';
 import { drawGrain } from '@/lib/booth/grain';
 
-export const FRAME_THEMES: FrameTheme[] = [
-  {
-    id: 'classic-white',
-    name: 'Classic White',
-    backgroundColor: '#FFFFFF',
-    textColor: '#1A1A1A',
-    accentColor: '#E5E7EB',
-    borderWidth: 24,
-  },
-  {
-    id: 'midnight-black',
-    name: 'Midnight Black',
-    backgroundColor: '#0F172A',
-    textColor: '#F8FAFC',
-    accentColor: '#334155',
-    borderWidth: 24,
-  },
-  {
-    id: 'retro-cream',
-    name: 'Retro Cream',
-    backgroundColor: '#FAF5EF',
-    textColor: '#451A03',
-    accentColor: '#FDE68A',
-    borderWidth: 24,
-  },
-  {
-    id: 'cyber-neon',
-    name: 'Cyber Neon',
-    backgroundColor: '#0D0914',
-    textColor: '#F43F5E',
-    accentColor: '#A855F7',
-    borderWidth: 28,
-  },
-  {
-    id: 'pastel-pink',
-    name: 'Pastel Blush',
-    backgroundColor: '#FFF1F2',
-    textColor: '#881337',
-    accentColor: '#FDA4AF',
-    borderWidth: 24,
-  },
-];
-
-export function applyFilterToCanvas(
+function applyFilterToCanvas(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
@@ -75,7 +23,6 @@ export function applyFilterToCanvas(
   ctx.drawImage(copy, 0, 0);
   ctx.restore();
 }
-
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve) => {
@@ -117,174 +64,12 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-export async function renderPhotoComposite(
-  photoUrls: string[],
-  settings: BoothSettings,
-  theme: FrameTheme = FRAME_THEMES[0]
-): Promise<string> {
-  const images = await Promise.all(photoUrls.map(loadImage));
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D context not supported');
-
-  const { layout, selectedFilter, eventName, eventDate, eventHashtag } = settings;
-
-  // Standard high-res target photo tile dimensions
-  const photoW = 900;
-  const photoH = 675; // 4:3 ratio standard photo
-  const padding = theme.borderWidth || 30;
-  const footerHeight = 220;
-  const headerHeight = 60;
-
-  if (layout === 'strip-3' || layout === 'strip-4') {
-    const count = layout === 'strip-3' ? 3 : 4;
-    const activeImages = images.slice(0, count);
-
-    canvas.width = photoW + padding * 2;
-    canvas.height = headerHeight + activeImages.length * photoH + (activeImages.length - 1) * padding + padding + footerHeight;
-
-    // Background
-    ctx.fillStyle = theme.backgroundColor;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Subtle inner border / accent
-    ctx.strokeStyle = theme.accentColor;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
-
-    // Draw Photos
-    activeImages.forEach((img, idx) => {
-      const y = headerHeight + idx * (photoH + padding);
-
-      // Create offscreen canvas for filter processing
-      const tileCanvas = document.createElement('canvas');
-      tileCanvas.width = photoW;
-      tileCanvas.height = photoH;
-      const tileCtx = tileCanvas.getContext('2d');
-      if (tileCtx) {
-        tileCtx.drawImage(img, 0, 0, photoW, photoH);
-        applyFilterToCanvas(tileCtx, photoW, photoH, selectedFilter);
-        ctx.drawImage(tileCanvas, padding, y, photoW, photoH);
-
-        // Photo border
-        ctx.strokeStyle = theme.accentColor;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(padding, y, photoW, photoH);
-      }
-    });
-
-    // Draw Footer Event Branding
-    const footerY = canvas.height - footerHeight + 40;
-    ctx.fillStyle = theme.textColor;
-    ctx.textAlign = 'center';
-
-    // Event Title
-    ctx.font = 'bold 38px sans-serif';
-    ctx.fillText(eventName.toUpperCase(), canvas.width / 2, footerY + 20);
-
-    // Date & Hashtag
-    ctx.font = '22px sans-serif';
-    ctx.fillStyle = theme.textColor;
-    ctx.globalAlpha = 0.8;
-    const subText = [eventDate, eventHashtag].filter(Boolean).join('  •  ');
-    ctx.fillText(subText, canvas.width / 2, footerY + 65);
-    ctx.globalAlpha = 1.0;
-
-    // QuickPic Photobooth watermark
-    ctx.font = 'italic 16px sans-serif';
-    ctx.globalAlpha = 0.45;
-    ctx.fillText('⚡ QUICKPIC PHOTOBOOTH', canvas.width / 2, footerY + 110);
-    ctx.globalAlpha = 1.0;
-
-  } else if (layout === 'grid-2x2') {
-    const activeImages = images.slice(0, 4);
-
-    canvas.width = photoW * 2 + padding * 3;
-    canvas.height = headerHeight + photoH * 2 + padding * 2 + footerHeight;
-
-    // Background
-    ctx.fillStyle = theme.backgroundColor;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    activeImages.forEach((img, idx) => {
-      const col = idx % 2;
-      const row = Math.floor(idx / 2);
-      const x = padding + col * (photoW + padding);
-      const y = headerHeight + row * (photoH + padding);
-
-      const tileCanvas = document.createElement('canvas');
-      tileCanvas.width = photoW;
-      tileCanvas.height = photoH;
-      const tileCtx = tileCanvas.getContext('2d');
-      if (tileCtx) {
-        tileCtx.drawImage(img, 0, 0, photoW, photoH);
-        applyFilterToCanvas(tileCtx, photoW, photoH, selectedFilter);
-        ctx.drawImage(tileCanvas, x, y, photoW, photoH);
-
-        ctx.strokeStyle = theme.accentColor;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x, y, photoW, photoH);
-      }
-    });
-
-    // Footer
-    const footerY = canvas.height - footerHeight + 50;
-    ctx.fillStyle = theme.textColor;
-    ctx.textAlign = 'center';
-
-    ctx.font = 'bold 46px sans-serif';
-    ctx.fillText(eventName.toUpperCase(), canvas.width / 2, footerY + 25);
-
-    ctx.font = '26px sans-serif';
-    ctx.globalAlpha = 0.8;
-    const subText = [eventDate, eventHashtag].filter(Boolean).join('  •  ');
-    ctx.fillText(subText, canvas.width / 2, footerY + 75);
-    ctx.globalAlpha = 1.0;
-
-  } else {
-    // Single Photo layout
-    const img = images[0];
-    canvas.width = photoW + padding * 2;
-    canvas.height = headerHeight + photoH + padding + footerHeight;
-
-    ctx.fillStyle = theme.backgroundColor;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    if (img) {
-      const tileCanvas = document.createElement('canvas');
-      tileCanvas.width = photoW;
-      tileCanvas.height = photoH;
-      const tileCtx = tileCanvas.getContext('2d');
-      if (tileCtx) {
-        tileCtx.drawImage(img, 0, 0, photoW, photoH);
-        applyFilterToCanvas(tileCtx, photoW, photoH, selectedFilter);
-        ctx.drawImage(tileCanvas, padding, headerHeight, photoW, photoH);
-      }
-    }
-
-    const footerY = canvas.height - footerHeight + 40;
-    ctx.fillStyle = theme.textColor;
-    ctx.textAlign = 'center';
-
-    ctx.font = 'bold 38px sans-serif';
-    ctx.fillText(eventName.toUpperCase(), canvas.width / 2, footerY + 20);
-
-    ctx.font = '22px sans-serif';
-    ctx.globalAlpha = 0.8;
-    const subText = [eventDate, eventHashtag].filter(Boolean).join('  •  ');
-    ctx.fillText(subText, canvas.width / 2, footerY + 65);
-    ctx.globalAlpha = 1.0;
-  }
-
-  return canvas.toDataURL('image/jpeg', 0.92);
-}
-
+/** Draws the finished strip at print size and returns it as a JPEG data URL. */
 export async function renderCustomFrameSlotComposite(
   photoUrls: string[],
-  template: FrameTemplate | PrintLayoutConfig | any,
+  template: FrameTemplate,
   slotAdjustments: Record<string, SlotAdjustment>,
-  eventName = 'QUICKPIC PHOTOBOOTH',
-  eventDate = 'SEP 2026',
+  footer: StripFooter,
   customFilters: FilterDef[] = []
 ): Promise<string> {
   const images = await Promise.all(photoUrls.map(loadImage));
@@ -329,8 +114,7 @@ export async function renderCustomFrameSlotComposite(
     if (img) stickerImageMap.set(url, img);
   });
 
-  // Determine category / paper size
-  const category = template.category || (template.paperSize === 'strip-2x6' ? 'strip' : template.paperSize === 'photo-4x6' ? '4r' : template.paperSize === 'poster-a4' ? 'a4' : 'strip');
+  const { category } = template;
 
   // Set high-res print canvas dimensions
   if (category === 'strip') {
@@ -554,13 +338,13 @@ export async function renderCustomFrameSlotComposite(
     ctx.fillStyle = textColor;
     ctx.textAlign = 'center';
 
-    const textToDraw = template.customText || eventName.toUpperCase();
+    const maxWidth = canvas.width * 0.9;
     ctx.font = 'bold 54px sans-serif';
-    ctx.fillText(textToDraw, canvas.width / 2, footerY);
+    ctx.fillText(footer.title, canvas.width / 2, footerY, maxWidth);
 
     ctx.font = '36px sans-serif';
     ctx.globalAlpha = 0.75;
-    ctx.fillText(eventDate, canvas.width / 2, footerY + 60);
+    ctx.fillText(footer.date, canvas.width / 2, footerY + 60, maxWidth);
     ctx.globalAlpha = 1.0;
   }
 

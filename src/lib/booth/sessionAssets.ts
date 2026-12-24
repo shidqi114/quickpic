@@ -2,7 +2,6 @@
 // Pure module: unit tests import it directly.
 import type { SessionAsset } from '../../types/photobooth.ts';
 
-export const DEFAULT_RETENTION_DAYS = 7;
 const DAY = 86_400_000;
 
 export interface PlannedAsset {
@@ -92,9 +91,4 @@ export function applyAssets<T extends SessionLike>(session: T, assets: SessionAs
       return url ? { ...l, gifUrl: url, videoUrl: url } : l;
     }),
   };
-}
-
-/** True for URLs that only exist on this machine. */
-export function isLocalSrc(src: string): boolean {
-  return src.startsWith('data:') || src.startsWith('blob:');
 }

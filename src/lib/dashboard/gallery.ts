@@ -1,5 +1,6 @@
 // Gallery helpers for the owner dashboard.
 // Pure module: unit tests import it directly.
+import { dayKey } from '../day.ts';
 
 export interface GallerySession {
   id: string;
@@ -52,11 +53,9 @@ export function sessionAssets(s: GallerySession): Asset[] {
   return out;
 }
 
-/** Local calendar day, YYYY-MM-DD. */
-export function dayKey(at: number): string {
-  const d = new Date(at);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+/** The same picture no wider than `width` pixels, made by Cloudinary. Other addresses stay as they are. */
+export function smallPicture(url: string, width: number): string {
+  return url.replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)/, `$1c_limit,w_${width},q_auto,f_auto/`);
 }
 
 /** Newest day first, newest session first within a day. */
@@ -76,22 +75,19 @@ export function filterSessions<T extends GallerySession>(sessions: T[], f: { day
   );
 }
 
-/** Sessions per day of a month (month is 0-11), keyed YYYY-MM-DD. */
-export function dayCounts(sessions: GallerySession[], year: number, month: number): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const s of sessions) {
-    const d = new Date(s.createdAt);
-    if (d.getFullYear() === year && d.getMonth() === month) out[dayKey(s.createdAt)] = (out[dayKey(s.createdAt)] ?? 0) + 1;
-  }
+/** Sessions per day, keyed YYYY-MM-DD. */
+export function dayCounts(sessions: GallerySession[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of sessions) out.set(dayKey(s.createdAt), (out.get(dayKey(s.createdAt)) ?? 0) + 1);
   return out;
 }
 
-/** Weeks of a month, Monday first. Days outside the month are null. */
-export function monthGrid(year: number, month: number): Array<Array<string | null>> {
-  const p = (n: number) => String(n).padStart(2, '0');
-  const first = (new Date(year, month, 1).getDay() + 6) % 7;
-  const days = new Date(year, month + 1, 0).getDate();
-  const cells: Array<string | null> = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => `${year}-${p(month + 1)}-${p(i + 1)}`)];
+/** Weeks of a month (YYYY-MM), Monday first. Cells outside the month are null. */
+export function monthGrid(month: string): Array<Array<string | null>> {
+  const [year, m] = month.split('-').map(Number);
+  const first = (new Date(year, m - 1, 1).getDay() + 6) % 7;
+  const days = new Date(year, m, 0).getDate();
+  const cells: Array<string | null> = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)];
   while (cells.length % 7) cells.push(null);
   return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
 }

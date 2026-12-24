@@ -26,12 +26,3 @@ export const WELCOME_STYLES: WelcomeStyle[] = [
 export function welcomeStyleOf(id: string | undefined): WelcomeStyle {
   return WELCOME_STYLES.find((s) => s.id === id) ?? WELCOME_STYLES[0];
 }
-
-/** Accent hover colour: the accent pulled toward black. */
-export function pressColor(hex: string, amount = 0.22): string {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return hex;
-  const n = parseInt(m[1], 16);
-  const ch = (v: number) => Math.round(v * (1 - amount)).toString(16).padStart(2, '0');
-  return `#${ch((n >> 16) & 255)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
-}

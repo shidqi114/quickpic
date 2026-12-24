@@ -1,90 +1,80 @@
-// Money pages: filter, totals, daily series and raw rows from transaction records.
+// Money pages: the filter, totals, the rows per photobox and the trend.
 // Pure module: unit tests import it directly.
 import type { Transaction } from '../booth/transaction.ts';
+import { addDays, dayKey, inDays, isDay } from '../day.ts';
 
-export type Tx = Transaction & { id?: string };
+/** A finished session with the location its photobox has now. */
+export type Sale = Transaction & { location: string };
 
-export type RangeKey = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
+export const RANGES = ['today', 'yesterday', '7d', '30d', 'custom'] as const;
+export type RangeKey = (typeof RANGES)[number];
 
-export interface FinanceFilter {
+export interface Range {
   range: RangeKey;
+  /** The days of a custom range. An empty one is open. */
   from: string;
   to: string;
+}
+
+export interface FinanceFilter extends Range {
   paid: boolean;
   bypass: boolean;
-  outletId: string;
+  location: string;
   boothId: string;
 }
 
-export const DEFAULT_FILTER: FinanceFilter = { range: '7d', from: '', to: '', paid: true, bypass: true, outletId: '', boothId: '' };
+export const DEFAULT_FILTER: FinanceFilter = { range: '7d', from: '', to: '', paid: true, bypass: true, location: '', boothId: '' };
 
-const p2 = (n: number) => String(n).padStart(2, '0');
-/** Local calendar day, YYYY-MM-DD. */
-export const dayOf = (at: number) => {
-  const d = new Date(at);
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-};
-
-/** First and last day (inclusive) of a range. */
-export function rangeDays(f: Pick<FinanceFilter, 'range' | 'from' | 'to'>, now = Date.now()): { from: string; to: string } {
-  const day = (back: number) => dayOf(now - back * 86_400_000);
-  switch (f.range) {
+/** First and last day of a range, both included. */
+export function rangeDays({ range, from, to }: Range, now = Date.now()): { from: string; to: string } {
+  const today = dayKey(now);
+  switch (range) {
     case 'today':
-      return { from: day(0), to: day(0) };
+      return { from: today, to: today };
     case 'yesterday':
-      return { from: day(1), to: day(1) };
+      return { from: addDays(today, -1), to: addDays(today, -1) };
     case '7d':
-      return { from: day(6), to: day(0) };
+      return { from: addDays(today, -6), to: today };
     case '30d':
-      return { from: day(29), to: day(0) };
-    default:
-      return { from: f.from, to: f.to };
+      return { from: addDays(today, -29), to: today };
+    default: {
+      // While someone types a year, the date field passes through years like 0002.
+      const [a, b] = [from, to].map((d) => (d >= '2020' ? d : ''));
+      return a && b && a > b ? { from: b, to: a } : { from: a, to: b };
+    }
   }
 }
 
-/** Paid sessions are QRIS or voucher; bypass is its own kind. Free event sessions carry no money and are left out. */
-export function filterTx(txs: Tx[], f: FinanceFilter, now = Date.now()): Tx[] {
+/** Paid sessions are QRIS or voucher; a Bypass is its own kind. Free event sessions carry no money and are left out. */
+export function filterSales<T extends Sale>(sales: T[], f: FinanceFilter, now = Date.now()): T[] {
   const { from, to } = rangeDays(f, now);
-  return txs.filter((t) => {
-    if (t.method === 'event') return false;
-    if (t.method === 'bypass' ? !f.bypass : !f.paid) return false;
-    if (f.outletId && t.outletId !== f.outletId) return false;
-    if (f.boothId && t.boothId !== f.boothId) return false;
-    const d = dayOf(t.at);
-    return (!from || d >= from) && (!to || d <= to);
+  return sales.filter((s) => {
+    if (s.method === 'event') return false;
+    if (s.method === 'bypass' ? !f.bypass : !f.paid) return false;
+    if (f.location && s.location !== f.location) return false;
+    if (f.boothId && s.boothId !== f.boothId) return false;
+    return inDays(s.at, from, to);
   });
 }
 
-export interface Totals {
-  booths: number;
-  sessions: number;
-  prints: number;
-  extraPrints: number;
-  income: number;
-  extraIncome: number;
-  transactions: number;
-  average: number;
-}
-
 /** Bypassed sessions count as sessions and prints but add no income. */
-export function totals(txs: Tx[]): Totals {
-  const paid = txs.filter((t) => t.method !== 'bypass');
-  const income = paid.reduce((n, t) => n + t.amount, 0);
-  const extraIncome = paid.reduce((n, t) => n + t.extraAmount, 0);
+export function totals(sales: Transaction[]) {
+  const paid = sales.filter((s) => s.method !== 'bypass');
+  const sum = (list: Transaction[], of: (s: Transaction) => number) => list.reduce((n, s) => n + of(s), 0);
+  const income = sum(paid, (s) => s.amount);
   return {
-    booths: new Set(txs.map((t) => t.boothId)).size,
-    sessions: txs.reduce((n, t) => n + t.sessions, 0),
-    prints: txs.reduce((n, t) => n + t.prints, 0),
-    extraPrints: txs.reduce((n, t) => n + t.extraPrints, 0),
+    booths: new Set(sales.map((s) => s.boothId)).size,
+    sessions: sum(sales, (s) => s.sessions),
+    prints: sum(sales, (s) => s.prints),
     income,
-    extraIncome,
+    extraIncome: sum(paid, (s) => s.extraAmount),
     transactions: paid.length,
     average: paid.length ? Math.round(income / paid.length) : 0,
   };
 }
 
 export interface BreakdownRow {
-  outletId: string;
+  location: string;
   boothId: string;
   sessions: number;
   prints: number;
@@ -92,70 +82,85 @@ export interface BreakdownRow {
   income: number;
 }
 
-/** One row per booth, grouped by outlet, biggest income first within an outlet. */
-export function breakdown(txs: Tx[]): BreakdownRow[] {
-  const map = new Map<string, BreakdownRow>();
-  for (const t of txs) {
-    const k = `${t.outletId}|${t.boothId}`;
-    const r = map.get(k) ?? { outletId: t.outletId, boothId: t.boothId, sessions: 0, prints: 0, extraPrints: 0, income: 0 };
-    r.sessions += t.sessions;
-    r.prints += t.prints;
-    r.extraPrints += t.extraPrints;
-    r.income += t.method === 'bypass' ? 0 : t.amount;
-    map.set(k, r);
+/** One row per photobox, grouped by location, biggest income first. */
+export function breakdown(sales: Sale[]): BreakdownRow[] {
+  const rows = new Map<string, BreakdownRow>();
+  for (const s of sales) {
+    const row = rows.get(s.boothId) ?? { location: s.location, boothId: s.boothId, sessions: 0, prints: 0, extraPrints: 0, income: 0 };
+    row.sessions += s.sessions;
+    row.prints += s.prints;
+    row.extraPrints += s.extraPrints;
+    row.income += s.method === 'bypass' ? 0 : s.amount;
+    rows.set(s.boothId, row);
   }
-  return [...map.values()].sort((a, b) => a.outletId.localeCompare(b.outletId) || b.income - a.income || a.boothId.localeCompare(b.boothId));
+  return [...rows.values()].sort((a, b) => a.location.localeCompare(b.location) || b.income - a.income || a.boothId.localeCompare(b.boothId));
 }
 
-export interface DayPoint {
-  day: string;
+export interface TrendPoint {
+  /** YYYY-MM-DD, or YYYY-MM for a month. */
+  key: string;
   transactions: number;
   income: number;
   sessions: number;
 }
 
-/** Every day from `from` to `to` (no gaps), so the chart keeps its shape. */
-export function dailySeries(txs: Tx[], from: string, to: string): DayPoint[] {
-  if (!from || !to || from > to) return [];
-  const map = new Map<string, DayPoint>();
-  for (const t of txs) {
-    const day = dayOf(t.at);
-    const r = map.get(day) ?? { day, transactions: 0, income: 0, sessions: 0 };
-    r.sessions += t.sessions;
-    if (t.method !== 'bypass') {
-      r.transactions += 1;
-      r.income += t.amount;
-    }
-    map.set(day, r);
-  }
-  const out: DayPoint[] = [];
-  const end = new Date(`${to}T12:00:00`);
-  for (let d = new Date(`${from}T12:00:00`); d <= end && out.length < 400; d = new Date(d.getTime() + 86_400_000)) {
-    const k = dayOf(d.getTime());
-    out.push(map.get(k) ?? { day: k, transactions: 0, income: 0, sessions: 0 });
-  }
-  return out;
+export interface Trend {
+  by: 'day' | 'month';
+  points: TrendPoint[];
 }
 
-export const FILTER_KEY = 'quickpic_finance_filter';
+/** Longer ranges go by month: bars per day would be too thin to read. */
+const MAX_DAYS = 62;
 
-/** Reads a stored filter, ignoring anything that is not a valid filter. */
-export function parseFilter(raw: string | null): FinanceFilter {
-  try {
-    const v = JSON.parse(raw ?? 'null') as Partial<FinanceFilter> | null;
-    if (!v || typeof v !== 'object') return DEFAULT_FILTER;
-    const range = (['today', 'yesterday', '7d', '30d', 'custom'] as const).includes(v.range as RangeKey) ? (v.range as RangeKey) : DEFAULT_FILTER.range;
-    const day = (x: unknown) => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '');
-    return {
-      range,
-      from: day(v.from),
-      to: day(v.to),
-      paid: v.paid !== false,
-      bypass: v.bypass !== false,
-      outletId: typeof v.outletId === 'string' ? v.outletId : '',
-      boothId: typeof v.boothId === 'string' ? v.boothId : '',
-    };
-  } catch {
-    return DEFAULT_FILTER;
+/** Income over time, without gaps. An open range starts at the first sale and ends today. */
+export function trend(sales: Sale[], days: { from: string; to: string }, now = Date.now()): Trend {
+  const from = days.from || (sales.length ? dayKey(sales.reduce((at, s) => Math.min(at, s.at), Infinity)) : '');
+  const to = days.to || dayKey(now);
+  if (!from || from > to) return { by: 'day', points: [] };
+  const by = addDays(from, MAX_DAYS) > to ? 'day' : 'month';
+  const keyOf = (day: string) => (by === 'day' ? day : day.slice(0, 7));
+
+  const points = new Map<string, TrendPoint>();
+  for (let day = from; keyOf(day) <= keyOf(to); day = by === 'day' ? addDays(day, 1) : addDays(`${day.slice(0, 7)}-28`, 4)) {
+    points.set(keyOf(day), { key: keyOf(day), transactions: 0, income: 0, sessions: 0 });
   }
+  for (const s of sales) {
+    const point = points.get(keyOf(dayKey(s.at)));
+    if (!point) continue;
+    point.sessions += s.sessions;
+    if (s.method === 'bypass') continue;
+    point.transactions += 1;
+    point.income += s.amount;
+  }
+  return { by, points: [...points.values()] };
+}
+
+/** Round axis values from 0 to at least `max`. */
+export function axisTicks(max: number, parts = 4): number[] {
+  if (max <= 0) return [0];
+  const rough = max / parts;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((n) => n * power).find((n) => n >= rough) ?? rough;
+  return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => i * step);
+}
+
+/** Reads a stored filter, ignoring anything that is not a valid one. */
+export function parseFilter(raw: string | null): FinanceFilter {
+  let v: Partial<FinanceFilter> | null = null;
+  try {
+    v = JSON.parse(raw ?? 'null');
+  } catch {
+    // Not a filter.
+  }
+  if (!v || typeof v !== 'object') return DEFAULT_FILTER;
+  const text = (x: unknown) => (typeof x === 'string' ? x : '');
+  return {
+    range: RANGES.includes(v.range as RangeKey) ? (v.range as RangeKey) : DEFAULT_FILTER.range,
+    from: isDay(v.from) ? v.from : '',
+    to: isDay(v.to) ? v.to : '',
+    paid: v.paid !== false,
+    bypass: v.bypass !== false,
+    location: text(v.location),
+    boothId: text(v.boothId),
+  };
 }

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toSharingLook, inkOn, lookVars, DEFAULT_LOOK } from '../src/lib/sharing.ts';
+import { inkOn } from '../src/lib/color.ts';
+import { toSharingLook, lookVars, DEFAULT_LOOK } from '../src/lib/sharing.ts';
 
 test('sharing look falls back to defaults for bad values', () => {
   const look = toSharingLook({ ownerId: 'o1', background: 'red', text: '#00000', accent: '#FF0066', font: 'comic', consentText: '  ' });

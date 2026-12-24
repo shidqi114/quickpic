@@ -21,9 +21,12 @@ export const SLUG_MAX = 30;
 export const MAX_LINKS = 20;
 const RESERVED = ['admin', 'api', 'dashboard', 'booth', 'g', 'e', 'l', 'new', 'quickpic'];
 
-export function normalizeSlug(raw: string): string {
-  return raw.trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, SLUG_MAX);
+/** An address while it is typed: a hyphen at the end may stay until the next letter. */
+export function typedSlug(raw: string): string {
+  return raw.toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-/, '').slice(0, SLUG_MAX);
 }
+
+export const normalizeSlug = (raw: string) => typedSlug(raw.trim()).replace(/-$/, '');
 
 /** Why a slug cannot be used, or null. */
 export function slugProblem(slug: string): 'short' | 'reserved' | null {
@@ -33,6 +36,15 @@ export function slugProblem(slug: string): 'short' | 'reserved' | null {
 }
 
 export const bioUrl = (origin: string, slug: string) => `${origin}/l/${slug}`;
+
+/** Why a link would not be shown, or null. An empty row is simply skipped. */
+export function linkProblem(link: BioLink): 'label' | 'link' | null {
+  const label = link.label.trim();
+  const url = link.url.trim();
+  if (!label && !url) return null;
+  if (!cleanLinks([{ label: 'x', url }]).length) return 'link';
+  return label ? null : 'label';
+}
 
 /** Keeps links with a label and an http(s) address; adds https:// to a bare domain. */
 export function cleanLinks(links: Array<{ label?: string; url?: string }>): BioLink[] {

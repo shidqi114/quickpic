@@ -1,109 +1,122 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { ArrowUpRight, Plus, X } from 'lucide-react';
+import { useDash, useUnsaved } from '@/components/dashboard/DashContext';
+import { Field } from '@/components/dashboard/fields';
+import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
+import { Ready, ui } from '@/components/dashboard/ui';
+import { bioUrl, cleanLinks, linkProblem, MAX_LINKS, normalizeSlug, slugProblem, typedSlug, type BioLink, type BioPage } from '@/lib/bio';
+import { getOwnerBio, saveBioPage } from '@/lib/bioRepo';
+import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
-import { currentOwnerId } from '@/lib/owner';
-import { bioUrl, cleanLinks, normalizeSlug, slugProblem, MAX_LINKS, type BioLink } from '@/lib/bio';
-import { deleteBioPage, getOwnerBio, saveBioPage } from '@/lib/bioRepo';
-
-const input = 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px]';
-const label = 'grid gap-1 text-[14px] text-muted';
 
 export default function LinkPage() {
   const { t } = useDashT();
-  const [owner, setOwner] = useState('');
-  const [saved, setSaved] = useState<string | null>(null);
-  const [slug, setSlug] = useState('');
-  const [title, setTitle] = useState('');
-  const [links, setLinks] = useState<BioLink[]>([]);
-  const [error, setError] = useState('');
-  const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const origin = typeof window === 'undefined' ? '' : window.location.origin;
-
-  useEffect(() => {
-    const id = currentOwnerId();
-    setOwner(id);
-    void getOwnerBio(id).then((p) => {
-      if (!p) return;
-      setSaved(p.slug);
-      setSlug(p.slug);
-      setTitle(p.title);
-      setLinks(p.links);
-    });
-  }, []);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = normalizeSlug(slug);
-    const problem = slugProblem(clean);
-    if (problem) return setError(t(`bio.err.${problem}`));
-    setState('saving');
-    // Changing the address moves the page: the old address is released.
-    const res = await saveBioPage({ slug: clean, ownerId: owner, title: title.trim(), links: cleanLinks(links) });
-    if (res === 'taken') {
-      setState('idle');
-      return setError(t('bio.err.taken'));
-    }
-    if (saved && saved !== clean) await deleteBioPage(saved);
-    setSaved(clean);
-    setSlug(clean);
-    setLinks(cleanLinks(links));
-    setError('');
-    setState('saved');
-  };
-
-  const setLink = (i: number, p: Partial<BioLink>) => {
-    setLinks(links.map((l, j) => (j === i ? { ...l, ...p } : l)));
-    setState('idle');
-  };
-
+  const { ownerId } = useDash();
+  const page = useLoad(useCallback(() => getOwnerBio(ownerId), [ownerId]));
   return (
     <>
-      <PageHeader title={t('nav.link')} />
-      <form onSubmit={submit} className="py-6 grid gap-5 max-w-xl">
-        <label className={label}>
-          {t('bio.address')}
-          <span className="flex items-center">
-            <span className="h-11 px-3 inline-flex items-center rounded-l border border-r-0 border-paper-control bg-paper-surface text-[15px] text-muted">{origin.replace(/^https?:\/\//, '')}/l/</span>
-            <input value={slug} onChange={(e) => { setSlug(normalizeSlug(e.target.value)); setState('idle'); setError(''); }} required className={`${input} rounded-l-none flex-1 min-w-0`} />
+      <PageHeader title={t('nav.link')}>
+        {page.data && (
+          <a href={bioUrl('', page.data.slug)} target="_blank" rel="noreferrer" className={`${ui.ghost} h-11`}>
+            {t('bio.open')} <ArrowUpRight className="w-4 h-4" />
+          </a>
+        )}
+      </PageHeader>
+      <Ready of={page}>{(saved) => <BioForm saved={saved} onSaved={(next) => page.change(() => next)} />}</Ready>
+    </>
+  );
+}
+
+function BioForm({ saved, onSaved }: { saved: BioPage | null; onSaved: (page: BioPage) => void }) {
+  const { t } = useDashT();
+  const { ownerId } = useDash();
+  const { act, tell } = useFeedback();
+  const [slug, setSlug] = useState(saved?.slug ?? '');
+  const [title, setTitle] = useState(saved?.title ?? '');
+  const [links, setLinks] = useState<BioLink[]>(saved?.links ?? []);
+  const [taken, setTaken] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const page: BioPage = { slug: normalizeSlug(slug), ownerId, title: title.trim(), links: cleanLinks(links) };
+  const dirty = saved ? page.slug !== saved.slug || page.title !== saved.title || JSON.stringify(links) !== JSON.stringify(saved.links) : slug !== '' || title !== '' || links.length > 0;
+  useUnsaved(dirty);
+
+  const short = page.slug && slugProblem(page.slug);
+  const slugError = page.slug && page.slug === taken ? t('bio.err.taken') : short && t(`bio.err.${short}`);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    await act(async () => {
+      if ((await saveBioPage(page, saved?.slug)) === 'taken') return setTaken(page.slug);
+      onSaved(page);
+      setSlug(page.slug);
+      setLinks(page.links);
+      tell(t('common.saved'));
+    });
+    setSaving(false);
+  };
+
+  const setLink = (i: number, change: Partial<BioLink>) => setLinks(links.map((l, j) => (j === i ? { ...l, ...change } : l)));
+
+  return (
+    <form onSubmit={(e) => void save(e)} className="py-6 grid gap-5 max-w-2xl">
+      <label className={ui.label}>
+        {t('bio.address')}
+        <span className="flex min-w-0">
+          <span className="h-11 px-3 inline-flex items-center rounded-l border border-r-0 border-paper-control bg-paper-surface text-[15px] truncate">{bioUrl(window.location.host, '')}</span>
+          <input
+            required
+            value={slug}
+            ref={(el) => el?.setCustomValidity(slugError || '')}
+            aria-invalid={!!slugError}
+            onChange={(e) => setSlug(typedSlug(e.target.value))}
+            className={`${ui.input} rounded-l-none flex-1 min-w-28 ${slugError ? 'border-negative!' : ''}`}
+          />
+        </span>
+        {slugError && (
+          <span role="alert" className="text-negative">
+            {slugError}
           </span>
-        </label>
-        <label className={label}>
-          {t('bio.title')}
-          <input value={title} onChange={(e) => { setTitle(e.target.value); setState('idle'); }} className={input} />
-        </label>
-        <div className="grid gap-3">
-          <p className="text-[14px] text-muted">{t('bio.links')}</p>
-          {links.map((l, i) => (
-            <div key={i} className="flex gap-2">
-              <input value={l.label} onChange={(e) => setLink(i, { label: e.target.value })} placeholder={t('bio.label')} className={`${input} w-44`} />
-              <input value={l.url} onChange={(e) => setLink(i, { url: e.target.value })} placeholder="https://" className={`${input} flex-1 min-w-0`} />
-              <button type="button" onClick={() => { setLinks(links.filter((_, j) => j !== i)); setState('idle'); }} aria-label={t('photobox.delete')} className="w-11 h-11 rounded border border-paper-control grid place-items-center cursor-pointer hover:bg-paper-surface">
+        )}
+      </label>
+      <Field label={t('bio.title')} maxLength={80} value={title} onChange={setTitle} />
+
+      <div className="grid gap-3">
+        <h2 className="text-[16px] font-semibold">{t('bio.links')}</h2>
+        {links.map((l, i) => {
+          const problem = linkProblem(l);
+          return (
+            <div key={i} className="grid grid-cols-[1fr_auto] sm:grid-cols-[11rem_1fr_auto] gap-2 items-start">
+              <Field label={t('bio.label')} maxLength={60} value={l.label} problem={problem === 'label' && t('bio.err.label')} onChange={(label) => setLink(i, { label })} />
+              <Field
+                label={t('bio.url')}
+                inputMode="url"
+                placeholder="https://"
+                value={l.url}
+                problem={problem === 'link' && t('bio.err.link')}
+                onChange={(url) => setLink(i, { url })}
+                className="max-sm:col-span-2 max-sm:row-start-2"
+              />
+              <button type="button" onClick={() => setLinks(links.filter((_, j) => j !== i))} aria-label={`${t('common.delete')} ${l.label}`} title={t('common.delete')} className={`${ui.icon} h-11 w-11 mt-[25px]`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
-          ))}
-          {links.length < MAX_LINKS && (
-            <button type="button" onClick={() => setLinks([...links, { label: '', url: '' }])} className="h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2 justify-self-start">
-              <Plus className="w-4 h-4" /> {t('bio.addLink')}
-            </button>
-          )}
-        </div>
-        {error && <p role="alert" className="text-[15px] text-negative">{error}</p>}
-        <div className="flex items-center gap-3">
-          <button type="submit" disabled={state === 'saving'} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer disabled:opacity-50">
-            {saved ? t('common.save') : t('bio.publish')}
+          );
+        })}
+        {links.length < MAX_LINKS && (
+          <button type="button" onClick={() => setLinks([...links, { label: '', url: '' }])} className={`${ui.ghost} justify-self-start`}>
+            <Plus className="w-4 h-4" /> {t('bio.addLink')}
           </button>
-          {state === 'saved' && <span className="text-[15px] text-positive">{t('common.saved')}</span>}
-          {saved && (
-            <a href={bioUrl(origin, saved)} target="_blank" rel="noreferrer" className="ml-auto text-[15px] text-accent inline-flex items-center gap-1">
-              {t('bio.open')} <ArrowUpRight className="w-4 h-4" />
-            </a>
-          )}
-        </div>
-      </form>
-    </>
+        )}
+      </div>
+
+      <button type="submit" disabled={saving || !dirty} className={`${ui.primary} justify-self-start`}>
+        {t(saved ? 'common.save' : 'bio.publish')}
+      </button>
+    </form>
   );
 }

@@ -1,11 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanLinks, normalizeSlug, slugProblem, toBioPage } from '../src/lib/bio.ts';
+import { cleanLinks, linkProblem, normalizeSlug, slugProblem, toBioPage, typedSlug } from '../src/lib/bio.ts';
 
 test('slugs are lowercase, dashed and capped', () => {
   assert.equal(normalizeSlug('  Kopi Kita_Bandung! '), 'kopi-kita-bandung');
   assert.equal(normalizeSlug('--a--b--'), 'a-b');
   assert.equal(normalizeSlug('x'.repeat(50)).length, 30);
+});
+
+test('a hyphen may stay at the end while typing', () => {
+  assert.equal(typedSlug('Kopi '), 'kopi-');
+  assert.equal(typedSlug('kopi-k'), 'kopi-k');
+  assert.equal(typedSlug('-kopi'), 'kopi');
+});
+
+test('a row says what is missing; an empty one is fine', () => {
+  assert.equal(linkProblem({ label: '', url: '' }), null);
+  assert.equal(linkProblem({ label: 'Menu', url: 'kopikita.id' }), null);
+  assert.equal(linkProblem({ label: '', url: 'kopikita.id' }), 'label');
+  assert.equal(linkProblem({ label: 'Menu', url: '' }), 'link');
+  assert.equal(linkProblem({ label: 'Menu', url: 'javascript:alert(1)' }), 'link');
 });
 
 test('short and reserved slugs are refused', () => {

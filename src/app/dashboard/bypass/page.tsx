@@ -1,127 +1,101 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { useDash } from '@/components/dashboard/DashContext';
+import { DataTable, ExcelButton, type Column } from '@/components/dashboard/DataTable';
+import { Stat } from '@/components/dashboard/Finance';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { useDashT } from '@/lib/dashStrings';
-import { currentOwnerId } from '@/lib/owner';
-import { listBooths, listBypassLog } from '@/lib/booth/repo';
-import { rupiah } from '@/lib/booth/pricing';
+import { RangePicker } from '@/components/dashboard/RangePicker';
+import { Ready, ui } from '@/components/dashboard/ui';
 import type { BypassEntry } from '@/lib/booth/bypass';
+import { rupiah } from '@/lib/booth/pricing';
+import { listBooths } from '@/lib/dashboard/boothRepo';
+import { summarizeBypass, type BypassTotals } from '@/lib/dashboard/bypassSummary';
+import { rangeDays, type Range } from '@/lib/dashboard/finance';
+import { listBypassLog } from '@/lib/dashboard/records';
+import { useLoad } from '@/lib/dashboard/useLoad';
+import { useDashT } from '@/lib/dashStrings';
+import { inDays, startOfDay } from '@/lib/day';
 import { galleryHref } from '@/lib/routes';
-import { inRange, summarizeBypass } from '@/lib/dashboard/bypassSummary';
 
-const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
-const cell = 'px-3 py-3 text-left align-top';
+type Entry = BypassEntry & { id: string };
 
 export default function BypassPage() {
-  const { t, lang } = useDashT();
-  const [entries, setEntries] = useState<Array<BypassEntry & { id: string }> | null>(null);
-  const [booths, setBooths] = useState<Record<string, string>>({});
+  const { t } = useDashT();
+  const { ownerId } = useDash();
+  const [range, setRange] = useState<Range>({ range: '30d', from: '', to: '' });
   const [boothId, setBoothId] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const { from, to } = useMemo(() => rangeDays(range), [range]);
+  const since = from ? startOfDay(from) : 0;
 
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      const owner = currentOwnerId();
-      const [list, log] = await Promise.all([listBooths(owner), listBypassLog(owner)]);
-      if (!live) return;
-      setBooths(Object.fromEntries(list.map((b) => [b.id, b.name])));
-      setEntries(log);
-    })();
-    return () => {
-      live = false;
-    };
-  }, []);
+  const booths = useLoad(useCallback(() => listBooths(ownerId), [ownerId]));
+  const log = useLoad(useCallback(() => listBypassLog(ownerId, since), [ownerId, since]));
 
-  const shown = useMemo(() => inRange((entries ?? []).filter((e) => !boothId || e.boothId === boothId), from, to), [entries, boothId, from, to]);
-  const totals = useMemo(() => summarizeBypass(shown), [shown]);
-  const when = (at: number) =>
-    new Date(at).toLocaleString(lang === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const names = new Map(booths.data?.map((b) => [b.id, b.name]));
+  const shown = (log.data ?? []).filter((e) => (!boothId || e.boothId === boothId) && inDays(e.at, from, to));
+  const sum = summarizeBypass(shown);
+  const who = (by: string | undefined) => by || t('bypass.pin');
+
+  const entryColumns: Column<Entry>[] = [
+    { header: t('bypass.time'), value: (e) => new Date(e.at) },
+    { header: t('gallery.booth'), value: (e) => names.get(e.boothId) ?? t('gallery.unknownBooth'), width: 24 },
+    {
+      header: t('bypass.action'),
+      value: (e) => t(e.kind === 'payment' ? 'bypass.payment' : 'bypass.reprint'),
+      width: 24,
+      show: (e) => (
+        <>
+          {t(e.kind === 'payment' ? 'bypass.payment' : 'bypass.reprint')}
+          {e.sessionId && (
+            <a href={galleryHref(e.sessionId)} target="_blank" rel="noreferrer" className="ml-2 text-accent">
+              {t('bypass.session')}
+            </a>
+          )}
+        </>
+      ),
+    },
+    { header: t('bypass.amount'), value: (e) => e.amount, money: true },
+    { header: t('bypass.by'), value: (e) => who(e.by), width: 20 },
+  ];
+  const userColumns: Column<BypassTotals['byUser'][number]>[] = [
+    { header: t('bypass.by'), value: (u) => who(u.by) },
+    { header: t('bypass.count'), value: (u) => u.count },
+    { header: t('bypass.amount'), value: (u) => u.amount, money: true },
+  ];
 
   return (
     <>
       <PageHeader title={t('nav.bypass')}>
-        <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={input} aria-label={t('bypass.from')} />
-        <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={input} aria-label={t('bypass.to')} />
-        <select value={boothId} onChange={(e) => setBoothId(e.target.value)} className={input} aria-label={t('gallery.booth')}>
+        <ExcelButton file={`bypass-${[from, to].filter(Boolean).join('_') || 'all'}`} sheet={t('nav.bypass')} columns={entryColumns} rows={shown} />
+      </PageHeader>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 py-5 border-b border-paper-line">
+        <RangePicker value={range} onChange={setRange} />
+        <select value={boothId} onChange={(e) => setBoothId(e.target.value)} className={ui.tool} aria-label={t('gallery.booth')}>
           <option value="">{t('gallery.allBooths')}</option>
-          {Object.entries(booths).map(([id, name]) => (
-            <option key={id} value={id}>{name}</option>
+          {booths.data?.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
           ))}
         </select>
-      </PageHeader>
-
-      {entries === null ? (
-        <Loader2 className="mt-6 w-5 h-5 animate-spin text-muted" />
-      ) : shown.length === 0 ? (
-        <p className="mt-6 text-[16px] text-muted">{t('bypass.none')}</p>
-      ) : (
-        <>
-          <dl className="mt-6 flex flex-wrap gap-4">
-            <div className="rounded border border-paper-line px-5 py-4 min-w-[200px]">
-              <dt className="text-[14px] text-muted">{t('bypass.totalSessions')}</dt>
-              <dd className="text-[28px] font-semibold tabular-nums">{totals.count}</dd>
-            </div>
-            <div className="rounded border border-paper-line px-5 py-4 min-w-[200px]">
-              <dt className="text-[14px] text-muted">{t('bypass.totalAmount')}</dt>
-              <dd className="text-[28px] font-semibold tabular-nums">{rupiah(totals.amount)}</dd>
-            </div>
-          </dl>
-          <h2 className="mt-8 text-[18px] font-semibold">{t('bypass.byStaff')}</h2>
-          <table className="mt-2 w-full max-w-xl text-[15px] border-collapse">
-            <thead className="text-muted text-[14px]">
-              <tr className="border-b border-paper-line">
-                <th className={`${cell} font-normal`}>{t('bypass.by')}</th>
-                <th className={`${cell} font-normal text-right`}>{t('bypass.count')}</th>
-                <th className={`${cell} font-normal text-right`}>{t('bypass.amount')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {totals.byStaff.map((s) => (
-                <tr key={s.by} className="border-b border-paper-line">
-                  <td className={cell}>{s.by || <span className="text-muted">{t('bypass.pin')}</span>}</td>
-                  <td className={`${cell} text-right tabular-nums`}>{s.count}</td>
-                  <td className={`${cell} text-right tabular-nums`}>{rupiah(s.amount)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-[15px] border-collapse">
-              <thead className="text-muted text-[14px]">
-                <tr className="border-b border-paper-line">
-                  <th className={`${cell} font-normal`}>{t('bypass.time')}</th>
-                  <th className={`${cell} font-normal`}>{t('gallery.booth')}</th>
-                  <th className={`${cell} font-normal`}>{t('bypass.action')}</th>
-                  <th className={`${cell} font-normal text-right`}>{t('bypass.amount')}</th>
-                  <th className={`${cell} font-normal`}>{t('bypass.by')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((e) => (
-                  <tr key={e.id} className="border-b border-paper-line">
-                    <td className={`${cell} tabular-nums whitespace-nowrap`}>{when(e.at)}</td>
-                    <td className={cell}>{booths[e.boothId] || t('gallery.unknownBooth')}</td>
-                    <td className={cell}>
-                      {e.kind === 'payment' ? t('bypass.payment') : t('bypass.reprint')}
-                      {e.sessionId && (
-                        <a href={galleryHref(e.sessionId)} target="_blank" rel="noreferrer" className="ml-2 text-accent">
-                          {t('bypass.session')}
-                        </a>
-                      )}
-                    </td>
-                    <td className={`${cell} text-right tabular-nums`}>{rupiah(e.amount)}</td>
-                    <td className={cell}>{e.by || <span className="text-muted">{t('bypass.pin')}</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+      </div>
+      <Ready of={log}>
+        {() =>
+          shown.length === 0 ? (
+            <p className={`mt-6 ${ui.note}`}>{t('bypass.none')}</p>
+          ) : (
+            <>
+              <dl className="mt-6 flex flex-wrap gap-4 max-w-2xl">
+                <Stat label={t('bypass.totalSessions')} value={sum.count} />
+                <Stat label={t('bypass.totalAmount')} value={rupiah(sum.amount)} />
+              </dl>
+              <h2 className={`mt-8 ${ui.heading}`}>{t('bypass.byStaff')}</h2>
+              <DataTable className="mt-2 max-w-xl" columns={userColumns} rows={sum.byUser} rowKey={(u) => u.by} />
+              <DataTable className="mt-8" columns={entryColumns} rows={shown} rowKey={(e) => e.id} />
+            </>
+          )
+        }
+      </Ready>
     </>
   );
 }

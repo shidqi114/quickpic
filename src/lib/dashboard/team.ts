@@ -104,11 +104,6 @@ export function mergeTeam(input: { owner: { uid: string; email: string } | null;
   return out;
 }
 
-/** Roles in tab order: Admin first, then the rest by creation. */
-export function tabRoles<R extends { id: string; createdAt?: number }>(roles: R[]): R[] {
-  return [...roles].sort((a, b) => (a.id === ADMIN ? -1 : b.id === ADMIN ? 1 : (a.createdAt ?? 0) - (b.createdAt ?? 0)));
-}
-
 export function searchUsers(users: TeamUser[], q: string): TeamUser[] {
   const s = lower(q);
   return s ? users.filter((u) => u.userId.includes(s) || lower(u.email).includes(s)) : users;
@@ -135,9 +130,4 @@ export function userProblem(
   }
   if (!roleIds.includes(form.role)) return 'role';
   return null;
-}
-
-/** A user's sessions: the ones where their PIN skipped the payment, newest first. */
-export function userHistory<T extends { staffId?: string; at: number }>(txs: T[], userId: string): T[] {
-  return txs.filter((x) => x.staffId === userId).sort((a, b) => b.at - a.at);
 }

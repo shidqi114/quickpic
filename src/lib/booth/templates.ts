@@ -1,4 +1,4 @@
-import type { OutletEvent } from '@/types/photobooth';
+import type { OutletEvent } from '../../types/photobooth.ts';
 
 /** Outlet that new booths and new templates are filed under. Locations are typed per booth instead. */
 export const MAIN_OUTLET = 'main';
@@ -8,10 +8,10 @@ export function templateOutletIds(outletIds: string[], booths: Array<{ outletId:
   return [...new Set([MAIN_OUTLET, ...outletIds, ...booths.map((b) => b.outletId)].filter(Boolean))];
 }
 
-/** One list of templates from per-outlet lists: each id once, demo ids dropped, newest first. */
-export function mergeTemplates(lists: OutletEvent[][], drop: Set<string> = new Set()): OutletEvent[] {
+/** One list of templates from per-outlet lists: each id once, newest first. */
+export function mergeTemplates(lists: OutletEvent[][]): OutletEvent[] {
   const seen = new Map<string, OutletEvent>();
-  for (const e of lists.flat()) if (!drop.has(e.id) && !seen.has(e.id)) seen.set(e.id, e);
+  for (const e of lists.flat()) if (!seen.has(e.id)) seen.set(e.id, e);
   return [...seen.values()].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 }
 

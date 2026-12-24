@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Delete, Loader2 } from 'lucide-react';
 import { redeemCode, type LocalPairing, type RedeemError } from '@/lib/booth/repo';
 

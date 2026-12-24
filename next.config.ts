@@ -7,7 +7,8 @@ const nextConfig: NextConfig = {
       { source: "/gallery/:id", destination: "/g/:id", permanent: true },
       { source: "/admin", destination: "/dashboard", permanent: true },
       { source: "/admin/:path*", destination: "/dashboard/:path*", permanent: true },
-      { source: "/live", destination: "/dashboard/live", permanent: true },
+      { source: "/live", destination: "/dashboard/gallery/live", permanent: true },
+      { source: "/dashboard/live", destination: "/dashboard/gallery/live", permanent: true },
     ];
   },
 };

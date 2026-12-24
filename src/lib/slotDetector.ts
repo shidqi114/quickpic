@@ -1,4 +1,4 @@
-import { FrameSlot, FrameTemplate, StripLayout, FrameCategory } from '@/types/photobooth';
+import type { FrameSlot, StripLayout, FrameCategory } from '@/types/photobooth';
 
 export interface DetectionResult {
   slots: FrameSlot[];
@@ -8,8 +8,6 @@ export interface DetectionResult {
   backgroundColor: string;
   textColor: string;
   accentColor: string;
-  confidence: number;
-  detectedCount: number;
 }
 
 interface Rect {
@@ -82,7 +80,7 @@ export async function detectTemplateSlots(imageSource: string | HTMLImageElement
   let borderSampleCount = 0;
 
   for (let x = 0; x < analysisWidth; x += 4) {
-    for (let y of [2, analysisHeight - 3]) {
+    for (const y of [2, analysisHeight - 3]) {
       const idx = (y * analysisWidth + x) * 4;
       if (data[idx + 3] > 100) {
         borderR += data[idx];
@@ -93,7 +91,7 @@ export async function detectTemplateSlots(imageSource: string | HTMLImageElement
     }
   }
   for (let y = 0; y < analysisHeight; y += 4) {
-    for (let x of [2, analysisWidth - 3]) {
+    for (const x of [2, analysisWidth - 3]) {
       const idx = (y * analysisWidth + x) * 4;
       if (data[idx + 3] > 100) {
         borderR += data[idx];
@@ -115,7 +113,6 @@ export async function detectTemplateSlots(imageSource: string | HTMLImageElement
   // 2. Binary Slot Mask: Detect Canva Sky, Canva Green Hills, Transparent Cutouts, and Chroma Keys
   // Note: NEVER mark outer borders, white cross dividers, or cream backgrounds as slot pixels!
   const mask = new Uint8Array(analysisWidth * analysisHeight);
-  let canvaPixelCount = 0;
 
   for (let y = 0; y < analysisHeight; y++) {
     for (let x = 0; x < analysisWidth; x++) {
@@ -144,7 +141,6 @@ export async function detectTemplateSlots(imageSource: string | HTMLImageElement
 
       if (isCanvaSky || isCanvaHill || isChroma) {
         mask[y * analysisWidth + x] = 1;
-        canvaPixelCount++;
       }
     }
   }
@@ -162,7 +158,6 @@ export async function detectTemplateSlots(imageSource: string | HTMLImageElement
         let maxX = x;
         let minY = y;
         let maxY = y;
-        let pixelCount = 0;
 
         const queue: number[] = [idx];
         visited[idx] = 1;
@@ -176,7 +171,6 @@ export async function detectTemplateSlots(imageSource: string | HTMLImageElement
           if (cx > maxX) maxX = cx;
           if (cy < minY) minY = cy;
           if (cy > maxY) maxY = cy;
-          pixelCount++;
 
           // 4-connected step of 2 for high performance
           const neighbors = [
@@ -338,7 +332,5 @@ export async function detectTemplateSlots(imageSource: string | HTMLImageElement
     backgroundColor,
     textColor,
     accentColor,
-    confidence: finalRects.length === 4 ? 0.99 : 0.85,
-    detectedCount: slots.length,
   };
 }

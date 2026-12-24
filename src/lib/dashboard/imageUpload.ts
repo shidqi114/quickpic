@@ -1,42 +1,35 @@
 import { authHeader } from '@/lib/authHeader';
+import { isFirebaseConfigured } from '@/lib/firebase';
+import { shrinkPicture } from '@/lib/picture';
+import { OfflineError } from '@/lib/problem';
+
+/** Thrown when a picked file can't be opened as a picture. */
+export class BadPicture extends Error {}
+
+/** The text to show when picking or uploading a picture fails. */
+export const uploadProblem = (err: unknown) => (err instanceof BadPicture ? 'common.badPicture' : 'common.uploadFailed');
 
 /** Reads an image file, shrinks it to `max` px on the long side, and returns a data URL. */
 export async function shrinkImage(file: File, max: number, type: 'image/png' | 'image/jpeg'): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * k);
-    c.height = Math.round(img.naturalHeight * k);
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL(type, 0.85);
+    return await shrinkPicture(url, max, type);
+  } catch {
+    throw new BadPicture(file.name);
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-/** Uploads a data URL to the CDN; when that is unavailable, keeps the data URL so the booth still gets it. */
-export async function uploadDataUrl(data: string, folder: string, tags: string[]): Promise<string> {
-  if (!data.startsWith('data:')) return data;
-  try {
-    const res = await fetch('/api/upload', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
-      // The server files it under the Owner's own brand folder.
-      body: JSON.stringify({ image: data, folder: folder === 'quickpic_brand' ? '' : folder, tags }),
-    });
-    const json = (await res.json()) as { url?: string | null };
-    if (json.url) return json.url;
-  } catch {
-    // offline: fall through
-  }
-  return data;
-}
-
-export async function uploadBrandImage(file: File, kind: 'logo' | 'background'): Promise<string> {
-  const data = await shrinkImage(file, kind === 'logo' ? 512 : 1920, kind === 'logo' ? 'image/png' : 'image/jpeg');
-  return uploadDataUrl(data, 'quickpic_brand', ['brand']);
+/** Stores a picture under the Owner's own folder and returns its address. The demo has no storage and keeps the picture itself. */
+export async function uploadPicture(data: string, kind: 'brand' | 'frame'): Promise<string> {
+  if (!data.startsWith('data:') || !isFirebaseConfigured) return data;
+  const headers = { 'Content-Type': 'application/json', ...(await authHeader()) };
+  const body = JSON.stringify({ image: data, folder: kind === 'frame' ? 'quickpic_frames' : '', tags: [kind] });
+  const res = await fetch('/api/upload', { method: 'POST', headers, body }).catch(() => {
+    throw new OfflineError();
+  });
+  const { url } = (await res.json()) as { url?: string | null };
+  if (!url) throw new Error(`Upload refused (${res.status})`);
+  return url;
 }

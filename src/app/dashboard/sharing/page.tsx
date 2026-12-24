@@ -1,36 +1,116 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
+import { useDash, useUnsaved } from '@/components/dashboard/DashContext';
+import { ColorField, Field, ImageField, SelectField } from '@/components/dashboard/fields';
+import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { ImageField } from '@/components/dashboard/EventEditor';
+import { Check, Ready, ui } from '@/components/dashboard/ui';
+import { loadSharing, saveSharing } from '@/lib/booth/sharingRepo';
+import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
-import { currentOwnerId } from '@/lib/owner';
-import { DEFAULT_LOOK, GALLERY_FONTS, FONT_STACK, lookVars, type GalleryFont, type SharingLook } from '@/lib/sharing';
-import { getSharing, saveSharing } from '@/lib/booth/sharingRepo';
+import { DEFAULT_LOOK, FONT_STACK, GALLERY_FONTS, lookVars, toSharingLook, type SharingLook } from '@/lib/sharing';
 
-const input = 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px]';
-const label = 'grid gap-1 text-[14px] text-muted';
-
-function ColorField({ name, value, onChange }: { name: string; value: string; onChange: (v: string) => void }) {
+export default function SharingPage() {
+  const { t } = useDashT();
+  const { ownerId } = useDash();
+  const saved = useLoad(useCallback(async () => (await loadSharing(ownerId)) ?? { ownerId, ...DEFAULT_LOOK }, [ownerId]));
   return (
-    <label className={label}>
-      {name}
-      <span className="flex items-center gap-2">
-        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="w-10 h-10 rounded border border-paper-control bg-paper cursor-pointer" />
-        <input value={value} onChange={(e) => onChange(e.target.value)} pattern="#[0-9a-fA-F]{6}" className={`${input} w-28 tabular-nums uppercase`} />
-      </span>
-    </label>
+    <>
+      <PageHeader title={t('nav.sharing')} />
+      <Ready of={saved}>{(look) => <LookForm saved={look} onSaved={(next) => saved.change(() => next)} />}</Ready>
+    </>
   );
 }
 
-/** A small copy of the guest gallery, drawn with the chosen look. */
+function LookForm({ saved, onSaved }: { saved: SharingLook; onSaved: (look: SharingLook) => void }) {
+  const { t } = useDashT();
+  const { act } = useFeedback();
+  const [look, setLook] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  // As it is saved and shown to guests: half-typed colours fall back to the standard ones.
+  const clean = toSharingLook({ ...look }) ?? saved;
+  const dirty = JSON.stringify(clean) !== JSON.stringify(toSharingLook({ ...saved }));
+  useUnsaved(dirty);
+
+  const set = (change: Partial<SharingLook>) => setLook((l) => ({ ...l, ...change }));
+  const color = (key: 'background' | 'text' | 'accent') => <ColorField label={t(`sharing.${key}`)} value={look[key]} standard={DEFAULT_LOOK[key]} onChange={(v) => set({ [key]: v })} />;
+
+  return (
+    <form
+      className="py-6 flex flex-wrap gap-10"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        await act(async () => {
+          await saveSharing(clean);
+          onSaved(clean);
+        }, t('common.saved'));
+        setSaving(false);
+      }}
+    >
+      <div className="grid gap-5 flex-1 min-w-[min(300px,100%)] max-w-2xl content-start">
+        <h2 className={ui.heading}>{t('sharing.gallery')}</h2>
+        <div className={ui.fields}>
+          {color('background')}
+          {color('text')}
+          {color('accent')}
+          <SelectField label={t('sharing.font')} value={look.font} onChange={(font) => set({ font })}>
+            {GALLERY_FONTS.map((f) => (
+              <option key={f} value={f} style={{ fontFamily: FONT_STACK[f] }}>
+                {t(`sharing.font.${f}`)}
+              </option>
+            ))}
+          </SelectField>
+          <ImageField label={t('event.logo')} value={look.logoUrl ?? ''} kind="logo" onChange={(logoUrl) => set({ logoUrl })} />
+        </div>
+        <div className={ui.fields}>
+          <Field label="Instagram" placeholder="@name" maxLength={200} value={look.instagram ?? ''} onChange={(instagram) => set({ instagram })} />
+          <Field label="TikTok" placeholder="@name" maxLength={200} value={look.tiktok ?? ''} onChange={(tiktok) => set({ tiktok })} />
+        </div>
+        <div className="grid gap-2">
+          <Check label={t('sharing.askReview')} checked={look.askReview === true} onChange={(askReview) => set({ askReview })} />
+          {look.askReview && (
+            <Field type="url" required pattern="https?://.+" label={t('sharing.reviewUrl')} placeholder="https://maps.app.goo.gl/…" value={look.reviewUrl ?? ''} onChange={(reviewUrl) => set({ reviewUrl })} />
+          )}
+        </div>
+
+        <h2 className={`${ui.heading} pt-3`}>{t('sharing.consent')}</h2>
+        <label className={ui.label}>
+          {t('sharing.consentText')}
+          <textarea
+            rows={3}
+            maxLength={400}
+            value={look.consentText ?? ''}
+            placeholder={t('sharing.consentDefault')}
+            onChange={(e) => set({ consentText: e.target.value })}
+            className="px-3 py-2 rounded border border-paper-control bg-paper text-ink text-[16px] leading-normal"
+          />
+        </label>
+
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" disabled={saving || !dirty} className={ui.primary}>
+            {t('common.save')}
+          </button>
+          <button type="button" onClick={() => set(DEFAULT_LOOK)} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
+            <RotateCcw className="w-4 h-4" /> {t('sharing.reset')}
+          </button>
+        </div>
+      </div>
+      <Preview look={clean} />
+    </form>
+  );
+}
+
+/** A small copy of the guest page with the chosen look. */
 function Preview({ look }: { look: SharingLook }) {
   const { t } = useDashT();
+  const button = 'h-10 rounded border border-paper-control text-[15px] grid place-items-center';
   return (
     <div style={lookVars(look) as React.CSSProperties} className="w-[260px] rounded border border-paper-line bg-paper text-ink p-4 grid gap-3 self-start">
       <div className="flex items-center justify-between h-8">
-        <span className="text-[13px] text-muted">Booth</span>
+        <span className="text-[13px] text-muted">Photobox 1</span>
         {look.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={look.logoUrl} alt="" className="h-8 max-w-[96px] object-contain" />
@@ -43,117 +123,9 @@ function Preview({ look }: { look: SharingLook }) {
       <span className="h-10 rounded bg-accent text-[15px] font-medium grid place-items-center" style={{ color: 'var(--on-accent)' }}>
         {t('sharing.save')}
       </span>
-      <span className="h-10 rounded border border-paper-control text-[15px] grid place-items-center">{t('sharing.share')}</span>
-      {look.askReview && look.reviewUrl && <span className="h-10 rounded border border-paper-control text-[15px] grid place-items-center">{t('sharing.review')}</span>}
-      {(look.instagram || look.tiktok) && <p className="text-[13px] text-muted text-center">{[look.instagram, look.tiktok].filter(Boolean).join(' · ')}</p>}
+      <span className={button}>{t('sharing.share')}</span>
+      {look.askReview && look.reviewUrl && <span className={button}>{t('sharing.review')}</span>}
+      {(look.instagram || look.tiktok) && <p className="text-[13px] text-muted text-center break-words">{[look.instagram, look.tiktok].filter(Boolean).join(' · ')}</p>}
     </div>
-  );
-}
-
-export default function SharingPage() {
-  const { t } = useDashT();
-  const [look, setLook] = useState<SharingLook | null>(null);
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-
-  useEffect(() => {
-    const ownerId = currentOwnerId();
-    void getSharing(ownerId).then((l) => setLook(l ?? { ownerId, ...DEFAULT_LOOK }));
-  }, []);
-
-  if (!look) return <PageHeader title={t('nav.sharing')} />;
-
-  const set = <K extends keyof SharingLook>(k: K, v: SharingLook[K]) => {
-    setLook({ ...look, [k]: v });
-    setState('idle');
-  };
-
-  return (
-    <>
-      <PageHeader title={t('nav.sharing')} />
-      <form
-        className="py-6 flex flex-wrap gap-10"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setState('saving');
-          try {
-            await saveSharing(look);
-            setState('saved');
-          } catch {
-            setState('error');
-          }
-        }}
-      >
-        <div className="grid gap-5 flex-1 min-w-[300px] max-w-xl content-start">
-          <h2 className="text-[18px] font-semibold">{t('sharing.gallery')}</h2>
-          <div className="flex flex-wrap gap-5">
-            <ColorField name={t('sharing.background')} value={look.background} onChange={(v) => set('background', v)} />
-            <ColorField name={t('sharing.text')} value={look.text} onChange={(v) => set('text', v)} />
-            <ColorField name={t('sharing.accent')} value={look.accent} onChange={(v) => set('accent', v)} />
-          </div>
-          <label className={label}>
-            {t('sharing.font')}
-            <select value={look.font} onChange={(e) => set('font', e.target.value as GalleryFont)} className={`${input} w-48`} style={{ fontFamily: FONT_STACK[look.font] }}>
-              {GALLERY_FONTS.map((f) => (
-                <option key={f} value={f} style={{ fontFamily: FONT_STACK[f] }}>
-                  {t(`sharing.font.${f}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <ImageField label={t('event.logo')} value={look.logoUrl} kind="logo" onChange={(v) => set('logoUrl', v)} />
-          <div className="flex flex-wrap gap-5">
-            <label className={label}>
-              Instagram
-              <input value={look.instagram ?? ''} placeholder="@name" onChange={(e) => set('instagram', e.target.value || undefined)} className={`${input} w-48`} />
-            </label>
-            <label className={label}>
-              TikTok
-              <input value={look.tiktok ?? ''} placeholder="@name" onChange={(e) => set('tiktok', e.target.value || undefined)} className={`${input} w-48`} />
-            </label>
-          </div>
-          <label className="flex items-center gap-2 text-[15px]">
-            <input type="checkbox" checked={look.askReview === true} onChange={(e) => set('askReview', e.target.checked)} className="w-4 h-4 accent-accent" />
-            {t('sharing.askReview')}
-          </label>
-          {look.askReview && (
-            <label className={label}>
-              {t('sharing.reviewUrl')}
-              <input type="url" value={look.reviewUrl ?? ''} placeholder="https://maps.app.goo.gl/…" onChange={(e) => set('reviewUrl', e.target.value || undefined)} className={input} />
-            </label>
-          )}
-
-          <h2 className="text-[18px] font-semibold pt-3">{t('sharing.consent')}</h2>
-          <label className={label}>
-            {t('sharing.consentText')}
-            <textarea
-              rows={3}
-              value={look.consentText ?? ''}
-              placeholder={t('sharing.consentDefault')}
-              onChange={(e) => set('consentText', e.target.value || undefined)}
-              className="px-3 py-2 rounded border border-paper-control bg-paper text-ink text-[15px] leading-normal"
-            />
-          </label>
-
-          <div className="flex items-center gap-3">
-            <button type="submit" disabled={state === 'saving'} className="h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer disabled:opacity-50">
-              {t('common.save')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setLook({ ownerId: look.ownerId, ...DEFAULT_LOOK, consentText: look.consentText });
-                setState('idle');
-              }}
-              className="h-11 px-4 rounded border border-paper-control text-[16px] cursor-pointer hover:bg-paper-surface inline-flex items-center gap-2"
-            >
-              <RotateCcw className="w-4 h-4" /> {t('sharing.reset')}
-            </button>
-            {state === 'saved' && <span className="text-[15px] text-positive">{t('common.saved')}</span>}
-            {state === 'error' && <span className="text-[15px] text-negative">{t('common.offline')}</span>}
-          </div>
-        </div>
-        <Preview look={look} />
-      </form>
-    </>
   );
 }

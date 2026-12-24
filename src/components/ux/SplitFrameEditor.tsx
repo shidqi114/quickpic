@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import {
   FrameTemplate,
   PhotoFilter,
   SlotAdjustment,
+  StripFooter,
   WelcomeLanguage,
 } from '@/types/photobooth';
 import { allFilters, filterCss, filterGrain, filterName, filtersFor, FilterDef } from '@/lib/booth/filters';
@@ -16,8 +17,6 @@ import {
   StickerPickerDrawer,
   StickerLibraryItem,
 } from '@/components/ui/StickerCanvasLayer';
-
-export interface PlacedSticker extends StickerItem { }
 
 const COPY: Record<WelcomeLanguage, {
   preview: string;
@@ -66,13 +65,10 @@ export interface SplitFrameEditorProps {
   /** Callback when slot adjustment is updated */
   onUpdateSlotAdjustment: (slotId: string, adjustment: Partial<SlotAdjustment>) => void;
   /** Map of stickers per slot: slotId -> StickerItem[] */
-  stickersBySlot?: Record<string, StickerItem[]>;
+  stickersBySlot: Record<string, StickerItem[]>;
   /** Callback when stickers for a slot are updated */
-  onUpdateSlotStickers?: (slotId: string, stickers: StickerItem[]) => void;
-  /** Synchronized event name for strip header/footer branding */
-  eventName?: string;
-  /** Synchronized event date for strip footer branding */
-  eventDate?: string;
+  onUpdateSlotStickers: (slotId: string, stickers: StickerItem[]) => void;
+  footer: StripFooter;
   /** Callback to navigate back to step 1 (slot assignment) */
   onBackToStep1: () => void;
   /** Callback when customization is confirmed (proceed to print / QR) */
@@ -91,10 +87,9 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
   selectedTemplate,
   slotAdjustments,
   onUpdateSlotAdjustment,
-  stickersBySlot = {},
+  stickersBySlot,
   onUpdateSlotStickers,
-  eventName = 'QUICKPIC PHOTOBOOTH',
-  eventDate = 'SEP 2026',
+  footer,
   onBackToStep1,
   onConfirm,
   customFilters = [],
@@ -126,28 +121,14 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
   const activeFilterCss = filterCss(currentFilter, customFilters);
   const activeGrain = grainStyle(filterGrain(currentFilter, customFilters));
 
-  // Local or parent stickers for the active slot
-  const [localStickers, setLocalStickers] = useState<Record<string, StickerItem[]>>(stickersBySlot);
-  const currentStickers = localStickers[activeSlotId] || [];
-
-  useEffect(() => {
-    if (stickersBySlot) {
-      setLocalStickers(stickersBySlot);
-    }
-  }, [stickersBySlot]);
+  const currentStickers = stickersBySlot[activeSlotId] || [];
 
   const handleSelectSlot = (slotId: string) => {
     setActiveSlotId(slotId);
     setSelectedStickerId(null);
   };
 
-  const handleStickersChange = (updated: StickerItem[]) => {
-    const nextMap = { ...localStickers, [activeSlotId]: updated };
-    setLocalStickers(nextMap);
-    if (onUpdateSlotStickers) {
-      onUpdateSlotStickers(activeSlotId, updated);
-    }
-  };
+  const handleStickersChange = (updated: StickerItem[]) => onUpdateSlotStickers(activeSlotId, updated);
 
   const handleAddSticker = (item: StickerLibraryItem) => {
     const nextZ = currentStickers.length > 0 ? Math.max(...currentStickers.map((s) => s.zIndex)) + 1 : 1;
@@ -205,7 +186,7 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
             const photoUrl = capturedPhotos[photoIdx] || capturedPhotos[0];
             const slotFilterCss = filterCss(slotAdj?.filter, customFilters);
             const slotGrain = grainStyle(filterGrain(slotAdj?.filter, customFilters));
-            const stickersInSlot = localStickers[slot.id] || [];
+            const stickersInSlot = stickersBySlot[slot.id] || [];
 
             return (
               <div
@@ -275,8 +256,8 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
 
           {selectedTemplate.includeText !== false && (
             <div className="absolute bottom-3 inset-x-0 text-center px-3 z-20" style={{ color: selectedTemplate.textColor }}>
-              <div className="font-semibold text-[15px] leading-tight truncate">{selectedTemplate.customText || eventName}</div>
-              <div className="text-[13px] opacity-80 leading-tight mt-0.5 tabular-nums">{eventDate}</div>
+              <div className="font-semibold text-[15px] leading-tight truncate">{footer.title}</div>
+              <div className="text-[13px] opacity-80 leading-tight mt-0.5 tabular-nums">{footer.date}</div>
             </div>
           )}
         </div>
@@ -388,8 +369,8 @@ export const SplitFrameEditor: React.FC<SplitFrameEditorProps> = ({
                           >
                             <div className="relative w-full aspect-square overflow-hidden">
                               {activePhotoUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
                                 <>
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img src={activePhotoUrl} alt="" style={{ filter: filter.css }} className="w-full h-full object-cover" />
                                   {filter.grain ? <div className="absolute inset-0" style={grainStyle(filter.grain) ?? undefined} /> : null}
                                 </>
