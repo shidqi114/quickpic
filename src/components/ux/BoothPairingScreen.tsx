@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Delete, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { redeemCode, type LocalPairing, type RedeemError } from '@/lib/booth/repo';
 import { useDigitKeys } from '@/lib/booth/useDigitKeys';
 import { problemOf } from '@/lib/problem';
+import { KeyPad } from './KeyPad';
 
 const ERRORS: Record<RedeemError, string> = {
   format: 'Enter all 10 digits.',
@@ -68,23 +69,7 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
         {busy ? <Loader2 className="w-5 h-5 animate-spin text-stage-muted" /> : error}
       </p>
 
-      <div className="grid grid-cols-3 gap-3">
-        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map((k, i) =>
-          k === '' ? (
-            <span key={i} />
-          ) : (
-            <button
-              key={i}
-              type="button"
-              onClick={() => press(k)}
-              aria-label={k === 'del' ? 'Delete' : k}
-              className="w-24 h-[64px] rounded bg-stage-2 hover:bg-stage-3 border border-stage-line text-[24px] font-medium flex items-center justify-center cursor-pointer"
-            >
-              {k === 'del' ? <Delete className="w-6 h-6" /> : k}
-            </button>
-          )
-        )}
-      </div>
+      <KeyPad onPress={press} />
     </main>
   );
 }

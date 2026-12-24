@@ -1,5 +1,6 @@
 import { localStore, ownerStore, stripUndefined, type DocData, type DocStore } from '@/lib/cloud';
 import { generatePairingCode, newBoothId, PAIRING_TTL_MS, type BoothDoc } from '@/lib/booth/pairing';
+import { followPrices, toPrices, type Prices } from '@/lib/booth/pricing';
 import { stampFields, toConfig, type BoothConfig } from '@/lib/booth/settings';
 import { MAIN_OUTLET, mergeTemplates, templateOutletIds } from '@/lib/booth/templates';
 import type { OutletEvent } from '@/types/photobooth';
@@ -24,10 +25,12 @@ export async function newPairingCode({ id, ownerId, outletId, kind }: BoothRow):
   return { code, expiresAt };
 }
 
+/** A new photobox, at the general price. */
 export async function createBooth(ownerId: string, name: string): Promise<BoothRow> {
   const store = ownerStore();
   const id = newBoothId();
-  const booth: BoothDoc = { ownerId, outletId: MAIN_OUTLET, name, createdAt: Date.now() };
+  const fields = stampFields(followPrices(await generalPrices(ownerId)));
+  const booth: BoothDoc = { ownerId, outletId: MAIN_OUTLET, name, createdAt: Date.now(), fields };
   await store.set(`booths/${id}`, { ...booth });
   return { ...booth, id, kind: store.kind };
 }
@@ -39,7 +42,7 @@ export async function updateBooth(booth: BoothRow, change: { name?: string; loca
   const fields = stampFields(config, booth.fields);
   if (Object.keys(config).length) patch.fields = fields;
   if (Object.keys(patch).length) await ownerStore(booth.kind).set(`booths/${booth.id}`, patch, { merge: true });
-  return { ...booth, ...patch, fields: { ...booth.fields, ...fields } as BoothRow['fields'] };
+  return { ...booth, ...patch, fields: { ...booth.fields, ...fields } };
 }
 
 export async function unpairBooth({ id, kind }: BoothRow) {
@@ -52,6 +55,28 @@ export async function deleteBooth({ id, kind }: BoothRow) {
 
 const outletsOf = (ownerId: string) => `users/${ownerId}/outlets`;
 const eventsOf = (ownerId: string, outletId: string) => `${outletsOf(ownerId)}/${outletId}/events`;
+/** Holds the general price. */
+const mainOf = (ownerId: string) => `${outletsOf(ownerId)}/${MAIN_OUTLET}`;
+
+/** The price list of every photobox without a price of its own. */
+export async function generalPrices(ownerId: string): Promise<Prices> {
+  return toPrices((await ownerStore().get<{ prices?: Partial<Prices> }>(mainOf(ownerId)))?.prices);
+}
+
+/**
+ * Saves the general price and copies it to the photoboxes in `followers`, so they sell at it without internet too.
+ * A photobox that no longer follows it keeps the prices it has as its own.
+ */
+export async function saveGeneralPrices(ownerId: string, prices: Prices, booths: BoothRow[], followers: string[]): Promise<BoothRow[]> {
+  await ownerStore().set(mainOf(ownerId), { prices }, { merge: true });
+  return Promise.all(
+    booths.map((b) => {
+      const now = toConfig(b.fields);
+      if (followers.includes(b.id)) return updateBooth(b, { config: followPrices(prices, now) });
+      return now.priceFrom === 'general' ? updateBooth(b, { config: { priceFrom: 'own' } }) : b;
+    })
+  );
+}
 
 /** Outlet names by id. Only older vouchers still point at an outlet. */
 export async function outletNames(ownerId: string): Promise<Map<string, string>> {
@@ -87,11 +112,12 @@ export function onPaired({ id, kind, pairedAt }: BoothRow, done: () => void) {
 
 /** Keeps the prices of a renamed frame category under its new name, and drops those of a deleted one. */
 export async function moveCategoryPrice(ownerId: string, from: string, to?: string) {
+  // Saving merges maps, so a price is cleared with 0.
+  const move = (prices: Record<string, number>) => ({ ...prices, [from]: 0, ...(to ? { [to]: prices[from] } : {}) });
+  const general = (await generalPrices(ownerId)).categoryPrices;
+  if (general[from]) await ownerStore().set(mainOf(ownerId), { prices: { categoryPrices: move(general) } }, { merge: true });
   for (const booth of await listBooths(ownerId)) {
     const { categoryPrices } = toConfig(booth.fields);
-    if (!categoryPrices[from]) continue;
-    // Saving merges maps, so a price is cleared with 0.
-    const moved = { ...categoryPrices, [from]: 0, ...(to ? { [to]: categoryPrices[from] } : {}) };
-    await updateBooth(booth, { config: { categoryPrices: moved } });
+    if (categoryPrices[from]) await updateBooth(booth, { config: { categoryPrices: move(categoryPrices) } });
   }
 }

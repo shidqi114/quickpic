@@ -68,6 +68,18 @@ export function SelectField<T extends string>({ label, value, onChange, children
   );
 }
 
+/** A labelled choice between a few buttons, on a row of its own. */
+export function SegmentField<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<[T, string]>; onChange: (value: T) => void }) {
+  return (
+    <div className={`${ui.label} col-span-full`}>
+      {label}
+      <div className="text-ink">
+        <Segments label={label} value={value} options={options.map(([id, text]) => ({ id, label: text }))} onChange={onChange} />
+      </div>
+    </div>
+  );
+}
+
 /** A colour, picked or typed. An empty one means the standard colour. */
 export function ColorField({ label, value, standard, onChange }: { label: string; value: string; standard: string; onChange: (value: string) => void }) {
   const { t } = useDashT();

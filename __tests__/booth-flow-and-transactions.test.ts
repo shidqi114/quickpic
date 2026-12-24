@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { firstStep, flowOrder, shotsAllowed, stepAfter, stepBefore } from '../src/lib/booth/flow.ts';
 import { boothPackages, sessionsIn } from '../src/lib/booth/pricing.ts';
-import { cleanWhatsapp, makeReprint, makeTransaction, newTransactionId, validateCustomer } from '../src/lib/booth/transaction.ts';
+import { cleanWhatsapp, makeLatePrice, makeReprint, makeTransaction, newTransactionId, validateCustomer } from '../src/lib/booth/transaction.ts';
 import { DEFAULT_BOOTH_CONFIG, setField, toConfig } from '../src/lib/booth/settings.ts';
 
 test('photo first shoots, then picks a frame; frame first picks, then shoots', () => {
@@ -77,9 +77,27 @@ test('transactions record method, discount, prints and staff', () => {
 test('a paid reprint is money and prints without a new session, and a record of its own', () => {
   const pairing = { boothId: 'b1', ownerId: 'o1', outletId: 'x1' };
   const session = makeTransaction({ pairing, sessionId: 's1', at: 5, mode: 'regular', payment: { status: 'settled', amount: 35000 }, pkg: { id: 'session', physicalPrintsCount: 1 } });
-  const reprint = makeReprint(pairing, 's1', 2, 10000, 1000);
-  assert.deepEqual([reprint.method, reprint.amount, reprint.extraAmount, reprint.sessions, reprint.prints], ['qris', 10000, 10000, 0, 2]);
+  const sale = { sessionId: 's1', prints: 2, amount: 20000, at: 1000 };
+  const reprint = makeReprint(pairing, sale);
+  assert.deepEqual([reprint.method, reprint.amount, reprint.extraAmount, reprint.sessions, reprint.prints, reprint.extraPrints], ['qris', 20000, 20000, 0, 2, 2]);
   assert.equal(newTransactionId(session), 'tx_s1');
   assert.equal(newTransactionId(reprint), 'tx_s1_rs');
-  assert.notEqual(newTransactionId(makeReprint(pairing, 's1', 2, 10000, 1001)), newTransactionId(reprint));
+  assert.notEqual(newTransactionId(makeReprint(pairing, { ...sale, at: 1001 })), newTransactionId(reprint));
+  const cash = makeReprint(pairing, sale, { staffId: 'rina' });
+  assert.deepEqual([cash.method, cash.staffId, cash.amount], ['cash', 'rina', 20000]);
+});
+
+test('cash names the User who took it, and its session has no discount', () => {
+  const pairing = { boothId: 'b1', ownerId: 'o1', outletId: 'x1' };
+  const cash = makeTransaction({ pairing, sessionId: 's1', mode: 'regular', payment: { method: 'cash', status: 'settled', amount: 50000 }, gross: 50000, staffId: 'rina' });
+  assert.deepEqual([cash.method, cash.amount, cash.discount, cash.staffId], ['cash', 50000, 0, 'rina']);
+});
+
+test('a price typed later is a session of its own record, one per session', () => {
+  const pairing = { boothId: 'b1', ownerId: 'o1', outletId: 'x1' };
+  const late = makeLatePrice(pairing, { sessionId: 's1', prints: 2, amount: 50000, at: 1000 }, { staffId: 'rina' });
+  assert.deepEqual([late.method, late.amount, late.sessions, late.prints, late.extraAmount, late.staffId, late.late], ['cash', 50000, 1, 2, 0, 'rina', true]);
+  assert.equal(newTransactionId(late), 'tx_s1_price');
+  // The cloud refuses fields that are undefined.
+  assert.equal('staffId' in makeLatePrice(pairing, { sessionId: 's1', prints: 2, amount: 50000 }, {}), false);
 });

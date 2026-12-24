@@ -35,7 +35,7 @@ import { photoboothAudio } from '@/lib/audio';
 import type { SavedSession } from '@/lib/sessions';
 import { dayKey } from '@/lib/day';
 import { livePhotoRecorder } from '@/lib/livephoto';
-import { recordPrint } from '@/lib/booth/failedPrints';
+import { recordPrint } from '@/lib/booth/sessionNotes';
 import { printPicture, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
@@ -43,8 +43,8 @@ import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { useBoothHealth } from '@/lib/booth/useBoothHealth';
 import { useCameraExposure } from '@/lib/booth/useCameraExposure';
 import { useBoothUpdate } from '@/lib/booth/useBoothUpdate';
-import { boothPackages, needsPayment } from '@/lib/booth/pricing';
-import { freeSession, paidSession, printsNow, type Purchase } from '@/lib/booth/purchase';
+import { boothPackages, needsPayment, startPrice } from '@/lib/booth/pricing';
+import { freeSession, paidSession, printsNow, typedSession, type Purchase } from '@/lib/booth/purchase';
 import { firstStep, shotsAllowed, stepAfter, stepBefore } from '@/lib/booth/flow';
 import { makeTransaction, type Customer } from '@/lib/booth/transaction';
 import { countVoucherUse, flushUnsent, logBypass, logTransaction } from '@/lib/booth/repo';
@@ -57,6 +57,7 @@ import { SessionClock } from '@/components/ux/SessionClock';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { BoothPairingScreen } from '@/components/ux/BoothPairingScreen';
 import { StaffCorner, StaffPinPad, StaffMenu } from '@/components/ux/StaffAccess';
+import { PayStaff } from '@/components/ux/StaffPrice';
 import { StaffSessions } from '@/components/ux/StaffSessions';
 import { StaffSettings } from '@/components/ux/StaffSettings';
 
@@ -599,6 +600,14 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     else afterDetails();
   };
 
+  /** A Bypass and a voucher are noted at once; the sale itself when the session is done. */
+  const beginPaid = (bought: Purchase) => {
+    const { payment, pkg, staffId } = bought;
+    if (payment?.status === 'bypassed') void logBypass(makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id, by: staffId }));
+    if (payment?.voucherApplied) void countVoucherUse(pairing, payment.voucherApplied.code);
+    beginSession(bought);
+  };
+
   const afterDetails = () => {
     if (needsPayment(boothConfig.mode)) {
       setCurrentStep('PACKAGE_PAYMENT');
@@ -730,7 +739,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           console.warn('Print failed:', printed.reason);
           session.printStatus = 'failed';
         }
-        recordPrint(sessionId, printed.ok);
+        recordPrint(sessionId, printed.ok, prints);
       }
 
       setCurrentSession(session);
@@ -852,6 +861,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     setStickersBySlot({});
   };
 
+  const beforePayment = () => setCurrentStep(boothConfig.customerForm ? 'CUSTOMER_FORM' : 'WELCOME');
   const isAfterCamera = (step: 'FRAME_PICK' | 'PHOTO_PICK_SLOTS') => stepBefore(boothConfig.flow, step) === 'CAMERA_SESSION';
 
   // Per screen background and title set from the dashboard.
@@ -898,7 +908,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         />
       )}
       {staff === 'sessions' && (
-        <StaffSessions pairing={pairing} pin={boothConfig.pin} staff={ownerStaff} reloadStaff={reloadStaff} copies={boothConfig.printCopies} daemonUrl={boothConfig.daemonUrl} printer={boothConfig.printerName} onBack={() => setStaff('menu')} />
+        <StaffSessions pairing={pairing} config={boothConfig} staff={ownerStaff} reloadStaff={reloadStaff} onBack={() => setStaff('menu')} />
       )}
       {staff === 'settings' && (
         <StaffSettings config={boothConfig} update={boothSettings.update} exposure={cameraExposure} onBack={() => setStaff('menu')} />
@@ -911,7 +921,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           logoUrl={boothConfig.logoUrl || undefined}
           startLabel={boothConfig.startLabel || undefined}
           backgroundUrl={boothConfig.backgroundUrl || undefined}
-          price={needsPayment(boothConfig.mode) ? Math.min(...packages.map((p) => p.price)) : undefined}
+          price={startPrice(boothConfig, packages)}
           daemonUrl={operatorSettings.hardwareDaemonUrl || 'http://localhost:8000'}
           preferDslr={operatorSettings.useDslr !== false}
           cameraDeviceId={operatorSettings.cameraDeviceId}
@@ -1045,7 +1055,19 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         />
       )}
 
-      {currentStep === 'PACKAGE_PAYMENT' && (
+      {currentStep === 'PACKAGE_PAYMENT' && boothConfig.priceFrom === 'staff' && (
+        <PayStaff
+          language={guestLanguage}
+          pin={boothConfig.pin}
+          staff={ownerStaff}
+          reloadStaff={reloadStaff}
+          onPaid={(price, who) => beginPaid(typedSession(boothConfig, price, true, who?.userId))}
+          onSkip={(price, who) => beginPaid(typedSession(boothConfig, price, false, who?.userId))}
+          onBack={beforePayment}
+        />
+      )}
+
+      {currentStep === 'PACKAGE_PAYMENT' && boothConfig.priceFrom !== 'staff' && (
         <PackagePaymentModal
           language={guestLanguage}
           packages={packages}
@@ -1056,12 +1078,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           outletId={pairing.outletId}
           location={booth ? booth.location ?? '' : undefined}
           vouchers={ownerVouchers}
-          onBack={() => setCurrentStep(boothConfig.customerForm ? 'CUSTOMER_FORM' : 'WELCOME')}
-          onPaymentSuccess={(pkg, payment, extraPrints, staffId) => {
-            if (payment.status === 'bypassed') void logBypass(makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id, by: staffId }));
-            if (payment.voucherApplied) void countVoucherUse(pairing, payment.voucherApplied.code);
-            beginSession(paidSession(pkg, payment, extraPrints, boothConfig.extraPrintPrice, staffId));
-          }}
+          onBack={beforePayment}
+          onPaymentSuccess={(pkg, payment, extraPrints, staffId) => beginPaid(paidSession(pkg, payment, extraPrints, boothConfig.extraPrintPrice, staffId))}
         />
       )}
 

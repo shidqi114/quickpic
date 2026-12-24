@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { rupiah } from '@/lib/booth/pricing';
 import { welcomeStyleOf } from '@/lib/booth/welcomeStyles';
 import { LiveBackdrop } from '@/components/ui/LiveBackdrop';
 import type { WelcomeLanguage } from '@/types/photobooth';
@@ -18,7 +19,7 @@ export interface StartScreenProps {
   logoUrl?: string;
   startLabel?: string;
   backgroundUrl?: string;
-  /** Shown under the button in regular mode; omitted in event mode */
+  /** Shown under the button. 0 is free; left out where a User types the price. */
   price?: number;
   daemonUrl: string;
   preferDslr: boolean;
@@ -65,7 +66,6 @@ export function StartScreen(p: StartScreenProps) {
       : st.button === 'pill'
         ? 'bg-accent hover:bg-accent-press text-white rounded-full'
         : 'bg-accent hover:bg-accent-press text-white rounded';
-  const priceText = p.price ? `Rp ${p.price.toLocaleString('id-ID')}` : '';
   return (
     <div
       onClick={p.onStart}
@@ -133,7 +133,7 @@ export function StartScreen(p: StartScreenProps) {
             )}
           </button>
         )}
-        <span className="text-[18px] text-white/80 tabular-nums">{priceText ? copy.from(priceText) : copy.free}</span>
+        {p.price !== undefined && <span className="text-[18px] text-white/80 tabular-nums">{p.price ? copy.from(rupiah(p.price)) : copy.free}</span>}
         </div>
       </div>
 

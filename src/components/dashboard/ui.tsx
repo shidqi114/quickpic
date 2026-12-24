@@ -133,6 +133,16 @@ export function Segments<T extends string>({ label, value, options, onChange }: 
   );
 }
 
+/** A titled part of a long form, with its fields side by side. */
+export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-4 py-6 border-b border-paper-line last:border-b-0">
+      <h2 className={ui.heading}>{title}</h2>
+      <div className={ui.fields}>{children}</div>
+    </section>
+  );
+}
+
 export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="min-h-11 inline-flex items-center gap-3 text-[16px] cursor-pointer">

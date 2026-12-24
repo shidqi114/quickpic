@@ -91,7 +91,8 @@ export interface VoucherCode {
 }
 
 export interface PaymentDetails {
-  method: 'qris_midtrans' | 'qris_xendit' | 'cash_bypass';
+  /** 'cash': a User typed the price and took the money. */
+  method: 'qris_midtrans' | 'qris_xendit' | 'cash' | 'cash_bypass';
   amount: number;
   qrisPayloadString?: string;
   transactionId: string;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boothPackages } from '../src/lib/booth/pricing.ts';
-import { freeSession, paidSession, printsNow } from '../src/lib/booth/purchase.ts';
+import { freeSession, paidSession, printsNow, typedSession } from '../src/lib/booth/purchase.ts';
 import { DEFAULT_BOOTH_CONFIG } from '../src/lib/booth/settings.ts';
 import type { PaymentDetails } from '../src/types/photobooth.ts';
 
@@ -21,6 +21,14 @@ test('a bundle keeps count of its sessions, and prints the extra prints once', (
   assert.deepEqual([bought.gross, bought.sessionsLeft], [70000, 1]);
   assert.equal(printsNow(bought), 3);
   assert.equal(printsNow({ ...bought, recorded: true }), 2);
+});
+
+test('a price typed by a User is one session of any frame, paid in cash or skipped', () => {
+  const cash = typedSession({ ...config, pricingModel: 'category', categoryPrices: { strip: 30000 } }, 50000, true, 'rina');
+  assert.deepEqual([cash.payment?.method, cash.payment?.status, cash.payment?.amount, cash.gross, cash.staffId], ['cash', 'settled', 50000, 50000, 'rina']);
+  assert.deepEqual([cash.pkg.price, cash.pkg.category, cash.sessionsLeft, printsNow(cash)], [50000, undefined, 0, 2]);
+  const skipped = typedSession(config, 0, false);
+  assert.deepEqual([skipped.payment?.method, skipped.payment?.status, skipped.gross, skipped.staffId], ['cash_bypass', 'bypassed', 0, undefined]);
 });
 
 test('with printing off, nothing is sold or printed as a print', () => {

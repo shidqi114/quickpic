@@ -11,6 +11,14 @@ export interface UpdateEntry {
 
 export const UPDATES: UpdateEntry[] = [
   {
+    date: '2026-12-25',
+    title: { en: 'General price and cash', id: 'Harga umum dan tunai' },
+    body: {
+      en: 'Set one general price on the Photobox page and tick the photoboxes that use it. A photobox can also leave the price to staff: they type their PIN and what the guest paid, and Income counts it as cash. For a free session, staff can type a price later from Sessions. A reprint now costs the photobox’s extra print price for each print.',
+      id: 'Atur satu harga umum di halaman Photobox dan centang photobox yang memakainya. Harga juga bisa diketik staf: masukkan PIN dan jumlah yang dibayar tamu, lalu Pemasukan mencatatnya sebagai tunai. Untuk sesi gratis, staf bisa mengetik harganya belakangan dari Sessions. Cetak ulang kini memakai harga cetak tambahan photobox untuk tiap cetakan.',
+    },
+  },
+  {
     date: '2026-12-24',
     title: { en: 'Fixes on the photobox', id: 'Perbaikan di photobox' },
     body: {

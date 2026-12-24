@@ -7,10 +7,11 @@ import { useFeedback } from '@/components/dashboard/Feedback';
 import { SearchField } from '@/components/dashboard/fields';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { PairingDialog } from '@/components/dashboard/PairingDialog';
+import { usePriceText } from '@/components/dashboard/PriceFields';
 import { Ready, ui } from '@/components/dashboard/ui';
 import { boothProblems } from '@/lib/booth/health';
 import { boothStatus } from '@/lib/booth/pairing';
-import { rupiah } from '@/lib/booth/pricing';
+import { needsPayment, rupiah } from '@/lib/booth/pricing';
 import { toConfig } from '@/lib/booth/settings';
 import { createBooth, deleteBooth, listBooths, unpairBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { isOnline } from '@/lib/dashboard/stats';
@@ -76,9 +77,14 @@ export default function PhotoboxPage() {
         <div className="flex flex-wrap items-center gap-2">
           <SearchField value={query} onChange={setQuery} />
           {name === null ? (
-            <button type="button" onClick={() => setName('')} className={ui.primary}>
-              <Plus className="w-4 h-4" /> {t('photobox.add')}
-            </button>
+            <>
+              <DashLink href={dashboardHref('/photobox/price')} className={ui.second}>
+                {t('price.general')}
+              </DashLink>
+              <button type="button" onClick={() => setName('')} className={ui.primary}>
+                <Plus className="w-4 h-4" /> {t('photobox.add')}
+              </button>
+            </>
           ) : (
             <form
               className="flex flex-wrap gap-2"
@@ -149,6 +155,7 @@ export default function PhotoboxPage() {
 
 function Row({ booth, now, onPair, onUnpair, onDelete }: { booth: BoothRow; now: number; onPair: () => void; onUnpair: () => void; onDelete: () => void }) {
   const { t, locale } = useDashT();
+  const price = usePriceText();
   const config = toConfig(booth.fields);
   const status = boothStatus(booth);
   const paired = status === 'paired';
@@ -182,17 +189,9 @@ function Row({ booth, now, onPair, onUnpair, onDelete }: { booth: BoothRow; now:
         <div className="sm:hidden mt-1">{state}</div>
       </td>
       <td className={`${cell} ${fromMd} tabular-nums`}>
-        {config.mode === 'event' ? (
-          t('photobox.event')
-        ) : config.pricingModel === 'category' ? (
-          t('booth.modelCategory')
-        ) : (
-          <>
-            {rupiah(config.price)}
-            {config.bundlePrints > 0 && config.bundlePrice > 0 && (
-              <p className="text-[14px] text-muted">{t('photobox.bundle', { n: config.bundlePrints, price: rupiah(config.bundlePrice) })}</p>
-            )}
-          </>
+        {price.short(config)}
+        {needsPayment(config.mode) && config.priceFrom === 'own' && config.pricingModel === 'bundle' && config.bundlePrints > 0 && config.bundlePrice > 0 && (
+          <p className="text-[14px] text-muted">{t('photobox.bundle', { n: config.bundlePrints, price: rupiah(config.bundlePrice) })}</p>
         )}
       </td>
       <td className={`${cell} ${fromMd} tabular-nums`}>{config.frameIds.length || t('photobox.allFrames')}</td>

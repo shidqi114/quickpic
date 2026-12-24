@@ -2,10 +2,28 @@
  * Packages a guest can buy at a booth, built from the booth's synced pricing.
  * Pure module: unit tests import it directly.
  */
-import type { BoothConfig } from './settings.ts';
+import { PRICE_FIELDS, stampFields, toConfig, type BoothConfig } from './settings.ts';
 import type { PhotoboothPackage } from '../../types/photobooth.ts';
 
 export const rupiah = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
+
+export type Prices = Pick<BoothConfig, (typeof PRICE_FIELDS)[number]>;
+
+export const pricesIn = (c: Prices) => Object.fromEntries(PRICE_FIELDS.map((k) => [k, c[k]])) as unknown as Prices;
+
+/** The Owner's general price as it was saved, checked like a booth's settings. */
+export const toPrices = (saved: Partial<Prices> = {}): Prices => pricesIn(toConfig(stampFields(saved)));
+
+/**
+ * What a booth is set to when it follows the general price.
+ * Saving merges maps, so a category that only this booth had a price for is cleared with 0.
+ */
+export const followPrices = (general: Prices, booth?: Prices): Partial<BoothConfig> => ({
+  ...general,
+  categoryPrices: { ...Object.fromEntries(Object.keys(booth?.categoryPrices ?? {}).map((c) => [c, 0])), ...general.categoryPrices },
+  bundlePrice: 0,
+  priceFrom: 'general',
+});
 
 type Pricing = Pick<BoothConfig, 'price' | 'printCopies' | 'bundlePrints' | 'bundlePrice'> &
   Partial<Pick<BoothConfig, 'pricingModel' | 'bundle2Price' | 'bundle3Price' | 'categoryPrices' | 'printEnabled'>>;
@@ -48,3 +66,9 @@ export function paymentTotal(packagePrice: number, extraPrints: number, extraPri
 
 /** Event mode never charges; regular mode always shows the payment step. */
 export const needsPayment = (mode: BoothConfig['mode']) => mode === 'regular';
+
+/** The price on the start screen. 0 is free, and none is shown where a User types it. */
+export function startPrice({ mode, priceFrom }: Pick<BoothConfig, 'mode' | 'priceFrom'>, packages: PhotoboothPackage[]): number | undefined {
+  if (!needsPayment(mode)) return 0;
+  return priceFrom === 'staff' ? undefined : Math.min(...packages.map((p) => p.price));
+}

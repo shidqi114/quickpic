@@ -88,8 +88,8 @@ export function watchTransactions(ownerId: string, since: number, cb: (rows: Row
   return watchSince<Transaction>('transactions', 'at', ownerId, since, cb, onError);
 }
 
-/** Sessions where this User's PIN skipped the payment, newest first. */
-export async function listUserBypasses(ownerId: string, userId: string): Promise<Row<Transaction>[]> {
+/** Sales that carry this User's name: payments they skipped and cash they took, newest first. */
+export async function listUserSales(ownerId: string, userId: string): Promise<Row<Transaction>[]> {
   const mine: Where[] = [...ownedBy(ownerId), ['staffId', userId]];
   const cloud = await ownerStore().list<Transaction>('transactions', mine);
   return merge(await localStore().list<Transaction>('transactions', mine), cloud).sort((a, b) => b.at - a.at);

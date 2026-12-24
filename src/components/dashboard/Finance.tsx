@@ -4,15 +4,23 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { boothLocations, locationByBooth } from '@/lib/booth/templates';
 import type { Transaction } from '@/lib/booth/transaction';
 import { listBooths, type BoothRow } from '@/lib/dashboard/boothRepo';
-import { filterSales, parseFilter, rangeDays, type FinanceFilter, type Sale } from '@/lib/dashboard/finance';
+import { filterSales, joinLate, parseFilter, rangeDays, type FinanceFilter, type Sale } from '@/lib/dashboard/finance';
 import { listTransactions } from '@/lib/dashboard/records';
 import { useLoad } from '@/lib/dashboard/useLoad';
-import { useDashT } from '@/lib/dashStrings';
+import { useDashT, type DashKey } from '@/lib/dashStrings';
 import { startOfDay } from '@/lib/day';
 import { useDash } from './DashContext';
 import { PageHeader } from './PageHeader';
 import { RangePicker } from './RangePicker';
 import { Ready, Refresh, ui } from './ui';
+
+const METHOD: Record<Transaction['method'], DashKey> = { qris: 'fin.qris', cash: 'fin.cash', voucher: 'fin.voucherM', bypass: 'fin.bypassM', event: 'fin.events' };
+
+/** How a sale was paid, in words. */
+export function useMethodText() {
+  const { t } = useDashT();
+  return (s: Transaction) => (s.sessions ? t(METHOD[s.method]) : `${t(METHOD[s.method])}, ${t('fin.reprint')}`);
+}
 
 const FILTER_KEY = 'quickpic_finance_filter';
 const KEEP_MS = 5 * 60_000;
@@ -25,7 +33,7 @@ let kept: { ownerId: string; since: number; at: number; sales: Array<Transaction
 async function read(ownerId: string, since: number) {
   if (kept?.ownerId === ownerId && kept.since <= since && Date.now() - kept.at < KEEP_MS) return kept;
   const [sales, booths] = await Promise.all([listTransactions(ownerId, since), listBooths(ownerId)]);
-  kept = { ownerId, since, at: Date.now(), sales, booths };
+  kept = { ownerId, since, at: Date.now(), sales: joinLate(sales), booths };
   return kept;
 }
 

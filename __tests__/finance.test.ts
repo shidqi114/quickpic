@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { axisTicks, breakdown, DEFAULT_FILTER, filterSales, parseFilter, rangeDays, totals, trend, type Sale } from '../src/lib/dashboard/finance.ts';
+import { axisTicks, breakdown, DEFAULT_FILTER, filterSales, joinLate, parseFilter, rangeDays, totals, trend, type Sale } from '../src/lib/dashboard/finance.ts';
 
 const NOW = new Date(2026, 11, 15, 12).getTime();
 const at = (d: number, month = 11) => new Date(2026, month, d, 10).getTime();
@@ -27,6 +27,26 @@ test('paid, Bypass and free event sessions can each be left out', () => {
   const list = [sale({}), sale({ method: 'bypass', amount: 0 }), sale({ method: 'event', amount: 0 }), sale({ method: 'voucher', amount: 20000 })];
   const count = (part: object) => filterSales(list, { ...DEFAULT_FILTER, range: 'today', ...part }, NOW).length;
   assert.deepEqual([count({}), count({ paid: false }), count({ bypass: false }), count({ events: false })], [4, 2, 3, 3]);
+});
+
+test('cash is income like QRIS', () => {
+  const list = [sale({}), sale({ method: 'cash', amount: 50000, staffId: 'rina' })];
+  assert.equal(filterSales(list, { ...DEFAULT_FILTER, range: 'today', paid: false }, NOW).length, 0);
+  const t = totals(list);
+  assert.deepEqual([t.income, t.sessions, t.transactions], [85000, 2, 2]);
+});
+
+test('a price typed later takes the place of the free session, with its frame and guest', () => {
+  const free = sale({ id: 'tx_s', method: 'event', amount: 0, frameName: 'Gold', customer: { name: 'Sari', whatsapp: '62811' }, at: at(14) });
+  const late = sale({ id: 'tx_s_price', method: 'cash', amount: 50000, staffId: 'rina', late: true });
+  const other = sale({ id: 'tx_o', sessionId: 'o', method: 'event', amount: 0 });
+  const reprint = sale({ id: 'tx_s_1', amount: 10000, sessions: 0 });
+  const joined = joinLate([late, reprint, other, free]);
+  assert.deepEqual(joined.map((s) => s.id), ['tx_s_price', 'tx_s_1', 'tx_o']);
+  const [paid] = joined;
+  assert.deepEqual([paid.method, paid.amount, paid.at, paid.frameName, paid.customer?.name, paid.sessions], ['cash', 50000, at(15), 'Gold', 'Sari', 1]);
+  // The free record may be from before the chosen days.
+  assert.deepEqual(joinLate([late]), [late]);
 });
 
 test('filters by day, location and photobox', () => {

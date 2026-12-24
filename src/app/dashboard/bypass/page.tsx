@@ -10,10 +10,10 @@ import { Ready, ui } from '@/components/dashboard/ui';
 import type { BypassEntry } from '@/lib/booth/bypass';
 import { rupiah } from '@/lib/booth/pricing';
 import { listBooths } from '@/lib/dashboard/boothRepo';
-import { summarizeBypass, type BypassTotals } from '@/lib/dashboard/bypassSummary';
 import { rangeDays, type Range } from '@/lib/dashboard/finance';
 import { listBypassLog } from '@/lib/dashboard/records';
 import { useLoad } from '@/lib/dashboard/useLoad';
+import { totalsByUser, type UserTotal } from '@/lib/dashboard/userTotals';
 import { useDashT } from '@/lib/dashStrings';
 import { inDays, startOfDay } from '@/lib/day';
 import { galleryHref } from '@/lib/routes';
@@ -33,7 +33,6 @@ export default function BypassPage() {
 
   const names = new Map(booths.data?.map((b) => [b.id, b.name]));
   const shown = (log.data ?? []).filter((e) => (!boothId || e.boothId === boothId) && inDays(e.at, from, to));
-  const sum = summarizeBypass(shown);
   const who = (by: string | undefined) => by || t('bypass.pin');
 
   const entryColumns: Column<Entry>[] = [
@@ -57,7 +56,7 @@ export default function BypassPage() {
     { header: t('bypass.amount'), value: (e) => e.amount, money: true },
     { header: t('bypass.by'), value: (e) => who(e.by), width: 20 },
   ];
-  const userColumns: Column<BypassTotals['byUser'][number]>[] = [
+  const userColumns: Column<UserTotal>[] = [
     { header: t('bypass.by'), value: (u) => who(u.by) },
     { header: t('bypass.count'), value: (u) => u.count },
     { header: t('bypass.amount'), value: (u) => u.amount, money: true },
@@ -87,12 +86,12 @@ export default function BypassPage() {
             <>
               <Stats
                 items={[
-                  { label: t('bypass.totalSessions'), value: sum.count },
-                  { label: t('bypass.totalAmount'), value: rupiah(sum.amount) },
+                  { label: t('bypass.totalSessions'), value: shown.length },
+                  { label: t('bypass.totalAmount'), value: rupiah(shown.reduce((n, e) => n + e.amount, 0)) },
                 ]}
               />
               <h2 className={`mt-8 ${ui.heading}`}>{t('bypass.byStaff')}</h2>
-              <DataTable className="mt-2 max-w-xl" columns={userColumns} rows={sum.byUser} rowKey={(u) => u.by} />
+              <DataTable className="mt-2 max-w-xl" columns={userColumns} rows={totalsByUser(shown)} rowKey={(u) => u.by} />
               <DataTable className="mt-8" columns={entryColumns} rows={shown} rowKey={(e) => e.id} />
             </>
           )

@@ -5,7 +5,7 @@ import { ArrowLeft, Minus, Plus, Loader2 } from 'lucide-react';
 import { LiveBackdrop } from '@/components/ui/LiveBackdrop';
 import type { BoothConfig, BoothField } from '@/lib/booth/settings';
 import { fetchPrinterStatus, printTestSheet, type PrinterState, type PrinterStatus } from '@/lib/hardware/daemon-client';
-import { printFailureText } from '@/lib/booth/failedPrints';
+import { printFailureText } from '@/lib/booth/sessionNotes';
 import { EXPOSURE_KEYS, exposureLabel, NO_EXPOSURE, optionsFor, type CameraExposure } from '@/lib/hardware/exposure';
 
 type Tab = 'session' | 'camera' | 'printer';

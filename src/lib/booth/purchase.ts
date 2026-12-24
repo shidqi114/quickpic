@@ -12,7 +12,7 @@ export interface Purchase {
   extraPrints: number;
   /** Price before the voucher. */
   gross: number;
-  /** The User who skipped the payment. */
+  /** The User who skipped the payment, or typed the price. */
   staffId?: string;
   /** Sessions of the package that are still to come. */
   sessionsLeft: number;
@@ -39,6 +39,18 @@ export const paidSession = (pkg: PhotoboothPackage, payment: PaymentDetails, ext
   sessionsLeft: sessionsIn(pkg) - 1,
   recorded: false,
 });
+
+export const newPaymentId = () => `TRX_${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+
+/** One session at the price a User typed: cash they took, or a Bypass. */
+export const typedSession = (c: Parameters<typeof oneSession>[0], price: number, paid: boolean, staffId?: string): Purchase =>
+  paidSession(
+    oneSession({ ...c, price }),
+    { method: paid ? 'cash' : 'cash_bypass', amount: price, transactionId: `CASH_${newPaymentId()}`, status: paid ? 'settled' : 'bypassed' },
+    0,
+    0,
+    staffId
+  );
 
 /** Prints of the session at hand. Extra prints are bought once, so they come with the first session. */
 export const printsNow = (p: Purchase) => p.pkg.physicalPrintsCount + (p.recorded ? 0 : p.extraPrints);

@@ -22,7 +22,10 @@ export interface BoothConfig {
   daemonUrl: string;
   activeEventId: string;
   mode: 'event' | 'regular';
+  /** 'general': the Owner's general price, copied here. 'staff': the booth shows none, a User types it for each guest. */
+  priceFrom: 'general' | 'own' | 'staff';
   price: number;
+  /** One more print, bought with the session or as a Reprint. */
   extraPrintPrice: number;
   /** A second package: this many prints for bundlePrice. 0 turns it off. */
   bundlePrints: number;
@@ -92,6 +95,7 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   daemonUrl: 'http://localhost:8000',
   activeEventId: '',
   mode: 'event',
+  priceFrom: 'general',
   price: 35000,
   extraPrintPrice: 10000,
   bundlePrints: 0,
@@ -131,6 +135,11 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
 };
 
 export type BoothField = keyof BoothConfig;
+
+/** The settings that make up a price list. */
+export const PRICE_FIELDS = ['pricingModel', 'price', 'bundle2Price', 'bundle3Price', 'categoryPrices', 'extraPrintPrice'] as const satisfies readonly BoothField[];
+export const MAX_PRICE = 10_000_000;
+
 export interface Stamped {
   v: unknown;
   at: number;
@@ -212,13 +221,16 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.reviewSeconds = clampInt(c.reviewSeconds, 0, 15, DEFAULT_BOOTH_CONFIG.reviewSeconds);
   c.printCopies = clampInt(c.printCopies, 1, 10, 1);
   c.printerName = c.printerName.slice(0, 220);
-  c.price = clampInt(c.price, 0, 10_000_000, DEFAULT_BOOTH_CONFIG.price);
-  c.extraPrintPrice = clampInt(c.extraPrintPrice, 0, 10_000_000, DEFAULT_BOOTH_CONFIG.extraPrintPrice);
+  if (!['general', 'own', 'staff'].includes(c.priceFrom)) c.priceFrom = 'general';
+  // A price saved before there was a general one stays the booth's own.
+  if (!map.priceFrom && [...PRICE_FIELDS, 'bundlePrice'].some((k) => map[k])) c.priceFrom = 'own';
+  c.price = clampInt(c.price, 0, MAX_PRICE, DEFAULT_BOOTH_CONFIG.price);
+  c.extraPrintPrice = clampInt(c.extraPrintPrice, 0, MAX_PRICE, DEFAULT_BOOTH_CONFIG.extraPrintPrice);
   c.bundlePrints = clampInt(c.bundlePrints, 0, 10, 0);
-  c.bundlePrice = clampInt(c.bundlePrice, 0, 10_000_000, 0);
+  c.bundlePrice = clampInt(c.bundlePrice, 0, MAX_PRICE, 0);
   c.retentionDays = clampInt(c.retentionDays, 1, 90, DEFAULT_BOOTH_CONFIG.retentionDays);
-  c.bundle2Price = clampInt(c.bundle2Price, 0, 10_000_000, 0);
-  c.bundle3Price = clampInt(c.bundle3Price, 0, 10_000_000, 0);
+  c.bundle2Price = clampInt(c.bundle2Price, 0, MAX_PRICE, 0);
+  c.bundle3Price = clampInt(c.bundle3Price, 0, MAX_PRICE, 0);
   c.unlimitedMax = clampInt(c.unlimitedMax, 2, 50, DEFAULT_BOOTH_CONFIG.unlimitedMax);
   if (c.pricingModel !== 'category') c.pricingModel = 'bundle';
   if (!['photo_first', 'frame_first', 'unlimited'].includes(c.flow)) c.flow = 'photo_first';

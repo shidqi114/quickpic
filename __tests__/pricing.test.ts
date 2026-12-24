@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { boothPackages, paymentTotal, needsPayment } from '../src/lib/booth/pricing.ts';
-import { DEFAULT_BOOTH_CONFIG, toConfig, setField } from '../src/lib/booth/settings.ts';
+import { boothPackages, followPrices, needsPayment, paymentTotal, pricesIn, startPrice, toPrices } from '../src/lib/booth/pricing.ts';
+import { DEFAULT_BOOTH_CONFIG, mergeFields, setField, stampFields, toConfig } from '../src/lib/booth/settings.ts';
 import { makeBypassEntry } from '../src/lib/booth/bypass.ts';
 
 describe('booth pricing', () => {
@@ -30,6 +30,35 @@ describe('booth pricing', () => {
   it('totals extra prints at the booth rate', () => {
     assert.equal(paymentTotal(35000, 2, 10000), 55000);
     assert.equal(paymentTotal(35000, -3, 10000), 35000);
+  });
+
+  it('shows the lowest price on the start screen, 0 for free, and none where a User types it', () => {
+    const shown = (change: object) => {
+      const c = { ...DEFAULT_BOOTH_CONFIG, ...change };
+      return startPrice(c, boothPackages(c));
+    };
+    assert.equal(shown({ mode: 'event' }), 0);
+    assert.equal(shown({ mode: 'event', priceFrom: 'staff' }), 0);
+    assert.equal(shown({ mode: 'regular', price: 40000, bundle2Price: 30000 }), 30000);
+    assert.equal(shown({ mode: 'regular', priceFrom: 'staff' }), undefined);
+  });
+
+  it('reads a saved general price like settings, and fills what is missing', () => {
+    assert.deepEqual(toPrices(), pricesIn(DEFAULT_BOOTH_CONFIG));
+    const p = toPrices({ price: -5, bundle2Price: 60000.4, categoryPrices: { strip: 30000, bad: 'x' as never } });
+    assert.deepEqual([p.price, p.bundle2Price, p.extraPrintPrice, p.categoryPrices], [0, 60000, 10000, { strip: 30000 }]);
+  });
+
+  it('a booth that follows the general price sells nothing of its own any more', () => {
+    const own = stampFields({ mode: 'regular', price: 40000, bundlePrints: 4, bundlePrice: 90000, printEnabled: true, pricingModel: 'category', categoryPrices: { Wedding: 80000, strip: 20000 } }, {}, 1);
+    const general = toPrices({ pricingModel: 'category', categoryPrices: { strip: 30000 } });
+    const edit = stampFields(followPrices(general, toConfig(own)), own, 2);
+    const now = toConfig(mergeFields(own, edit));
+    assert.equal(now.priceFrom, 'general');
+    assert.deepEqual(boothPackages(now).map((p) => [p.name, p.price]), [['strip', 30000]]);
+    assert.deepEqual(boothPackages({ ...now, pricingModel: 'bundle' }).map((p) => p.id), ['session']);
+    // Without a category price left over, the map says so with 0: saving never removes a key.
+    assert.deepEqual(now.categoryPrices, { Wedding: 0, strip: 30000 });
   });
 
   it('a payment skip logs the package', () => {

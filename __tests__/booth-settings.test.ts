@@ -33,6 +33,17 @@ describe('booth settings sync', () => {
     assert.equal(c.shotCount, 3);
   });
 
+  it('follows the general price, unless a price was saved before there was one', () => {
+    const from = (fields: object) => toConfig(stampFields(fields)).priceFrom;
+    assert.equal(from({}), 'general');
+    assert.equal(from({ mode: 'regular', printEnabled: true }), 'general');
+    assert.equal(from({ price: 40000 }), 'own');
+    assert.equal(from({ bundlePrice: 60000 }), 'own');
+    assert.equal(from({ price: 40000, priceFrom: 'general' }), 'general');
+    assert.equal(from({ price: 40000, priceFrom: 'staff' }), 'staff');
+    assert.equal(from({ price: 40000, priceFrom: 'free' }), 'general');
+  });
+
   it('ignores wrongly typed values and bad PINs', () => {
     const c = toConfig({ countdownSeconds: { v: 'ten', at: 1 }, pin: { v: '12', at: 1 } });
     assert.equal(c.countdownSeconds, DEFAULT_BOOTH_CONFIG.countdownSeconds);

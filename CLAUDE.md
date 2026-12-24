@@ -12,7 +12,7 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
 - **Physical Kiosk First:** Designed to run on physical touchscreen kiosks (encapsulated via Electron) paired with real hardware: Canon DSLR cameras (via Canon EDSDK) and DNP dye-sublimation photo printers (DNP DS-RX1HS, QW410, Citizen CY-02).
 - **Dual Operating Modes:**
   - **Event Mode:** Zero-paywall guest experience for private corporate events, weddings, and parties.
-  - **Regular Mode:** Monetized retail experience with simulated QRIS payment and a Bypass by staff PIN (the Owner sets the PIN; none by default).
+  - **Regular Mode:** Monetized retail experience with simulated QRIS payment, or a price typed by a User who takes cash. A Bypass needs a staff PIN (the Owner sets the PIN; none by default).
 - **Resilient Offline Architecture:** If venue Wi-Fi drops, kiosks buffer sessions and configuration locally in `LocalStorage` without interrupting paying customers.
 
 ---
@@ -39,6 +39,7 @@ Every document carries the `ownerId` of the Owner it belongs to. Words such as O
 | Collection | Holds |
 |---|---|
 | `users/{uid}` | Dashboard accounts. A User has the `ownerId` and Role of their Owner's team. |
+| `users/{uid}/outlets/main` | The general price (`prices`), copied to the photoboxes that follow it. |
 | `users/{uid}/outlets/{outletId}/events/{eventId}` | Templates: the look and mode a photobox can run. |
 | `invites`, `roles` | Invited emails; Roles and the pages they open. |
 | `staff`, `staffPins` | Users as booths know them (hashed PIN); the PIN itself, for the Owner and admins. |
@@ -53,6 +54,7 @@ Browser storage:
 - `quickpic_booth_pairing`, `quickpic_booth_fields_{boothId}`: which photobox this computer is, and its settings.
 - `quickpic_{frames|filters|vouchers|…}_{ownerId}`: a booth's copy for starting offline.
 - `quickpic_upload_queue`, `quickpic_failed_prints`: work a booth still has to finish.
+- `quickpic_late_prices`: prices typed after a free session, so each session gets one.
 
 ---
 
@@ -64,7 +66,7 @@ The kiosk is [`src/app/booth/page.tsx`](src/app/booth/page.tsx). A computer that
 flowchart TD
     WELCOME["WELCOME\n(start screen)"] --> FORM["CUSTOMER_FORM\n(name and WhatsApp, when switched on)"]
     FORM --> MODE{"Mode === 'regular'?"}
-    MODE -- Yes --> PAY["PACKAGE_PAYMENT\n(simulated QRIS, voucher or staff PIN)"]
+    MODE -- Yes --> PAY["PACKAGE_PAYMENT\n(simulated QRIS, voucher or staff PIN,\nor cash typed by a User)"]
     MODE -- No --> CAPTURE["CAMERA_SESSION"]
     PAY --> CAPTURE
     CAPTURE --> FRAME["FRAME_PICK"]

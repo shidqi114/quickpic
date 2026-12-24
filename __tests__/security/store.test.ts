@@ -21,7 +21,8 @@ before(async () => {
 });
 after(async () => env.cleanup());
 beforeEach(async () => {
-  await env.clearFirestore();
+  // The emulator may refuse this once while a stream of the test before is still closing.
+  await env.clearFirestore().catch(() => env.clearFirestore());
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), PATH), BOOTH);
     await setDoc(doc(ctx.firestore(), 'devices/devA'), { boothId: 'boothA', ownerId: 'ownerA', outletId: 'o', pairCode: '1', pairedAt: 1 });

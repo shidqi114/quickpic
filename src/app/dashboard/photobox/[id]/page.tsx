@@ -15,7 +15,7 @@ import { listFrames } from '@/lib/booth/frameRepo';
 import { toConfig } from '@/lib/booth/settings';
 import { boothLocations, mergeTemplates } from '@/lib/booth/templates';
 import { FRAME_TEMPLATES } from '@/lib/constants';
-import { deleteTemplate, listBooths, listTemplates, saveTemplate, updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
+import { deleteTemplate, generalPrices, listBooths, listTemplates, saveTemplate, updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import type { OutletEvent } from '@/types/photobooth';
@@ -28,8 +28,8 @@ export default function BoothEditPage({ params }: { params: Promise<{ id: string
   const setup = useLoad(
     useCallback(async () => {
       const booths = await listBooths(ownerId);
-      const [templates, frames, filters] = await Promise.all([listTemplates(ownerId, booths), listFrames(ownerId), listFilters(ownerId)]);
-      return { booths, templates, frames: mergeFrames(FRAME_TEMPLATES, frames), filters: allFilters(filters) };
+      const [general, templates, frames, filters] = await Promise.all([generalPrices(ownerId), listTemplates(ownerId, booths), listFrames(ownerId), listFilters(ownerId)]);
+      return { booths, general, templates, frames: mergeFrames(FRAME_TEMPLATES, frames), filters: allFilters(filters) };
     }, [ownerId])
   );
   const booths = setup.data?.booths ?? [];
@@ -57,9 +57,9 @@ export default function BoothEditPage({ params }: { params: Promise<{ id: string
     <>
       <PageHeader back="/photobox" title={booth?.name ?? t('photobox.title')} />
       <Ready of={setup}>
-        {({ templates, frames, filters }) =>
+        {({ general, templates, frames, filters }) =>
           booth ? (
-            <BoothEditor booth={booth} locations={boothLocations(booths)} templates={templates} frames={frames} filters={filters} onSaved={(row) => show([row])}>
+            <BoothEditor booth={booth} general={general} locations={boothLocations(booths)} templates={templates} frames={frames} filters={filters} onSaved={(row) => show([row])}>
               <TemplateList templates={templates} frames={frames} filters={filters} inUse={(e) => running(e).length} onSave={save} onDelete={(e) => void remove(e)} />
             </BoothEditor>
           ) : (

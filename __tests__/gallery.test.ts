@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summarizeBypass } from '../src/lib/dashboard/bypassSummary.ts';
+import { totalsByUser } from '../src/lib/dashboard/userTotals.ts';
 import { dayCounts, eventShareHref, extOf, filterSessions, groupByDay, monthGrid, sessionAssets, smallPicture } from '../src/lib/dashboard/gallery.ts';
 import { dayKey } from '../src/lib/day.ts';
 import { crc32, zipStore } from '../src/lib/zip.ts';
@@ -85,9 +85,7 @@ test('consent filter keeps only sessions that agreed', () => {
   assert.equal(eventShareHref('https://x.test', 'o 1', 'gala-2026'), 'https://x.test/e/o%201/gala-2026');
 });
 
-test('bypass totals per user, biggest first', () => {
-  const t = summarizeBypass([{ amount: 35000, by: 'rina' }, { amount: 35000, by: 'dewa' }, { amount: 70000, by: 'rina' }, { amount: 10000 }]);
-  assert.equal(t.count, 4);
-  assert.equal(t.amount, 150000);
-  assert.deepEqual(t.byUser.map((u) => [u.by, u.count, u.amount]), [['rina', 2, 105000], ['dewa', 1, 35000], ['', 1, 10000]]);
+test('totals per user, biggest first', () => {
+  const users = totalsByUser([{ amount: 35000, by: 'rina' }, { amount: 35000, by: 'dewa' }, { amount: 70000, by: 'rina' }, { amount: 10000 }]);
+  assert.deepEqual(users.map((u) => [u.by, u.count, u.amount]), [['rina', 2, 105000], ['dewa', 1, 35000], ['', 1, 10000]]);
 });

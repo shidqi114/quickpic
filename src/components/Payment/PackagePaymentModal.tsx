@@ -8,6 +8,7 @@ import { generateDynamicQRIS } from '@/lib/payments';
 import { categoryName } from '@/lib/booth/frames';
 import { checkVoucher, discountFor } from '@/lib/booth/vouchers';
 import { paymentTotal, rupiah, sessionsIn } from '@/lib/booth/pricing';
+import { newPaymentId } from '@/lib/booth/purchase';
 import { StaffPinPad } from '@/components/ux/StaffAccess';
 import type { WelcomeLanguage } from '@/types/photobooth';
 
@@ -83,8 +84,6 @@ const COPY: Record<WelcomeLanguage, {
   },
 };
 
-const newTransactionId = () => 'TRX_' + crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
-
 /** Loaded for one guest at a time: a voucher or extra print must not reach the next one. */
 export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   language = 'en',
@@ -107,7 +106,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   const [appliedVoucher, setAppliedVoucher] = useState<VoucherCode | null>(null);
   const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
   // The QR shown and the payment sent on confirm carry the same ID.
-  const [transactionId] = useState(newTransactionId);
+  const [transactionId] = useState(newPaymentId);
 
   const [isStaffPinOpen, setIsStaffPinOpen] = useState(false);
 
@@ -281,7 +280,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
         </aside>
 
         {isStaffPinOpen && (
-          <StaffPinPad pin={pin} staff={staff} reloadStaff={reloadStaff} needBypass onSuccess={handleStaffBypassSubmit} onCancel={() => setIsStaffPinOpen(false)} />
+          <StaffPinPad language={language} pin={pin} staff={staff} reloadStaff={reloadStaff} needBypass onSuccess={handleStaffBypassSubmit} onCancel={() => setIsStaffPinOpen(false)} />
         )}
       </div>
     </div>

@@ -197,6 +197,24 @@ describe('forged records (H5)', () => {
   });
 });
 
+describe('prices', () => {
+  const main = 'users/ownerA/outlets/main';
+  it('lets the Owner and admins set the general price', async () => {
+    await ok(setDoc(doc(owner('ownerA'), main), { prices: { price: 1 } }, { merge: true }));
+    await ok(setDoc(doc(person('adminA'), main), { prices: { price: 2 } }, { merge: true }));
+    await ok(getDoc(doc(person('staffA'), main)));
+  });
+  it('refuses Staff, another Owner and a booth', async () => {
+    for (const db of [person('staffA'), owner('ownerB'), device('devA'), nobody()]) await no(setDoc(doc(db, main), { prices: { price: 1 } }, { merge: true }));
+    await no(getDoc(doc(owner('ownerB'), main)));
+  });
+  it('takes the price of a session once', async () => {
+    const price = doc(device('devA'), 'transactions/tx_s1_price');
+    await ok(setDoc(price, { ownerId: 'ownerA', amount: 50000 }));
+    await no(setDoc(price, { ownerId: 'ownerA', amount: 1000 }));
+  });
+});
+
 describe('old collections (M1, M4)', () => {
   it('refuses legacy outlets, events and telemetry', async () => {
     await no(setDoc(doc(owner('ownerA'), 'outlets/x'), { a: 1 }));

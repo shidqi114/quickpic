@@ -1,22 +1,34 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Delete, Settings, Images, Download, LogOut, X, RefreshCw, Loader2 } from 'lucide-react';
+import { Settings, Images, Download, LogOut, X, RefreshCw, Loader2 } from 'lucide-react';
 import { electron, type UpdateCheck } from '@/lib/booth/electron';
 import { NO_LOCK, afterMiss, lockedFor, readLock, writeLock } from '@/lib/booth/pinLock';
 import { checkPin, PIN_LENGTH, type StaffMember } from '@/lib/booth/staff';
 import { useDigitKeys } from '@/lib/booth/useDigitKeys';
-
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
+import type { WelcomeLanguage } from '@/types/photobooth';
+import { KeyPad, PadScreen } from './KeyPad';
 
 /** Longest wait for the Users list after a miss. */
 const RELOAD_MS = 5000;
 
-const NOTES = {
-  wrong: 'Wrong PIN.',
-  noBypass: "This PIN can't skip payment.",
-  noUsers: 'No PIN yet. Set one in the dashboard, under Users.',
-  offline: "Can't load PINs. Check the internet.",
+const COPY = {
+  en: {
+    title: 'Staff PIN',
+    locked: (s: number) => `Locked. Try again in ${s}s.`,
+    wrong: 'Wrong PIN.',
+    noBypass: "This PIN can't skip payment.",
+    noUsers: 'No PIN yet. Set one in the dashboard, under Users.',
+    offline: "Can't load PINs. Check the internet.",
+  },
+  id: {
+    title: 'PIN staf',
+    locked: (s: number) => `Terkunci. Coba lagi dalam ${s} detik.`,
+    wrong: 'PIN salah.',
+    noBypass: 'PIN ini tidak bisa melewati pembayaran.',
+    noUsers: 'Belum ada PIN. Atur di dashboard, menu Pengguna.',
+    offline: 'PIN gagal dimuat. Periksa internet.',
+  },
 };
 
 /** Invisible top-left target that opens the staff PIN. */
@@ -30,6 +42,7 @@ export function StaffCorner({ onOpen }: { onOpen: () => void }) {
  * After a miss the Users are read once more, so a PIN set a moment ago works.
  */
 export function StaffPinPad({
+  language = 'en',
   pin: boothPin,
   staff = [],
   reloadStaff,
@@ -37,6 +50,7 @@ export function StaffPinPad({
   onSuccess,
   onCancel,
 }: {
+  language?: WelcomeLanguage;
   pin: string;
   staff?: StaffMember[];
   reloadStaff: () => Promise<StaffMember[] | null>;
@@ -44,6 +58,7 @@ export function StaffPinPad({
   onSuccess: (who: StaffMember | null) => void;
   onCancel: () => void;
 }) {
+  const copy = COPY[language];
   const length = staff.length > 0 ? PIN_LENGTH : boothPin.length || PIN_LENGTH;
   const [entry, setEntryState] = useState('');
   const [wrong, setWrong] = useState(0);
@@ -95,7 +110,7 @@ export function StaffPinPad({
         writeLock(lock);
         setWait(lockedFor(lock));
       }
-      setNote(NOTES[res.reason]);
+      setNote(copy[res.reason]);
       setWrong((w) => w + 1);
       setTimeout(() => {
         setEntry('');
@@ -106,36 +121,16 @@ export function StaffPinPad({
   useDigitKeys(press);
 
   return (
-    <div className="fixed inset-0 z-[100] bg-stage/95 text-stage-ink font-display flex flex-col items-center justify-center gap-8 select-none">
-      <button type="button" onClick={onCancel} aria-label="Close" className="absolute top-6 right-6 w-12 h-12 rounded border border-stage-line flex items-center justify-center cursor-pointer hover:bg-stage-2">
-        <X className="w-6 h-6" />
-      </button>
-      <h2 className="text-[28px] font-semibold">Staff PIN</h2>
-      {wait > 0 && <p className="text-[16px] text-negative" role="alert">Locked. Try again in {wait}s.</p>}
+    <PadScreen title={copy.title} onClose={onCancel}>
+      {wait > 0 && <p className="text-[16px] text-negative" role="alert">{copy.locked(wait)}</p>}
       {!wait && note && <p className="text-[16px] text-negative" role="alert">{note}</p>}
       <div key={wrong} className={`flex gap-4 ${wrong ? 'animate-shake' : ''}`} aria-label="PIN">
         {Array.from({ length }, (_, i) => (
           <span key={i} className={`w-4 h-4 rounded-full ${i < entry.length ? (wrong && entry.length === length ? 'bg-negative' : 'bg-stage-ink') : 'border border-stage-muted'}`} />
         ))}
       </div>
-      <div className="grid grid-cols-3 gap-3">
-        {KEYS.map((k, i) =>
-          k === '' ? (
-            <span key={i} />
-          ) : (
-            <button
-              key={i}
-              type="button"
-              onClick={() => press(k)}
-              aria-label={k === 'del' ? 'Delete' : k}
-              className="w-24 h-[64px] rounded bg-stage-2 hover:bg-stage-3 border border-stage-line text-[24px] font-medium flex items-center justify-center cursor-pointer"
-            >
-              {k === 'del' ? <Delete className="w-6 h-6" /> : k}
-            </button>
-          )
-        )}
-      </div>
-    </div>
+      <KeyPad onPress={press} />
+    </PadScreen>
   );
 }
 

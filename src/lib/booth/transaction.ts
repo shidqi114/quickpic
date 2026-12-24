@@ -1,9 +1,11 @@
 /**
- * One record per finished session and per paid Reprint, written by the booth. The money pages read these.
+ * One record per finished session, per paid Reprint and per price typed later, written by the booth.
+ * The money pages read these.
  * Pure module: unit tests import it directly.
  */
 
-export type TxMethod = 'qris' | 'voucher' | 'bypass' | 'event';
+/** 'cash' is a price that a User typed and took themselves. */
+export type TxMethod = 'qris' | 'cash' | 'voucher' | 'bypass' | 'event';
 
 export interface Customer {
   name?: string;
@@ -29,8 +31,10 @@ export interface Transaction {
   extraPrints: number;
   /** Rupiah of the amount that came from extra prints. */
   extraAmount: number;
-  /** Staff member who skipped the payment, on a bypass. */
+  /** The User who skipped the payment, or took the cash. */
   staffId?: string;
+  /** A price typed after the session, which has a free record of its own. */
+  late?: boolean;
   customer?: Customer;
   consent?: boolean;
 }
@@ -40,7 +44,7 @@ export interface TxInput {
   sessionId: string;
   at?: number;
   mode: 'event' | 'regular';
-  payment?: { status: 'pending' | 'settled' | 'bypassed'; amount: number; voucherApplied?: { code: string } | null } | null;
+  payment?: { method?: string; status: 'pending' | 'settled' | 'bypassed'; amount: number; voucherApplied?: { code: string } | null } | null;
   /** Full price before any voucher. */
   gross?: number;
   frame?: { id: string; name: string };
@@ -55,6 +59,7 @@ export interface TxInput {
 export function txMethod(i: Pick<TxInput, 'mode' | 'payment'>): TxMethod {
   if (i.mode !== 'regular') return 'event';
   if (i.payment?.status === 'bypassed') return 'bypass';
+  if (i.payment?.method === 'cash') return 'cash';
   if (i.payment?.voucherApplied) return 'voucher';
   return 'qris';
 }
@@ -83,30 +88,52 @@ export function makeTransaction(i: TxInput): Transaction {
     tx.frameName = i.frame.name;
   }
   if (i.pkg) tx.packageId = i.pkg.id;
-  if (method === 'bypass' && i.staffId) tx.staffId = i.staffId;
+  if ((method === 'bypass' || method === 'cash') && i.staffId) tx.staffId = i.staffId;
   if (i.customer?.whatsapp) tx.customer = i.customer;
   if (i.consent !== undefined) tx.consent = i.consent;
   return tx;
 }
 
-/** A Reprint the guest paid for: money and prints, but no new session. */
-export const makeReprint = (pairing: TxInput['pairing'], sessionId: string, prints: number, price: number, at = Date.now()): Transaction => ({
-  boothId: pairing.boothId,
-  ownerId: pairing.ownerId,
-  outletId: pairing.outletId,
-  sessionId,
-  at,
-  method: 'qris',
-  amount: price,
-  discount: 0,
+interface LaterSale {
+  sessionId: string;
+  prints: number;
+  amount: number;
+  at?: number;
+}
+
+const later = ({ boothId, ownerId, outletId }: TxInput['pairing'], { sessionId, prints, amount, at = Date.now() }: LaterSale) => ({ boothId, ownerId, outletId, sessionId, at, amount, discount: 0, prints });
+
+/** Who took the cash. The booth's own PIN names nobody. */
+export interface Cash {
+  staffId?: string;
+}
+
+const inCash = ({ staffId }: Cash) => ({ method: 'cash' as const, ...(staffId ? { staffId } : {}) });
+
+/** A Reprint the guest paid for, by QRIS or in cash: money and prints, but no new session. */
+export const makeReprint = (pairing: TxInput['pairing'], sale: LaterSale, cash?: Cash): Transaction => ({
+  ...later(pairing, sale),
+  ...(cash ? inCash(cash) : { method: 'qris' }),
   sessions: 0,
-  prints,
-  extraPrints: prints,
-  extraAmount: price,
+  extraPrints: sale.prints,
+  extraAmount: sale.amount,
 });
 
-/** A session is sold once, and can be reprinted any number of times. */
-export const newTransactionId = (tx: Pick<Transaction, 'sessionId' | 'sessions' | 'at'>) => `tx_${tx.sessionId}${tx.sessions ? '' : `_${tx.at.toString(36)}`}`;
+/** What a guest paid for a session that was recorded as free. */
+export const makeLatePrice = (pairing: TxInput['pairing'], sale: LaterSale, cash: Cash): Transaction => ({
+  ...later(pairing, sale),
+  ...inCash(cash),
+  sessions: 1,
+  extraPrints: 0,
+  extraAmount: 0,
+  late: true,
+});
+
+/** A session is sold once and gets one price later at most, but can be reprinted any number of times. */
+export function newTransactionId({ sessionId, sessions, at, late }: Pick<Transaction, 'sessionId' | 'sessions' | 'at' | 'late'>) {
+  if (late) return `tx_${sessionId}_price`;
+  return sessions ? `tx_${sessionId}` : `tx_${sessionId}_${at.toString(36)}`;
+}
 
 /** WhatsApp numbers: digits with an optional leading +, 8 to 15 digits. */
 export function cleanWhatsapp(raw: string): string | null {

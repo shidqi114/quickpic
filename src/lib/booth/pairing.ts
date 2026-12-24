@@ -2,6 +2,7 @@
 
 import type { BoothHealth } from './health.ts';
 import type { CameraExposure } from '../hardware/exposure.ts';
+import type { FieldMap } from './settings.ts';
 
 export const PAIRING_TTL_MS = 15 * 60 * 1000;
 const ID_ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -46,7 +47,7 @@ export interface BoothDoc {
   pairedAt?: number;
   unpairedAt?: number;
   lastSeenAt?: number;
-  fields?: Record<string, { v: unknown; at: number }>;
+  fields?: FieldMap;
   /** What the booth's camera offers, reported by the booth for the dashboard. */
   camera?: CameraExposure & { at: number };
   /** Printer and waiting uploads, reported by the booth. */

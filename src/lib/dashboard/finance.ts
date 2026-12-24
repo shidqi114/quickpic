@@ -47,7 +47,14 @@ export function rangeDays({ range, from, to }: Range, now = Date.now()): { from:
   }
 }
 
-/** Paid sessions are QRIS or voucher. A Bypass and a free event session are kinds of their own. */
+/** A session whose price was typed later has two records: the free one and the price. They become one sale. */
+export function joinLate<T extends Transaction>(sales: T[]): T[] {
+  const late = new Set(sales.filter((s) => s.late).map((s) => s.sessionId));
+  const free = new Map(sales.filter((s) => s.method === 'event' && late.has(s.sessionId)).map((s) => [s.sessionId, s]));
+  return sales.flatMap((s) => (s.late ? [{ ...free.get(s.sessionId), ...s }] : free.get(s.sessionId) === s ? [] : [s]));
+}
+
+/** Paid sessions are QRIS, cash or voucher. A Bypass and a free event session are kinds of their own. */
 export function filterSales<T extends Sale>(sales: T[], f: FinanceFilter, now = Date.now()): T[] {
   const { from, to } = rangeDays(f, now);
   return sales.filter((s) => {
