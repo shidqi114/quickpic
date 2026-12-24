@@ -4,11 +4,12 @@ import React, { useState } from 'react';
 import { SocialConsent, WelcomeLanguage } from '@/types/photobooth';
 
 interface ConsentModalProps {
-  isOpen: boolean;
   language?: WelcomeLanguage;
   onConfirmConsent: (consent: SocialConsent) => void;
   /** The owner's own question, from the dashboard. */
   body?: string;
+  /** True when this session is printed. */
+  prints: boolean;
 }
 
 const COPY: Record<WelcomeLanguage, {
@@ -21,32 +22,31 @@ const COPY: Record<WelcomeLanguage, {
 }> = {
   en: {
     title: 'Share your photo?',
-    body: 'May we feature your photo on our Instagram and on the venue screen? Your prints go ahead either way.',
+    body: 'May we feature your photo on our Instagram and on the venue screen?',
     handlePlaceholder: 'Your @handle (optional, so we can tag you)',
     keep: 'Keep private',
     share: 'Yes, share it',
-    note: 'Your strips print either way.',
+    note: 'Your photos print either way.',
   },
   id: {
     title: 'Bagikan foto Anda?',
-    body: 'Boleh kami tampilkan foto Anda di Instagram kami dan di layar venue? Cetakan Anda tetap diproses.',
+    body: 'Boleh kami tampilkan foto Anda di Instagram kami dan di layar venue?',
     handlePlaceholder: 'Akun @Anda (opsional, agar kami bisa menandai)',
     keep: 'Simpan privat',
     share: 'Ya, bagikan',
-    note: 'Strip Anda tetap dicetak.',
+    note: 'Foto Anda tetap dicetak.',
   },
 };
 
+/** Loaded for one guest at a time, so the next one never sees this one's @handle. */
 export const ConsentModal: React.FC<ConsentModalProps> = ({
-  isOpen,
   language = 'en',
   onConfirmConsent,
   body,
+  prints,
 }) => {
   const [handle, setHandle] = useState('');
   const copy = COPY[language];
-
-  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-stage text-stage-ink font-display select-none flex items-center justify-center p-6">
@@ -83,7 +83,7 @@ export const ConsentModal: React.FC<ConsentModalProps> = ({
           </button>
         </div>
 
-        <p className="text-[16px] text-stage-muted">{copy.note}</p>
+        {prints && <p className="text-[16px] text-stage-muted">{copy.note}</p>}
       </div>
     </div>
   );

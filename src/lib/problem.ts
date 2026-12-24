@@ -29,7 +29,7 @@ export function within<T>(ms: number, work: Promise<T>): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/** Thrown at sign-in when an invited email still has to be verified. */
+/** Thrown at the first sign-in while the email still has to be verified. */
 export const VERIFY_EMAIL = 'quickpic/verify-email';
 
 /** The text to show when signing in, signing up or resetting a password fails. */

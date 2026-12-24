@@ -1,54 +1,34 @@
-// 5-Second Live Photo (Boomerang / Animated Video) Buffer Engine
-
+/** Records the short clip of each pose. */
 export class LivePhotoRecorder {
-  private mediaRecorder: MediaRecorder | null = null;
-  private recordedChunks: Blob[] = [];
-  private isRecording = false;
+  private recorder: MediaRecorder | null = null;
+  private chunks: Blob[] = [];
 
   startRecording(stream: MediaStream) {
+    void this.stopRecording();
     try {
-      this.recordedChunks = [];
-      const options: MediaRecorderOptions = {
-        mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-          ? 'video/webm;codecs=vp9'
-          : MediaRecorder.isTypeSupported('video/webm')
-          ? 'video/webm'
-          : 'video/mp4',
+      const mimeType = ['video/webm;codecs=vp9', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type)) ?? 'video/mp4';
+      const recorder = new MediaRecorder(stream, { mimeType });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size > 0) chunks.push(event.data);
       };
-
-      this.mediaRecorder = new MediaRecorder(stream, options);
-      this.mediaRecorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          this.recordedChunks.push(event.data);
-        }
-      };
-
-      this.mediaRecorder.start(200); // chunk every 200ms
-      this.isRecording = true;
+      recorder.start(200);
+      this.recorder = recorder;
+      this.chunks = chunks;
     } catch (e) {
-      console.warn('LivePhotoRecorder start error:', e);
+      console.warn('No clip for this pose:', e);
     }
   }
 
+  /** Ends the clip and gives its address, or '' when there is none. */
   stopRecording(): Promise<string> {
+    const { recorder, chunks } = this;
+    this.recorder = null;
+    // A recording ends by itself when its camera closes, as the start screen's does. It never says "stop" a second time.
+    if (!recorder || recorder.state === 'inactive') return Promise.resolve('');
     return new Promise((resolve) => {
-      if (!this.mediaRecorder || !this.isRecording) {
-        resolve('');
-        return;
-      }
-
-      this.mediaRecorder.onstop = () => {
-        const blob = new Blob(this.recordedChunks, { type: 'video/webm' });
-        const videoUrl = URL.createObjectURL(blob);
-        this.isRecording = false;
-        resolve(videoUrl);
-      };
-
-      try {
-        this.mediaRecorder.stop();
-      } catch {
-        resolve('');
-      }
+      recorder.onstop = () => resolve(URL.createObjectURL(new Blob(chunks, { type: 'video/webm' })));
+      recorder.stop();
     });
   }
 }

@@ -63,8 +63,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null | undefined>(undefined);
   useEffect(() => subscribeToAuth(setUser), []);
 
-  if (user === undefined) return <main className="min-h-screen" />;
-  if (user === null) return <SignInForm onSignedIn={setUser} />;
+  if (!user)
+    return (
+      <>
+        <title>QuickPic</title>
+        {user === null ? <SignInForm onSignedIn={setUser} /> : <main className="min-h-screen" />}
+      </>
+    );
   return (
     <FeedbackProvider>
       <Shell user={user} signOut={() => void signOutUser().then(() => setUser(null))}>
@@ -98,16 +103,16 @@ function Shell({ user, signOut, children }: { user: UserProfile; signOut: () => 
     if (misplaced) router.replace(dashboardHref(first));
   }, [misplaced, first, router]);
 
-  const title = active ? `${t(`nav.${active}`)} · QuickPic` : 'QuickPic';
+  const title = <title>{active ? `${t(`nav.${active}`)} · QuickPic` : 'QuickPic'}</title>;
   useEffect(() => {
-    document.title = title;
     document.documentElement.lang = lang;
-  }, [title, lang]);
+  }, [lang]);
 
   if (!role || (role === 'custom' && !pages?.length)) {
     const waiting = role === 'custom' && roles.data === undefined;
     return (
       <main className="min-h-screen grid place-items-center px-5">
+        {title}
         <div className="grid gap-4 max-w-sm justify-items-start">
           {!waiting ? <p className="text-[18px]">{t('auth.noAccess')}</p> : roles.error ? <LoadError of={roles} /> : <Loading />}
           {(!waiting || roles.error) && (
@@ -124,6 +129,7 @@ function Shell({ user, signOut, children }: { user: UserProfile; signOut: () => 
 
   return (
     <DashProvider user={user} role={role} can={can}>
+      {title}
       {pathname === VENUE_SCREEN ? (
         page
       ) : (

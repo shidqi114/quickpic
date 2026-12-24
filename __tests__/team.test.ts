@@ -40,6 +40,17 @@ test('the owner is an admin and cannot lose that', () => {
   assert.equal(u[0].isOwner, true);
 });
 
+test('an admin sees the Owner first, and cannot delete them', () => {
+  const u = mergeTeam({
+    owner: null,
+    members: [{ uid: 'u1', email: 'sari@mail.com', role: 'admin' }],
+    invites: [{ email: 'new@mail.com', role: 'admin' }],
+    records: [rec('new', { email: 'New@mail.com', roleId: 'admin' }), rec('nizar', { email: 'nizar@mail.com', roleId: 'admin', pin: '333333' }), rec('sari', { email: 'sari@mail.com', roleId: 'admin' })],
+  });
+  assert.deepEqual(u.map((x) => [x.userId, x.isOwner, x.status]), [['nizar', true, 'owner'], ['sari', false, 'active'], ['new', false, 'invited']]);
+  assert.equal(u[0].pin, '333333');
+});
+
 test('staff with no email stay in the list and need one', () => {
   const u = mergeTeam({ owner: null, members: [], invites: [], records: [rec('kasir', { pin: '222222' })] });
   assert.equal(u[0].status, 'none');

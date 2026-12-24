@@ -2,11 +2,11 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Download, Link2, Loader2, MonitorPlay, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Link2, Loader2, MonitorPlay } from 'lucide-react';
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { Dialog, Ready, ui, useMore } from '@/components/dashboard/ui';
+import { Dialog, Ready, Refresh, ui, useMore } from '@/components/dashboard/ui';
 import { useCopy } from '@/components/dashboard/useCopy';
 import { toConfig } from '@/lib/booth/settings';
 import { listBooths, listTemplates } from '@/lib/dashboard/boothRepo';
@@ -58,8 +58,8 @@ export default function GalleryPage() {
     <>
       <PageHeader title={t('nav.gallery')}>
         <div className="flex flex-wrap items-center gap-2">
-          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className={ui.tool} aria-label={t('gallery.date')} />
-          <select value={boothId} onChange={(e) => setBoothId(e.target.value)} className={ui.tool} aria-label={t('gallery.booth')}>
+          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className={ui.input} aria-label={t('gallery.date')} />
+          <select value={boothId} onChange={(e) => setBoothId(e.target.value)} className={ui.input} aria-label={t('gallery.booth')}>
             <option value="">{t('gallery.allBooths')}</option>
             {booths.data?.map((b) => (
               <option key={b.id} value={b.id}>
@@ -67,14 +67,12 @@ export default function GalleryPage() {
               </option>
             ))}
           </select>
-          <label className="flex items-center gap-2 text-[15px] h-10 cursor-pointer">
+          <label className="flex items-center gap-2 text-[15px] h-11 px-1 cursor-pointer">
             <input type="checkbox" checked={consentOnly} onChange={(e) => setConsentOnly(e.target.checked)} className="w-4 h-4 accent-accent" />
             {t('gallery.consentOnly')}
           </label>
-          <button type="button" onClick={sessions.reload} disabled={sessions.busy} aria-label={t('common.refresh')} title={t('common.refresh')} className={ui.icon}>
-            <RefreshCw className={`w-4 h-4 ${sessions.busy ? 'animate-spin' : ''}`} />
-          </button>
-          <DashLink href={dashboardHref('/gallery/live')} className={ui.ghost}>
+          <Refresh of={sessions} />
+          <DashLink href={dashboardHref('/gallery/live')} className={ui.second}>
             <MonitorPlay className="w-4 h-4" /> {t('gallery.live')}
           </DashLink>
         </div>
@@ -256,7 +254,7 @@ function SessionPanel({ session, title, when, newer, older, onOpen, onClose }: {
           {zipping ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
           {t('gallery.downloadAll')}
         </button>
-        <button type="button" onClick={() => void copy(guestGalleryUrl(session.id, session.compositeUrl))} className={`${ui.ghost} h-11`}>
+        <button type="button" onClick={() => void copy(guestGalleryUrl(session.id, session.compositeUrl))} className={ui.second}>
           <Link2 className="w-4 h-4" /> {t('gallery.copyLink')}
         </button>
         <div className="ml-auto flex gap-2">

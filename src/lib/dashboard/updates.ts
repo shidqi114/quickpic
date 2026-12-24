@@ -12,6 +12,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-24',
+    title: { en: 'Fixes on the photobox', id: 'Perbaikan di photobox' },
+    body: {
+      en: 'Settings you change while a photobox is off now stay changed when it starts. A voucher or extra prints no longer carry over to the next guest. Every event session is recorded, and Excel lists it with the guest’s name and WhatsApp number.',
+      id: 'Pengaturan yang diubah saat photobox mati kini tetap berlaku ketika dinyalakan. Voucher atau cetak tambahan tidak lagi terbawa ke tamu berikutnya. Setiap sesi event tercatat, dan Excel mencantumkannya dengan nama dan nomor WhatsApp tamu.',
+    },
+  },
+  {
+    date: '2026-12-24',
     title: { en: 'A tidier dashboard', id: 'Dashboard lebih rapi' },
     body: {
       en: 'Every page now says when something couldn’t load or save, and asks before you leave unsaved changes. Vouchers can be edited. The Gallery opens a session in a side panel, and its live screen for the venue moved there. Renaming a frame category keeps its price.',
@@ -30,8 +38,8 @@ export const UPDATES: UpdateEntry[] = [
     date: '2026-12-24',
     title: { en: 'Tighter security', id: 'Keamanan lebih ketat' },
     body: {
-      en: 'Pairing codes now have 10 digits, and each photobox signs in on its own. Pair every photobox again once. Five wrong PINs lock the PIN pad for a while, and there is no default PIN: set one for each user on the Users page.',
-      id: 'Kode pairing kini 10 digit, dan tiap photobox masuk dengan akunnya sendiri. Pairing ulang tiap photobox satu kali. Lima kali salah PIN mengunci papan PIN sementara, dan tidak ada PIN bawaan: atur untuk tiap pengguna di halaman Pengguna.',
+      en: 'Pairing codes now have 10 digits, and each photobox signs in on its own. Pair every photobox again once. Five wrong PINs lock the PIN pad for a while, and there is no default PIN: set one for each user on the Users page. Invited people open a link in their email before they first sign in.',
+      id: 'Kode pairing kini 10 digit, dan tiap photobox masuk dengan akunnya sendiri. Pairing ulang tiap photobox satu kali. Lima kali salah PIN mengunci papan PIN sementara, dan tidak ada PIN bawaan: atur untuk tiap pengguna di halaman Pengguna. Orang yang diundang membuka tautan di emailnya sebelum masuk pertama kali.',
     },
   },
   {
@@ -54,8 +62,8 @@ export const UPDATES: UpdateEntry[] = [
     date: '2026-12-15',
     title: { en: 'Today by location', id: 'Hari ini per lokasi' },
     body: {
-      en: 'The home page now shows sessions, prints and online booths for each location, with the latest sessions and their frames.',
-      id: 'Beranda kini menampilkan sesi, cetak, dan booth online per lokasi, beserta sesi terbaru dan framenya.',
+      en: 'The home page now shows sessions, prints and online photoboxes for each location, with the latest sessions and their frames.',
+      id: 'Beranda kini menampilkan sesi, cetak, dan photobox online per lokasi, beserta sesi terbaru dan framenya.',
     },
   },
   {
@@ -110,8 +118,8 @@ export const UPDATES: UpdateEntry[] = [
     date: '2026-12-15',
     title: { en: 'A PIN for each staff member', id: 'PIN untuk tiap staf' },
     body: {
-      en: 'Add staff on the Users page with a User ID and a 6-digit PIN that works on every booth. Choose who may skip payment. Booths with no staff keep their old PIN.',
-      id: 'Tambah staf di halaman Pengguna dengan User ID dan PIN 6 digit yang berlaku di semua booth. Atur siapa yang boleh melewati pembayaran. Booth tanpa staf tetap memakai PIN lama.',
+      en: 'Add staff on the Users page with a User ID and a 6-digit PIN that works on every photobox. Choose who may skip payment. Photoboxes with no staff keep their old PIN.',
+      id: 'Tambah staf di halaman Pengguna dengan User ID dan PIN 6 digit yang berlaku di semua photobox. Atur siapa yang boleh melewati pembayaran. Photobox tanpa staf tetap memakai PIN lama.',
     },
   },
   {
@@ -126,8 +134,8 @@ export const UPDATES: UpdateEntry[] = [
     date: '2026-12-15',
     title: { en: 'Photobox has its own page', id: 'Photobox punya halaman sendiri' },
     body: {
-      en: 'Each booth now opens on its own page with sales, look and device settings. The list shows price, frames and status.',
-      id: 'Tiap booth kini punya halaman sendiri berisi penjualan, tampilan, dan perangkat. Daftar menampilkan harga, frame, dan status.',
+      en: 'Each photobox now opens on its own page with sales, look and device settings. The list shows price, frames and status.',
+      id: 'Tiap photobox kini punya halaman sendiri berisi penjualan, tampilan, dan perangkat. Daftar menampilkan harga, frame, dan status.',
     },
   },
 ];

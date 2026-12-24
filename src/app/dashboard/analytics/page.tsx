@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { DataTable, ExcelButton, type Column } from '@/components/dashboard/DataTable';
-import { FinancePage, Stat, type FinanceView } from '@/components/dashboard/Finance';
+import { FinancePage, type FinanceView } from '@/components/dashboard/Finance';
+import { Stats } from '@/components/dashboard/Stats';
 import { TrendChart, trendLabel } from '@/components/dashboard/TrendChart';
 import { Segments, ui } from '@/components/dashboard/ui';
 import { rupiah } from '@/lib/booth/pricing';
@@ -28,12 +29,14 @@ function Analytics({ sales, days, period }: FinanceView) {
   ];
   return (
     <>
-      <dl className="mt-6 flex flex-wrap gap-4">
-        <Stat label={t('fin.sessionIncome')} value={rupiah(sum.income - sum.extraIncome)} />
-        <Stat label={t('fin.extraIncome')} value={rupiah(sum.extraIncome)} />
-        <Stat label={t('fin.average')} value={rupiah(sum.average)} />
-        <Stat label={t('fin.transactions')} value={sum.transactions} />
-      </dl>
+      <Stats
+        items={[
+          { label: t('fin.sessionIncome'), value: rupiah(sum.income - sum.extraIncome) },
+          { label: t('fin.extraIncome'), value: rupiah(sum.extraIncome) },
+          { label: t('fin.average'), value: rupiah(sum.average) },
+          { label: t('fin.transactions'), value: sum.transactions },
+        ]}
+      />
       <div className="mt-8 flex flex-wrap items-center gap-2">
         <h2 className={`mr-auto ${ui.heading}`}>{title}</h2>
         {sales.length > 0 && (

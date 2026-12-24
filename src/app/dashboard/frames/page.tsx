@@ -25,7 +25,7 @@ interface Library {
   groups: string[];
 }
 
-const grid = 'grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4';
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4';
 const titleFromFile = (name: string) => name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ').trim();
 
 export default function FramesPage() {
@@ -274,17 +274,15 @@ export default function FramesPage() {
 function FrameCard({ frame, details = [], dim = false, className = '', children, ...rest }: { frame: FrameTemplate; details?: Array<string | false | undefined>; dim?: boolean } & React.ComponentProps<'li'>) {
   const { t } = useDashT();
   return (
-    <li {...rest} className={`grid gap-3 p-4 rounded border border-paper-line ${dim ? 'bg-paper-surface' : ''} ${className}`}>
+    <li {...rest} className={`relative grid gap-3 p-4 rounded border border-paper-line ${dim ? 'bg-paper-surface' : ''} ${className}`}>
       <div className="grid place-items-center h-[220px]">
         <FramePreview template={frame} width={frame.category === 'strip' ? '72px' : '140px'} />
       </div>
-      <div className="flex items-center gap-2 min-w-0">
-        <div className="flex-1 min-w-0">
-          <p className="text-[16px] font-medium truncate">{frame.name}</p>
-          <p className="text-[14px] text-muted truncate">{[t('frame.slotCount', { n: frame.slots.length }), ...details].filter(Boolean).join(' · ')}</p>
-        </div>
-        {children}
+      <div className="min-w-0">
+        <p className="text-[16px] font-medium truncate">{frame.name}</p>
+        <p className="text-[14px] text-muted break-words">{[t('frame.slotCount', { n: frame.slots.length }), ...details].filter(Boolean).join(' · ')}</p>
       </div>
+      {children && <div className="absolute top-3 right-3 grid gap-2">{children}</div>}
     </li>
   );
 }

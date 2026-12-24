@@ -1,19 +1,20 @@
 'use client';
 
 import type { StaffMember } from '@/lib/booth/staff';
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PhotoboothPackage, PaymentDetails, VoucherCode } from '@/types/photobooth';
 import { generateDynamicQRIS } from '@/lib/payments';
+import { categoryName } from '@/lib/booth/frames';
 import { checkVoucher, discountFor } from '@/lib/booth/vouchers';
-import { paymentTotal, rupiah } from '@/lib/booth/pricing';
+import { paymentTotal, rupiah, sessionsIn } from '@/lib/booth/pricing';
 import { StaffPinPad } from '@/components/ux/StaffAccess';
 import type { WelcomeLanguage } from '@/types/photobooth';
 
 interface PackagePaymentModalProps {
-  isOpen: boolean;
   language?: WelcomeLanguage;
   packages: PhotoboothPackage[];
+  /** 0 when this booth sells no extra prints. */
   extraPrintPrice: number;
   pin: string;
   staff?: StaffMember[];
@@ -42,7 +43,7 @@ const COPY: Record<WelcomeLanguage, {
   staffPin: string;
   back: string;
   names: Record<string, string>;
-  onePrint: (n: number) => string;
+  prints: (n: number) => string;
 }> = {
   en: {
     kicker: 'Choose your session',
@@ -60,7 +61,7 @@ const COPY: Record<WelcomeLanguage, {
     staffPin: 'Staff PIN',
     back: 'Back',
     names: { session: 'Session', bundle: 'Bundle', 'sessions-2': '2 sessions', 'sessions-3': '3 sessions' },
-    onePrint: (n) => `${n} print${n === 1 ? '' : 's'}`,
+    prints: (n) => `${n} print${n === 1 ? '' : 's'}`,
   },
   id: {
     kicker: 'Pilih sesi Anda',
@@ -78,14 +79,14 @@ const COPY: Record<WelcomeLanguage, {
     staffPin: 'PIN staf',
     back: 'Kembali',
     names: { session: 'Sesi', bundle: 'Paket', 'sessions-2': '2 sesi', 'sessions-3': '3 sesi' },
-    onePrint: (n) => `${n} cetakan`,
+    prints: (n) => `${n} cetakan`,
   },
 };
 
 const newTransactionId = () => 'TRX_' + crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
 
+/** Loaded for one guest at a time: a voucher or extra print must not reach the next one. */
 export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
-  isOpen,
   language = 'en',
   packages,
   extraPrintPrice,
@@ -105,13 +106,10 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   const [voucherCodeInput, setVoucherCodeInput] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState<VoucherCode | null>(null);
   const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
-  // A fresh ID for each opening, so the QR shown matches the ID sent on confirm.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const transactionId = useMemo(() => newTransactionId(), [isOpen]);
+  // The QR shown and the payment sent on confirm carry the same ID.
+  const [transactionId] = useState(newTransactionId);
 
   const [isStaffPinOpen, setIsStaffPinOpen] = useState(false);
-
-  if (!isOpen) return null;
 
   const baseTotal = paymentTotal(selectedPackage.price, extraPrints, extraPrintPrice);
 
@@ -180,10 +178,10 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
                     selected ? 'border-stage-ink bg-stage-2' : 'border-stage-line bg-stage hover:bg-stage-2'
                   }`}
                 >
-                  <span className="text-[22px] font-medium">{copy.names[pkg.id] ?? pkg.name}</span>
+                  <span className="text-[22px] font-medium">{pkg.category ? categoryName(pkg.category, language) : copy.names[pkg.id] ?? pkg.name}</span>
                   <span className="text-right shrink-0 grid gap-1">
                     <span className="text-[24px] font-medium tabular-nums">{pkg.formattedPrice}</span>
-                    <span className="text-[14px] text-stage-muted">{copy.onePrint(pkg.physicalPrintsCount)}</span>
+                    {pkg.physicalPrintsCount > 0 && <span className="text-[14px] text-stage-muted">{copy.prints(pkg.physicalPrintsCount * sessionsIn(pkg))}</span>}
                   </span>
                 </button>
               );
@@ -191,31 +189,33 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="p-5 rounded border border-stage-line flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[18px] font-medium">{copy.extraPrints}</p>
-                <p className="text-[14px] text-stage-muted">{copy.extraPrice(rupiah(extraPrintPrice))}</p>
+            {extraPrintPrice > 0 && (
+              <div className="p-5 rounded border border-stage-line flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-[18px] font-medium">{copy.extraPrints}</p>
+                  <p className="text-[14px] text-stage-muted">{copy.extraPrice(rupiah(extraPrintPrice))}</p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    aria-label="Remove one print"
+                    onClick={() => setExtraPrints(Math.max(0, extraPrints - 1))}
+                    className="w-12 h-12 rounded border border-stage-line text-[24px] hover:bg-stage-2 cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <span className="w-8 text-center text-[22px] font-medium tabular-nums">{extraPrints}</span>
+                  <button
+                    type="button"
+                    aria-label="Add one print"
+                    onClick={() => setExtraPrints(extraPrints + 1)}
+                    className="w-12 h-12 rounded border border-stage-line text-[24px] hover:bg-stage-2 cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-4">
-                <button
-                  type="button"
-                  aria-label="Remove one print"
-                  onClick={() => setExtraPrints(Math.max(0, extraPrints - 1))}
-                  className="w-12 h-12 rounded border border-stage-line text-[24px] hover:bg-stage-2 cursor-pointer"
-                >
-                  −
-                </button>
-                <span className="w-8 text-center text-[22px] font-medium tabular-nums">{extraPrints}</span>
-                <button
-                  type="button"
-                  aria-label="Add one print"
-                  onClick={() => setExtraPrints(extraPrints + 1)}
-                  className="w-12 h-12 rounded border border-stage-line text-[24px] hover:bg-stage-2 cursor-pointer"
-                >
-                  +
-                </button>
-              </div>
-            </div>
+            )}
 
             <div className="grid gap-2">
               <label htmlFor="promo" className="text-[16px] text-stage-muted">{copy.promoLabel}</label>

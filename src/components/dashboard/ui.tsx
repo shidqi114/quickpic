@@ -1,16 +1,21 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { Loader2, RefreshCw, X } from 'lucide-react';
 import { useDashT } from '@/lib/dashStrings';
 import type { Loaded } from '@/lib/dashboard/useLoad';
 
 /** Class names shared by the dashboard's pages. */
 export const ui = {
-  input: 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px] min-w-0',
+  // The scroll margin keeps a field that needs attention clear of a page's save bar.
+  input: 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px] min-w-0 scroll-my-24',
   tool: 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px] min-w-0',
   primary:
     'h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50 disabled:cursor-default',
+  /** Stands beside a primary button. */
+  second:
+    'h-11 px-5 rounded border border-paper-control text-[16px] cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap hover:bg-paper-surface disabled:opacity-50 disabled:cursor-default',
+  /** Stands in a toolbar or a row. */
   ghost:
     'h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap hover:bg-paper-surface disabled:opacity-50 disabled:cursor-default',
   danger:
@@ -40,6 +45,16 @@ export function LoadError({ of }: { of: Pick<Loaded<unknown>, 'error' | 'reload'
         {t('common.retry')}
       </button>
     </div>
+  );
+}
+
+/** Reads a page's data again. */
+export function Refresh({ of }: { of: Pick<Loaded<unknown>, 'reload' | 'busy'> }) {
+  const { t } = useDashT();
+  return (
+    <button type="button" onClick={of.reload} disabled={of.busy} aria-label={t('common.refresh')} title={t('common.refresh')} className={`${ui.icon} w-11 h-11`}>
+      <RefreshCw className={`w-4 h-4 ${of.busy ? 'animate-spin' : ''}`} />
+    </button>
   );
 }
 

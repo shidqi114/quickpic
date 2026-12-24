@@ -23,12 +23,10 @@ test('a custom range takes its days in either order and waits for a whole year',
   assert.deepEqual(rangeDays({ range: 'custom', from: '', to: '' }, NOW), { from: '', to: '' });
 });
 
-test('free event sessions never count; paid and bypass can be switched off', () => {
+test('paid, Bypass and free event sessions can each be left out', () => {
   const list = [sale({}), sale({ method: 'bypass', amount: 0 }), sale({ method: 'event', amount: 0 }), sale({ method: 'voucher', amount: 20000 })];
-  const f = { ...DEFAULT_FILTER, range: 'today' as const };
-  assert.equal(filterSales(list, f, NOW).length, 3);
-  assert.equal(filterSales(list, { ...f, bypass: false }, NOW).length, 2);
-  assert.equal(filterSales(list, { ...f, paid: false }, NOW).length, 1);
+  const count = (part: object) => filterSales(list, { ...DEFAULT_FILTER, range: 'today', ...part }, NOW).length;
+  assert.deepEqual([count({}), count({ paid: false }), count({ bypass: false }), count({ events: false })], [4, 2, 3, 3]);
 });
 
 test('filters by day, location and photobox', () => {

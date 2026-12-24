@@ -10,11 +10,11 @@ import { Ready, ui } from '@/components/dashboard/ui';
 import { deleteFilter, listFilters, saveFilter } from '@/lib/booth/filterRepo';
 import { BUILT_IN_FILTERS, filterName, NEUTRAL_PARAMS, PARAM_RANGE, paramsCss, type FilterParam, type OwnerFilter } from '@/lib/booth/filters';
 import { grainStyle } from '@/lib/booth/grain';
+import { SAMPLE_PHOTO } from '@/lib/constants';
 import { BadPicture, shrinkImage } from '@/lib/dashboard/imageUpload';
 import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 
-const DEFAULT_SAMPLE = '/mock/session-1.jpg';
 const SAMPLE_KEY = 'quickpic_filter_sample';
 const PARAMS = Object.keys(PARAM_RANGE) as FilterParam[];
 
@@ -25,7 +25,7 @@ export default function FiltersPage() {
   const filters = useLoad(useCallback(() => listFilters(ownerId), [ownerId]));
   const [editing, setEditing] = useState<OwnerFilter | null>(null);
   // The photo that filters are shown on. A changed one stays in this browser.
-  const [sample, setSample] = useState(() => localStorage.getItem(SAMPLE_KEY) || DEFAULT_SAMPLE);
+  const [sample, setSample] = useState(() => localStorage.getItem(SAMPLE_KEY) || SAMPLE_PHOTO);
   const file = useRef<HTMLInputElement>(null);
 
   const pickSample = async (f: File) => {
@@ -57,7 +57,7 @@ export default function FiltersPage() {
     <>
       <PageHeader title={t('nav.filters')}>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => file.current?.click()} className={`${ui.ghost} h-11`}>
+          <button type="button" onClick={() => file.current?.click()} className={ui.second}>
             <ImagePlus className="w-4 h-4" /> {t('filter.sample')}
           </button>
           {!editing && (
@@ -149,15 +149,18 @@ function FilterBuilder({ initial, sample, onSave, onCancel }: { initial: OwnerFi
 
   return (
     <form
-      className="flex flex-wrap items-start gap-8 py-6"
+      className="grid items-start gap-6 md:gap-8 md:grid-cols-2 max-w-5xl py-6"
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);
         if (!(await onSave({ ...initial, name: name.trim(), params, css, grain: params.grain }))) setSaving(false);
       }}
     >
-      <Sample src={sample} css={css} grain={params.grain} className="shrink-0 w-full max-w-[560px] aspect-[4/3]" />
-      <div className="grid gap-5 content-start flex-1 min-w-[min(300px,100%)] max-w-[460px]">
+      {/* Stays in view while the sliders below it move. */}
+      <div className="sticky top-14 md:top-6 z-10 -mx-5 md:mx-0 px-5 md:px-0 py-2 md:py-0 bg-paper">
+        <Sample src={sample} css={css} grain={params.grain} className="aspect-[4/3]" />
+      </div>
+      <div className="grid gap-5 content-start">
         <Field autoFocus required pattern=".*\S.*" maxLength={40} label={t('filter.name')} value={name} onChange={setName} />
         {PARAMS.map((k) => (
           <label key={k} className={ui.label}>
@@ -179,7 +182,7 @@ function FilterBuilder({ initial, sample, onSave, onCancel }: { initial: OwnerFi
           <button type="submit" disabled={saving} className={ui.primary}>
             {t('common.save')}
           </button>
-          <button type="button" onClick={onCancel} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
+          <button type="button" onClick={onCancel} className={ui.second}>
             {t('common.cancel')}
           </button>
           <button type="button" onClick={() => setParams(NEUTRAL_PARAMS)} className="h-11 px-3 ml-auto text-[15px] text-muted cursor-pointer hover:text-ink inline-flex items-center gap-2">

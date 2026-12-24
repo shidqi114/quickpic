@@ -55,6 +55,9 @@ interface Source {
  * Accounts come first (owner, members, invites). Each takes the PIN record with its email,
  * or else the one whose User ID matches the start of its email. Records left over are users
  * with no dashboard sign-in.
+ *
+ * `owner` is null for everyone but the Owner, whose account nobody else can read. Admins still see
+ * the Owner: the admin record with an email that no account or invite has.
  */
 export function mergeTeam(input: { owner: { uid: string; email: string } | null; members: Account[]; invites: Array<{ email: string; role: string }>; records: PersonRecord[] }): TeamUser[] {
   const left = [...input.records];
@@ -91,7 +94,9 @@ export function mergeTeam(input: { owner: { uid: string; email: string } | null;
     });
   };
 
-  if (input.owner) add({ email: input.owner.email, role: ADMIN, status: 'owner', uid: input.owner.uid, isOwner: true });
+  const known = new Set([...input.members, ...input.invites].map((a) => lower(a.email)));
+  const owner = input.owner ?? input.records.find((r) => r.roleId === ADMIN && r.email && !known.has(lower(r.email)));
+  if (owner) add({ email: owner.email, role: ADMIN, status: 'owner', uid: input.owner?.uid, isOwner: true });
   for (const m of input.members) add({ email: m.email, role: m.role, status: 'active', uid: m.uid, isOwner: false });
   for (const i of input.invites) add({ email: i.email, role: i.role, status: 'invited', isOwner: false });
   // Records that no account claimed. Reserve their ids first so accounts above kept theirs.

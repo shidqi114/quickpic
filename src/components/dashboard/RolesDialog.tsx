@@ -116,7 +116,7 @@ export function RolesDialog({ team, data: { roles, users }, onClose }: { team: L
                 {t('common.save')}
               </button>
               {saved && (
-                <button type="button" onClick={() => void remove()} className={`${ui.ghost} h-11 px-5 text-[16px] text-negative`}>
+                <button type="button" onClick={() => void remove()} className={`${ui.second} text-negative`}>
                   {t('roles.delete')}
                 </button>
               )}

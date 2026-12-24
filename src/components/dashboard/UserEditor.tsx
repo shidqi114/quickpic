@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Dices, Save, SlidersHorizontal } from 'lucide-react';
 import { PIN_LENGTH, randomPin } from '@/lib/booth/staff';
 import { normalizeEmail } from '@/lib/dashboard/members';
@@ -9,7 +9,7 @@ import { STAFF, userProblem, type TeamUser, type UserProblem } from '@/lib/dashb
 import { saveUser, type UserForm } from '@/lib/dashboard/teamRepo';
 import type { Loaded } from '@/lib/dashboard/useLoad';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
-import { dashboardHref } from '@/lib/routes';
+import { dashboardHref, usersPath } from '@/lib/routes';
 import { DashLink, useDash, useUnsaved } from './DashContext';
 import { Field } from './fields';
 import { useFeedback } from './Feedback';
@@ -19,23 +19,27 @@ import { Check, Ready, ui } from './ui';
 import { useRoleLabel, useTeam, type Team } from './useTeam';
 
 /** The page of one User. Without a User ID it adds a new one. */
-export function UserEditor({ userId, role }: { userId?: string; role?: string | null }) {
+export function UserEditor({ userId }: { userId?: string }) {
   const { t } = useDashT();
+  const { manages } = useDash();
   const team = useTeam();
+  // The Role whose list this page was opened from.
+  const from = useSearchParams().get('role');
   return (
     <>
-      <PageHeader back="/users" title={t(userId ? 'users.editTitle' : 'users.add')} />
+      <PageHeader back={usersPath(from)} title={t(userId ? 'users.editTitle' : 'users.add')} />
       <Ready of={team}>
         {(data) => {
           const prev = data.users.find((u) => u.userId === userId);
-          return userId && !prev ? <p className={`mt-6 ${ui.note}`}>{t('users.missing')}</p> : <EditForm team={team} data={data} prev={prev ?? null} startRole={role} />;
+          if (!manages || (userId && !prev)) return <p className={`mt-6 ${ui.note}`}>{t(manages ? 'users.missing' : 'auth.pageDenied')}</p>;
+          return <EditForm team={team} data={data} prev={prev ?? null} from={from} />;
         }}
       </Ready>
     </>
   );
 }
 
-function EditForm({ team, data: { users, roles }, prev, startRole }: { team: Loaded<Team>; data: Team; prev: TeamUser | null; startRole?: string | null }) {
+function EditForm({ team, data: { users, roles }, prev, from }: { team: Loaded<Team>; data: Team; prev: TeamUser | null; from: string | null }) {
   const { t } = useDashT();
   const { user, ownerId } = useDash();
   const { act } = useFeedback();
@@ -44,7 +48,7 @@ function EditForm({ team, data: { users, roles }, prev, startRole }: { team: Loa
   const [start] = useState<UserForm>(() =>
     prev
       ? { userId: prev.userId, email: prev.email, pin: '', role: prev.role, canBypass: prev.canBypass }
-      : { userId: '', email: '', pin: randomPin(), role: roles.find((r) => r.id === startRole)?.id ?? STAFF, canBypass: false }
+      : { userId: '', email: '', pin: randomPin(), role: roles.find((r) => r.id === from)?.id ?? STAFF, canBypass: false }
   );
   const [form, setForm] = useState(start);
   const [checked, setChecked] = useState(false);
@@ -68,7 +72,7 @@ function EditForm({ team, data: { users, roles }, prev, startRole }: { team: Loa
     e.preventDefault();
     if (problem) return setChecked(true);
     setSaving(true);
-    if (await act(() => saveUser(ownerId, prev, form), t('common.saved'))) router.push(dashboardHref('/users'));
+    if (await act(() => saveUser(ownerId, prev, form), t('common.saved'))) router.push(dashboardHref(usersPath(form.role)));
     else setSaving(false);
   };
 
@@ -119,7 +123,7 @@ function EditForm({ team, data: { users, roles }, prev, startRole }: { team: Loa
         </div>
         <Check label={t('staff.bypass')} checked={form.canBypass} onChange={(canBypass) => set({ canBypass })} />
         <div className="flex gap-2">
-          <DashLink href={dashboardHref('/users')} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
+          <DashLink href={dashboardHref(usersPath(from))} className={ui.second}>
             {t('common.cancel')}
           </DashLink>
           <button type="submit" disabled={saving} className={ui.primary}>

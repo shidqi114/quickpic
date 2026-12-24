@@ -8,6 +8,7 @@ import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { Check, Ready, ui } from '@/components/dashboard/ui';
 import { loadSharing, saveSharing } from '@/lib/booth/sharingRepo';
+import { SAMPLE_PHOTO } from '@/lib/constants';
 import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import { DEFAULT_LOOK, FONT_STACK, GALLERY_FONTS, lookVars, toSharingLook, type SharingLook } from '@/lib/sharing';
@@ -93,7 +94,7 @@ function LookForm({ saved, onSaved }: { saved: SharingLook; onSaved: (look: Shar
           <button type="submit" disabled={saving || !dirty} className={ui.primary}>
             {t('common.save')}
           </button>
-          <button type="button" onClick={() => set(DEFAULT_LOOK)} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
+          <button type="button" onClick={() => set(DEFAULT_LOOK)} className={ui.second}>
             <RotateCcw className="w-4 h-4" /> {t('sharing.reset')}
           </button>
         </div>
@@ -119,7 +120,7 @@ function Preview({ look }: { look: SharingLook }) {
         )}
       </div>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/mock/session-1.jpg" alt="" className="w-full aspect-[3/4] object-cover bg-paper-surface" />
+      <img src={SAMPLE_PHOTO} alt="" className="w-full aspect-[3/4] object-cover bg-paper-surface" />
       <span className="h-10 rounded bg-accent text-[15px] font-medium grid place-items-center" style={{ color: 'var(--on-accent)' }}>
         {t('sharing.save')}
       </span>

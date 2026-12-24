@@ -60,7 +60,8 @@ export function useBoothSettings(pairing: LocalPairing, booth: BoothDoc | null, 
     <K extends BoothField>(key: K, value: BoothConfig[K]) => {
       const next = setField(fieldsRef.current, key, value);
       commit(next);
-      void push(next, booth?.fields ?? {});
+      // Until the cloud's copy is known nothing is sent: the effect above does it once it is.
+      if (booth) void push(next, booth.fields ?? {});
     },
     [booth, commit, push]
   );

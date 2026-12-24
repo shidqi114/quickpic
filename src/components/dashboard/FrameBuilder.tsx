@@ -183,7 +183,7 @@ export function FrameBuilder({ initial, groups, isNew, onSave, onCancel }: {
           <button type="submit" disabled={busy !== null || frame.slots.length === 0} className={ui.primary}>
             {t('common.save')}
           </button>
-          <button type="button" onClick={onCancel} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
+          <button type="button" onClick={onCancel} className={ui.second}>
             {t('common.cancel')}
           </button>
         </div>

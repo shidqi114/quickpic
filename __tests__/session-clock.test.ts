@@ -7,6 +7,7 @@ describe('session clock', () => {
     assert.equal(secondsLeft(0, 180, 0), 180);
     assert.equal(secondsLeft(0, 180, 1500), 179);
     assert.equal(secondsLeft(0, 180, 999_999), 0);
+    assert.equal(secondsLeft(60_000, 180, 0), 180);
   });
   it('formats minutes and seconds', () => {
     assert.equal(formatClock(185), '3:05');

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { ImagePlus, Loader2, X } from 'lucide-react';
+import { ImagePlus, Loader2, Search, X } from 'lucide-react';
 import { isColor } from '@/lib/color';
 import { shrinkImage, uploadPicture, uploadProblem } from '@/lib/dashboard/imageUpload';
 import { useDashT } from '@/lib/dashStrings';
@@ -24,6 +24,17 @@ export function Field({ label, value, onChange, problem, className = '', ...rest
         className={`${ui.input} w-full ${problem ? 'border-negative!' : ''}`}
       />
       {problem && <span className="text-negative">{problem}</span>}
+    </label>
+  );
+}
+
+/** Searches the list below it. As wide as the page on phones. `size` matches the controls it stands beside. */
+export function SearchField({ value, onChange, size = 'input', className = '' }: { value: string; onChange: (value: string) => void; size?: 'input' | 'tool'; className?: string }) {
+  const { t } = useDashT();
+  return (
+    <label className={`relative w-full sm:w-56 ${className}`}>
+      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={t('photobox.search')} aria-label={t('photobox.search')} className={`${ui[size]} w-full pl-9`} />
     </label>
   );
 }
@@ -112,7 +123,7 @@ export function ImageField({ label, value, kind, onChange }: { label: string; va
           // eslint-disable-next-line @next/next/no-img-element
           <img src={value} alt="" className={`h-11 shrink-0 rounded border border-paper-line bg-paper-surface ${kind === 'logo' ? 'w-11 object-contain' : 'w-16 object-cover'}`} />
         )}
-        <button type="button" disabled={busy} onClick={() => file.current?.click()} aria-label={`${t('event.upload')} ${label}`} className={`${ui.ghost} h-11 text-ink bg-paper`}>
+        <button type="button" disabled={busy} onClick={() => file.current?.click()} aria-label={`${t('event.upload')} ${label}`} className={`${ui.second} text-ink bg-paper`}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />} {t('event.upload')}
         </button>
         {value && (

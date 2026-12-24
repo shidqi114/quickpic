@@ -6,16 +6,17 @@ import confetti from 'canvas-confetti';
 import { PhotoSession, WelcomeLanguage } from '@/types/photobooth';
 
 interface ResultModalProps {
-  session: PhotoSession | null;
+  session: PhotoSession;
   /** Empty until the session has uploaded. */
   guestUrl: string;
   language?: WelcomeLanguage;
-  /** Seconds before the screen returns to start on its own. */
-  doneSeconds?: number;
   onReset: () => void;
 }
 
 type Tab = 'live' | 'gif' | 'frame' | 'photos';
+
+/** Then the screen returns to start on its own. */
+const DONE_SECONDS = 60;
 
 const COPY: Record<WelcomeLanguage, {
   title: string;
@@ -55,21 +56,13 @@ function GifLoop({ frames }: { frames: string[] }) {
   );
 }
 
-export const ResultModal: React.FC<ResultModalProps> = ({
-  session,
-  guestUrl,
-  language = 'en',
-  doneSeconds = 60,
-  onReset,
-}) => {
+/** Loaded for one session at a time: a countdown that ran out must not close the next guest's screen. */
+export const ResultModal: React.FC<ResultModalProps> = ({ session, guestUrl, language = 'en', onReset }) => {
   const copy = COPY[language];
   const [tab, setTab] = useState<Tab>('frame');
-  const [left, setLeft] = useState(doneSeconds);
+  const [left, setLeft] = useState(DONE_SECONDS);
 
   useEffect(() => {
-    if (!session) return;
-    setTab('frame');
-    setLeft(doneSeconds);
     confetti({
       particleCount: 80,
       spread: 70,
@@ -78,13 +71,11 @@ export const ResultModal: React.FC<ResultModalProps> = ({
     });
     const t = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
     return () => clearInterval(t);
-  }, [session, doneSeconds]);
+  }, []);
 
   useEffect(() => {
-    if (session && left === 0) onReset();
-  }, [session, left, onReset]);
-
-  if (!session) return null;
+    if (left === 0) onReset();
+  }, [left, onReset]);
 
   const shots = session.rawPhotos.filter(Boolean);
   const clips = (session.livePhotos || []).map((l) => l.videoUrl || l.gifUrl).filter(Boolean);

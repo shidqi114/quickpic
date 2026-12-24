@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanLinks, linkProblem, normalizeSlug, slugProblem, toBioPage, typedSlug } from '../src/lib/bio.ts';
+import { cleanLinks, linkProblem, normalizeSlug, shownLinks, slugProblem, toBioPage, typedSlug } from '../src/lib/bio.ts';
 
 test('slugs are lowercase, dashed and capped', () => {
   assert.equal(normalizeSlug('  Kopi Kita_Bandung! '), 'kopi-kita-bandung');
@@ -37,6 +37,13 @@ test('links need a label and an http(s) address; bare domains get https', () => 
     { label: 'No url', url: '' },
   ]);
   assert.deepEqual(l, [{ label: 'Menu', url: 'https://kopikita.id/menu' }, { label: 'WA', url: 'https://wa.me/62812' }]);
+});
+
+test('Instagram and TikTok follow the links, unless a link already goes there', () => {
+  const own = [{ label: 'IG', url: 'https://www.instagram.com/Kopi.Kita/?hl=id' }];
+  assert.deepEqual(shownLinks(own, { instagram: '@kopi.kita', tiktok: 'kopikita' }), [...own, { label: 'TikTok', url: 'https://www.tiktok.com/@kopikita' }]);
+  assert.deepEqual(shownLinks([], { instagram: '@kopi.kita' }), [{ label: 'Instagram', url: 'https://instagram.com/kopi.kita' }]);
+  assert.deepEqual(shownLinks(own, null), own);
 });
 
 test('a stored page without an owner is ignored', () => {

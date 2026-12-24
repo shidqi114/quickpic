@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useDash } from '@/components/dashboard/DashContext';
 import { DataTable, ExcelButton, type Column } from '@/components/dashboard/DataTable';
 import { PageHeader } from '@/components/dashboard/PageHeader';
@@ -10,10 +11,12 @@ import { listBooths } from '@/lib/dashboard/boothRepo';
 import { listUserBypasses } from '@/lib/dashboard/records';
 import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
+import { usersPath } from '@/lib/routes';
 
 /** The sessions where a User's PIN skipped the payment. */
 export default function UserHistoryPage({ params }: { params: Promise<{ id: string }> }) {
   const userId = decodeURIComponent(use(params).id);
+  const from = useSearchParams().get('role');
   const { t } = useDashT();
   const { ownerId } = useDash();
   const history = useLoad(
@@ -31,7 +34,7 @@ export default function UserHistoryPage({ params }: { params: Promise<{ id: stri
 
   return (
     <>
-      <PageHeader back="/users" title={`${t('users.history')} · ${userId}`}>
+      <PageHeader back={usersPath(from)} title={`${t('users.history')} · ${userId}`}>
         <ExcelButton file={`bypass-${userId}`} sheet={t('users.history')} columns={columns} rows={history.data?.rows ?? []} />
       </PageHeader>
       <Ready of={history}>

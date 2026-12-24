@@ -15,14 +15,16 @@ export interface Team {
 
 /** The Owner's Users and Roles, loaded together. */
 export function useTeam(): Loaded<Team> {
-  const { user, ownerId } = useDash();
+  const { user, ownerId, manages } = useDash();
   const { uid, email } = user;
   const isOwner = !user.ownerId;
   return useLoad(
     useCallback(async () => {
-      const [members, invites, records, roles] = await Promise.all([listMembers(ownerId), listInvites(ownerId), listStaff(ownerId), listRoles(ownerId)]);
-      return { roles, users: mergeTeam({ owner: isOwner && email ? { uid, email } : null, members, invites, records }) };
-    }, [ownerId, isOwner, uid, email])
+      const [members, invites, records, roles] = await Promise.all([listMembers(ownerId), listInvites(ownerId), listStaff(ownerId, manages), listRoles(ownerId)]);
+      const users = mergeTeam({ owner: isOwner && email ? { uid, email } : null, members, invites, records });
+      // Other Roles can't read whose PIN record it is, so one without an account is left out.
+      return { roles, users: manages ? users : users.filter((u) => u.status !== 'none') };
+    }, [ownerId, isOwner, uid, email, manages])
   );
 }
 

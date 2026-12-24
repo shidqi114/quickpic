@@ -73,7 +73,7 @@ export function ExcelButton<T>({ file, sheet, columns, rows, main = false }: { f
     }
   };
   return (
-    <button type="button" onClick={() => void download()} disabled={busy || rows.length === 0} className={main ? ui.primary : ui.ghost}>
+    <button type="button" onClick={() => void download()} disabled={busy || rows.length === 0} className={main ? ui.primary : ui.second}>
       {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
       {main ? t('fin.download') : 'Excel'}
     </button>

@@ -53,15 +53,15 @@ async function readProfile(user: User): Promise<UserProfile> {
     };
   }
 
+  // Only a verified email may read its invite. Without this stop, someone invited would end up the Owner of an empty account.
+  if (!user.emailVerified) {
+    await sendEmailVerification(user).catch(() => {});
+    await signOutUser();
+    throw Object.assign(new Error('Verify your email'), { code: VERIFY_EMAIL });
+  }
   const inviteRef = doc(db, 'invites', email.trim().toLowerCase());
-  const invite = (await getDoc(inviteRef).catch(() => null))?.data();
+  const invite = (await getDoc(inviteRef)).data();
   if (invite && typeof invite.ownerId === 'string' && /^(admin|staff|r_[a-z0-9]+)$/.test(String(invite.role))) {
-    // Joining a team needs a verified email, or anyone could claim an address they don't own.
-    if (!user.emailVerified) {
-      await sendEmailVerification(user).catch(() => {});
-      await signOutUser();
-      throw Object.assign(new Error('Verify your email'), { code: VERIFY_EMAIL });
-    }
     profile.ownerId = invite.ownerId;
     profile.role = invite.role;
   }

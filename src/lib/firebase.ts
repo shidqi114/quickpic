@@ -1,5 +1,5 @@
-import { getApp, getApps, initializeApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
+import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
+import { browserLocalPersistence, browserSessionPersistence, indexedDBLocalPersistence, initializeAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 
 export const firebaseConfig = {
@@ -13,6 +13,10 @@ export const firebaseConfig = {
 /** Without it the app runs as a demo: one made-up Owner, and everything stays in this browser. */
 export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
+/** Remembers a sign-in as getAuth does, and leaves out its pop-up sign-in, which nothing here uses. */
+export const startAuth = (app: FirebaseApp): Auth =>
+  initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
+
 let db: Firestore | null = null;
 let auth: Auth | null = null;
 
@@ -20,7 +24,7 @@ if (isFirebaseConfigured) {
   try {
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     db = getFirestore(app);
-    auth = getAuth(app);
+    auth = startAuth(app);
   } catch (err) {
     console.warn('Firebase did not start:', err);
   }

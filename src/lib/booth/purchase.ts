@@ -1,0 +1,44 @@
+/**
+ * What one guest gets: a free session, or a paid package of one or more sessions.
+ * Pure module: unit tests import it directly.
+ */
+import type { PaymentDetails, PhotoboothPackage } from '../../types/photobooth.ts';
+import { oneSession, paymentTotal, sessionsIn } from './pricing.ts';
+
+export interface Purchase {
+  pkg: PhotoboothPackage;
+  /** None in event mode. */
+  payment: PaymentDetails | null;
+  extraPrints: number;
+  /** Price before the voucher. */
+  gross: number;
+  /** The User who skipped the payment. */
+  staffId?: string;
+  /** Sessions of the package that are still to come. */
+  sessionsLeft: number;
+  /** True once a session is finished: the sale is saved, and the extra prints are printed. */
+  recorded: boolean;
+}
+
+/** Event mode. Prices per category don't limit the frames here. */
+export const freeSession = (c: Parameters<typeof oneSession>[0]): Purchase => ({
+  pkg: oneSession(c),
+  payment: null,
+  extraPrints: 0,
+  gross: 0,
+  sessionsLeft: 0,
+  recorded: false,
+});
+
+export const paidSession = (pkg: PhotoboothPackage, payment: PaymentDetails, extraPrints: number, extraPrintPrice: number, staffId?: string): Purchase => ({
+  pkg,
+  payment,
+  extraPrints,
+  gross: paymentTotal(pkg.price, extraPrints, extraPrintPrice),
+  staffId,
+  sessionsLeft: sessionsIn(pkg) - 1,
+  recorded: false,
+});
+
+/** Prints of the session at hand. Extra prints are bought once, so they come with the first session. */
+export const printsNow = (p: Purchase) => p.pkg.physicalPrintsCount + (p.recorded ? 0 : p.extraPrints);

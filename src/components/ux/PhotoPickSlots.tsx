@@ -13,7 +13,8 @@ const COPY: Record<WelcomeLanguage, {
   empty: string;
   pose: (n: number) => string;
   slot: (n: number) => string;
-  back: string;
+  changeFrame: string;
+  retake: string;
   next: string;
 }> = {
   en: {
@@ -24,7 +25,8 @@ const COPY: Record<WelcomeLanguage, {
     empty: 'Empty',
     pose: (n) => `Pose ${n}`,
     slot: (n) => `Window ${n}`,
-    back: 'Change frame',
+    changeFrame: 'Change frame',
+    retake: 'Retake photos',
     next: 'NEXT',
   },
   id: {
@@ -35,7 +37,8 @@ const COPY: Record<WelcomeLanguage, {
     empty: 'Kosong',
     pose: (n) => `Pose ${n}`,
     slot: (n) => `Jendela ${n}`,
-    back: 'Ganti bingkai',
+    changeFrame: 'Ganti bingkai',
+    retake: 'Foto ulang',
     next: 'LANJUT',
   },
 };
@@ -48,7 +51,9 @@ interface PhotoPickSlotsProps {
   onUpdateSlotPhoto: (slotId: string, photoIndex: number) => void;
   onAutoFillInOrder: () => void;
   onProceedToEditor: () => void;
-  onBackToCamera: () => void;
+  /** True when the camera comes before this screen, false when it is the frames. */
+  afterCamera: boolean;
+  onBack: () => void;
   footer: StripFooter;
 }
 
@@ -60,7 +65,8 @@ export const PhotoPickSlots: React.FC<PhotoPickSlotsProps> = ({
   onUpdateSlotPhoto,
   onAutoFillInOrder,
   onProceedToEditor,
-  onBackToCamera,
+  afterCamera,
+  onBack,
   footer,
 }) => {
   const copy = COPY[language];
@@ -149,10 +155,10 @@ export const PhotoPickSlots: React.FC<PhotoPickSlotsProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 pt-6 border-t border-stage-line">
           <button
             type="button"
-            onClick={onBackToCamera}
+            onClick={onBack}
             className="h-16 px-6 rounded border border-stage-muted/50 text-[18px] cursor-pointer hover:bg-white/10"
           >
-            {copy.back}
+            {afterCamera ? copy.retake : copy.changeFrame}
           </button>
           <button
             type="button"

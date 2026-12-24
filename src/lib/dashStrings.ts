@@ -60,7 +60,7 @@ const TEXT = {
   'auth.haveAccount': ['Have an account? Sign in', 'Sudah punya akun? Masuk'],
   'auth.noAccess': ['This account can’t open the dashboard.', 'Akun ini tidak bisa membuka dasbor.'],
   'auth.pageDenied': ['Your role can’t open this page.', 'Peran Anda tidak bisa membuka halaman ini.'],
-  'auth.verify': ['Check your email to verify, then sign in.', 'Cek email untuk verifikasi, lalu masuk.'],
+  'auth.verify': ['Open the link we emailed you, then sign in. Check spam too.', 'Buka tautan di email Anda, lalu masuk. Cek juga folder spam.'],
   'auth.failed': ['Wrong email or password.', 'Email atau kata sandi salah.'],
   'auth.offline': ['No internet connection.', 'Tidak ada koneksi internet.'],
   'auth.tooMany': ['Too many tries. Wait a few minutes.', 'Terlalu banyak percobaan. Tunggu beberapa menit.'],
@@ -193,7 +193,7 @@ const TEXT = {
 
   // Pairing window
   'pair.title': ['Pair {name}', 'Pasangkan {name}'],
-  'pair.steps': ['Open QuickPic on the booth computer and type this code.', 'Buka QuickPic di komputer booth, lalu ketik kode ini.'],
+  'pair.steps': ['Open QuickPic on the photobox computer and type this code.', 'Buka QuickPic di komputer photobox, lalu ketik kode ini.'],
   'pair.copy': ['Copy code', 'Salin kode'],
   'pair.left': ['{t} left', 'Sisa {t}'],
   'pair.expired': ['This code has expired.', 'Kode ini sudah kedaluwarsa.'],
@@ -232,7 +232,7 @@ const TEXT = {
   'booth.modelBundle': ['Session bundles', 'Bundle sesi'],
   'booth.modelCategory': ['Frame categories', 'Kategori frame'],
   'booth.zeroOff': ['0 turns an option off.', '0 berarti tidak ada.'],
-  'booth.badAddress': ['Use an address on the booth’s computer, like http://localhost:8000.', 'Pakai alamat di komputer booth, seperti http://localhost:8000.'],
+  'booth.badAddress': ['Use an address on the photobox’s computer, like http://localhost:8000.', 'Pakai alamat di komputer photobox, seperti http://localhost:8000.'],
 
   // Templates
   'event.title': ['Templates', 'Template'],
@@ -268,7 +268,7 @@ const TEXT = {
   'frame.rename': ['Rename', 'Ganti nama'],
   'frame.png': ['PNG with see-through photo areas', 'PNG dengan area foto transparan'],
   'frame.confirmCategory': ['Delete category {name}? Its frames stay.', 'Hapus kategori {name}? Frame-nya tetap ada.'],
-  'frame.slotCount': ['{n} slots', '{n} slot'],
+  'frame.slotCount': ['Slots {n}', 'Slot {n}'],
   'frame.active': ['Active', 'Aktif'],
   'frame.from': ['From', 'Mulai'],
   'frame.until': ['Until', 'Sampai'],
@@ -331,6 +331,7 @@ const TEXT = {
   'fin.custom': ['Custom', 'Pilih tanggal'],
   'fin.paid': ['Paid', 'Dibayar'],
   'fin.bypass': ['Bypass', 'Bypass'],
+  'fin.events': ['Event', 'Event'],
   'fin.allLocations': ['All locations', 'Semua lokasi'],
   'fin.allBooths': ['All photoboxes', 'Semua photobox'],
   'fin.booths': ['Photoboxes', 'Photobox'],
@@ -396,8 +397,8 @@ const TEXT = {
   'sharing.font.serif': ['Serif', 'Serif'],
   'sharing.font.mono': ['Mono', 'Mono'],
   'sharing.consent': ['Consent', 'Persetujuan'],
-  'sharing.consentText': ['Question on the booth before the result', 'Pertanyaan di booth sebelum hasil'],
-  'sharing.consentDefault': ['May we feature your photo on our Instagram and on the venue screen? Your prints go ahead either way.', 'Boleh kami tampilkan foto Anda di Instagram kami dan di layar venue? Cetakan Anda tetap diproses.'],
+  'sharing.consentText': ['Question on the photobox before the result', 'Pertanyaan di photobox sebelum hasil'],
+  'sharing.consentDefault': ['May we feature your photo on our Instagram and on the venue screen?', 'Boleh kami tampilkan foto Anda di Instagram kami dan di layar venue?'],
   'sharing.reset': ['Default look', 'Tampilan bawaan'],
   'sharing.save': ['Save strip', 'Simpan strip'],
   'sharing.share': ['Share link', 'Bagikan tautan'],
@@ -435,7 +436,7 @@ const TEXT = {
   'users.role': ['Role', 'Peran'],
   'users.admin': ['Admin', 'Admin'],
   'users.staff': ['Staff', 'Staf'],
-  'users.pending': ['Invited', 'Diundang'],
+  'users.pending': ['Not signed up yet', 'Belum mendaftar'],
   'users.taken': ['{email} is already on the team.', '{email} sudah ada di tim.'],
   'users.badEmail': ['Enter a valid email.', 'Masukkan email yang benar.'],
 

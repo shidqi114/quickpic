@@ -22,7 +22,10 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => voi
       await work();
     } catch (err) {
       const key = authProblem(err);
-      setNote({ key, bad: key !== 'auth.verify' });
+      const verify = key === 'auth.verify';
+      setNote({ key, bad: !verify });
+      // The account exists now, so the next step is signing in.
+      if (verify) setSignUp(false);
     } finally {
       setBusy(false);
     }

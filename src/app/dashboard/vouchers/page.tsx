@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
-import { Layers, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Layers, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useDash } from '@/components/dashboard/DashContext';
 import { ExcelButton, type Column } from '@/components/dashboard/DataTable';
-import { Field, NumberField, SelectField } from '@/components/dashboard/fields';
+import { Field, NumberField, SearchField, SelectField } from '@/components/dashboard/fields';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { Dialog, Ready, ui, useMore } from '@/components/dashboard/ui';
@@ -97,7 +97,7 @@ export default function VouchersPage() {
       <PageHeader title={t('nav.vouchers')}>
         <div className="flex flex-wrap items-center gap-2">
           <ExcelButton file="vouchers" sheet={t('nav.vouchers')} columns={columns} rows={found} />
-          <button type="button" disabled={!data.data} onClick={() => setForm('many')} className={ui.ghost}>
+          <button type="button" disabled={!data.data} onClick={() => setForm('many')} className={ui.second}>
             <Layers className="w-4 h-4" /> {t('voucher.bulk')}
           </button>
           <button type="button" disabled={!data.data} onClick={() => setForm('one')} className={ui.primary}>
@@ -121,10 +121,7 @@ export default function VouchersPage() {
                   {t(`voucher.s.${k}`)} <span className="tabular-nums opacity-70">{byStatus(k).length}</span>
                 </button>
               ))}
-              <label className="relative md:ml-auto">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('photobox.search')} aria-label={t('photobox.search')} className={`${ui.tool} pl-9 w-48`} />
-              </label>
+              <SearchField size="tool" className="md:ml-auto" value={query} onChange={setQuery} />
               {places.length > 1 && (
                 <select value={place} onChange={(e) => setPlace(e.target.value)} aria-label={t('photobox.location')} className={ui.tool}>
                   <option value="">{t('voucher.allPlaces')}</option>
@@ -302,7 +299,7 @@ function VoucherForm({ edit, many, taken, frames, places, oldPlace, onSave, onCl
           <Field label={t('voucher.note')} maxLength={80} value={draft.description} placeholder={discountText(draft, t)} onChange={(description) => set({ description })} className="col-span-full" />
         </div>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
+          <button type="button" onClick={onClose} className={ui.second}>
             {t('common.cancel')}
           </button>
           <button type="submit" disabled={saving} className={ui.primary}>

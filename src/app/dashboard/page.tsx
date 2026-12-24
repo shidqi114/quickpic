@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { PageHeader } from '@/components/dashboard/PageHeader';
+import { Stats } from '@/components/dashboard/Stats';
 import { LoadError, Ready, ui } from '@/components/dashboard/ui';
 import { listFrames } from '@/lib/booth/frameRepo';
 import { boothProblems } from '@/lib/booth/health';
@@ -73,26 +74,6 @@ export default function DashboardHome() {
   );
 }
 
-function Tile({ label, value, sub, href }: { label: string; value: string | number; sub?: string; href?: string }) {
-  const look = 'rounded border border-paper-line px-4 sm:px-5 py-5 grid gap-2 content-between min-w-0';
-  const body = (
-    <>
-      <p className="text-[15px] text-muted">{label}</p>
-      <p className="text-[clamp(24px,3vw,40px)] leading-none font-semibold tracking-[-0.02em] whitespace-nowrap">
-        {value}
-        {sub && <span className="ml-2 text-[16px] font-normal text-muted">{sub}</span>}
-      </p>
-    </>
-  );
-  return href === undefined ? (
-    <div className={look}>{body}</div>
-  ) : (
-    <DashLink href={dashboardHref(href)} className={`${look} hover:bg-paper-surface`}>
-      {body}
-    </DashLink>
-  );
-}
-
 function Today({ booths, sessions, income, now }: { booths: BoothRow[]; sessions: SavedSession[] | undefined; income: string | null; now: number }) {
   const { t } = useDashT();
   const { can } = useDash();
@@ -102,12 +83,14 @@ function Today({ booths, sessions, income, now }: { booths: BoothRow[]; sessions
   const problems = booths.filter((b) => isOnline(b.lastSeenAt, now)).flatMap((b) => boothProblems(b.health).map((p) => ({ booth: b, text: t(p.key, 'n' in p ? { n: p.n } : undefined) })));
   return (
     <>
-      <div className={`mt-6 grid gap-4 grid-cols-2 ${income === null ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
-        <Tile label={t('home.sessions')} value={sessions ? stats.sessions : '–'} href={can('gallery') ? '/gallery' : undefined} />
-        <Tile label={t('home.prints')} value={sessions ? stats.prints : '–'} />
-        {income !== null && <Tile label={t('home.income')} value={income} href="/income" />}
-        <Tile label={t('home.online')} value={stats.online} sub={t('home.of', { n: stats.booths })} href={can('photobox') ? '/photobox' : undefined} />
-      </div>
+      <Stats
+        items={[
+          { label: t('home.sessions'), value: sessions ? stats.sessions : '–', href: can('gallery') ? dashboardHref('/gallery') : undefined },
+          { label: t('home.prints'), value: sessions ? stats.prints : '–' },
+          ...(income === null ? [] : [{ label: t('home.income'), value: income, href: dashboardHref('/income') }]),
+          { label: t('home.online'), value: stats.online, sub: t('home.of', { n: stats.booths }), href: can('photobox') ? dashboardHref('/photobox') : undefined },
+        ]}
+      />
 
       {problems.length > 0 && (
         <section className="mt-10 grid gap-3">

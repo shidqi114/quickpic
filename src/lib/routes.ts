@@ -24,6 +24,9 @@ export function dashboardHref(path = ''): string {
   return `${DASHBOARD_BASE}${DASHBOARD_PATH}${path}`;
 }
 
+/** The Users page inside the dashboard, opened on one Role. */
+export const usersPath = (role: string | null) => (role ? `/users?role=${encodeURIComponent(role)}` : '/users');
+
 /** Relative link to a session's gallery, for use inside the apps. */
 export function galleryHref(sessionId: string): string {
   return `${GALLERY_PATH}/${encodeURIComponent(sessionId)}`;

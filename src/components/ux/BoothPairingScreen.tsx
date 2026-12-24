@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Delete, Loader2 } from 'lucide-react';
 import { redeemCode, type LocalPairing, type RedeemError } from '@/lib/booth/repo';
+import { useDigitKeys } from '@/lib/booth/useDigitKeys';
 
 const ERRORS: Record<RedeemError, string> = {
   format: 'Enter all 10 digits.',
@@ -33,20 +34,20 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
     }
   };
 
-  const press = (d: string) => {
+  const enter = (digits: string) => {
     if (busy) return;
     setError(null);
-    if (d === 'del') return setCode((c) => c.slice(0, -1));
-    const next = (code + d).slice(0, 10);
-    setCode(next);
-    if (next.length === 10) void submit(next);
+    setCode(digits);
+    if (digits.length === 10) void submit(digits);
   };
+  const press = (d: string) => enter(d === 'del' ? code.slice(0, -1) : (code + d).slice(0, 10));
+  useDigitKeys(press, (pasted) => enter(pasted.slice(0, 10)));
 
   return (
     <main className="min-h-screen bg-stage text-stage-ink font-display flex flex-col items-center justify-center gap-8 p-6 select-none">
       <div className="text-center space-y-2">
         <h1 className="text-[32px] font-semibold">Pair this booth</h1>
-        <p className="text-[16px] text-stage-muted">Dashboard → Photobox → Pair a booth</p>
+        <p className="text-[16px] text-stage-muted">Dashboard → Photobox → Pair</p>
       </div>
 
       <div className="flex gap-2" aria-label="Pairing code">

@@ -19,11 +19,13 @@ export interface Range {
 export interface FinanceFilter extends Range {
   paid: boolean;
   bypass: boolean;
+  /** Free event sessions. They carry no money, so only Excel lists them. */
+  events: boolean;
   location: string;
   boothId: string;
 }
 
-export const DEFAULT_FILTER: FinanceFilter = { range: '7d', from: '', to: '', paid: true, bypass: true, location: '', boothId: '' };
+export const DEFAULT_FILTER: FinanceFilter = { range: '7d', from: '', to: '', paid: true, bypass: true, events: true, location: '', boothId: '' };
 
 /** First and last day of a range, both included. */
 export function rangeDays({ range, from, to }: Range, now = Date.now()): { from: string; to: string } {
@@ -45,12 +47,11 @@ export function rangeDays({ range, from, to }: Range, now = Date.now()): { from:
   }
 }
 
-/** Paid sessions are QRIS or voucher; a Bypass is its own kind. Free event sessions carry no money and are left out. */
+/** Paid sessions are QRIS or voucher. A Bypass and a free event session are kinds of their own. */
 export function filterSales<T extends Sale>(sales: T[], f: FinanceFilter, now = Date.now()): T[] {
   const { from, to } = rangeDays(f, now);
   return sales.filter((s) => {
-    if (s.method === 'event') return false;
-    if (s.method === 'bypass' ? !f.bypass : !f.paid) return false;
+    if (!(s.method === 'event' ? f.events : s.method === 'bypass' ? f.bypass : f.paid)) return false;
     if (f.location && s.location !== f.location) return false;
     if (f.boothId && s.boothId !== f.boothId) return false;
     return inDays(s.at, from, to);
@@ -160,6 +161,7 @@ export function parseFilter(raw: string | null): FinanceFilter {
     to: isDay(v.to) ? v.to : '',
     paid: v.paid !== false,
     bypass: v.bypass !== false,
+    events: v.events !== false,
     location: text(v.location),
     boothId: text(v.boothId),
   };

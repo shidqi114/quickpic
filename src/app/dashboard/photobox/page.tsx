@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
-import { KeyRound, Pencil, Plus, Search, Trash2, Unlink } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Trash2, Unlink } from 'lucide-react';
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { useFeedback } from '@/components/dashboard/Feedback';
+import { SearchField } from '@/components/dashboard/fields';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { PairingDialog } from '@/components/dashboard/PairingDialog';
 import { Ready, ui } from '@/components/dashboard/ui';
@@ -18,7 +19,10 @@ import { useDashT } from '@/lib/dashStrings';
 import { dashboardHref } from '@/lib/routes';
 
 const REFRESH = 60_000;
-const cell = 'px-4 py-3 text-[15px] whitespace-nowrap';
+const cell = 'px-3 sm:px-4 py-3 text-[15px]';
+/** Columns that give way on small screens. */
+const fromSm = 'hidden sm:table-cell whitespace-nowrap';
+const fromMd = 'hidden md:table-cell whitespace-nowrap';
 
 /** "3 min. ago", in the dashboard's language. */
 function ago(at: number, now: number, locale: string) {
@@ -70,10 +74,7 @@ export default function PhotoboxPage() {
     <>
       <PageHeader title={t('photobox.title')}>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('photobox.search')} aria-label={t('photobox.search')} className={`${ui.input} pl-9 w-56`} />
-          </label>
+          <SearchField value={query} onChange={setQuery} />
           {name === null ? (
             <button type="button" onClick={() => setName('')} className={ui.primary}>
               <Plus className="w-4 h-4" /> {t('photobox.add')}
@@ -90,7 +91,7 @@ export default function PhotoboxPage() {
               <button type="submit" disabled={busy} className={ui.primary}>
                 {t('common.save')}
               </button>
-              <button type="button" onClick={() => setName(null)} className={`${ui.ghost} h-11`}>
+              <button type="button" onClick={() => setName(null)} className={ui.second}>
                 {t('common.cancel')}
               </button>
             </form>
@@ -107,9 +108,16 @@ export default function PhotoboxPage() {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-b border-paper-line text-[14px] text-muted">
-                    {(['photobox.colName', 'photobox.location', 'photobox.colPrice', 'photobox.colFrames', 'photobox.colStatus'] as const).map((k) => (
-                      <th key={k} scope="col" className={`${cell} font-normal`}>
-                        {t(k)}
+                    {(
+                      [
+                        ['photobox.colName', ''],
+                        ['photobox.colPrice', fromMd],
+                        ['photobox.colFrames', fromMd],
+                        ['photobox.colStatus', fromSm],
+                      ] as const
+                    ).map(([key, width]) => (
+                      <th key={key} scope="col" className={`${cell} ${width} font-normal`}>
+                        {t(key)}
                       </th>
                     ))}
                     <th />
@@ -151,16 +159,29 @@ function Row({ booth, now, onPair, onUnpair, onDelete }: { booth: BoothRow; now:
       {icon}
     </button>
   );
+  const state = (
+    <>
+      <p className={online ? 'text-positive' : 'text-muted'}>{t(!paired ? (status === 'waiting' ? 'photobox.waiting' : 'photobox.unpaired') : online ? 'photobox.online' : 'photobox.offline')}</p>
+      {paired && !online && booth.lastSeenAt && <p className="text-[14px] text-muted">{t('photobox.lastSeen', { t: ago(booth.lastSeenAt, now, locale) })}</p>}
+      {online &&
+        boothProblems(booth.health).map((p) => (
+          <p key={p.key} className="text-[14px] text-negative">
+            {t(p.key, 'n' in p ? { n: p.n } : undefined)}
+          </p>
+        ))}
+    </>
+  );
   return (
     <tr>
       <td className={cell}>
-        <DashLink href={edit} className="text-[16px] font-medium hover:underline underline-offset-4">
+        <DashLink href={edit} className="text-[16px] font-medium hover:underline underline-offset-4 break-words">
           {booth.name}
         </DashLink>
+        {booth.location && <p className="text-[14px] text-muted">{booth.location}</p>}
         {booth.kind === 'local' && <p className="text-[14px] text-muted">{t('photobox.local')}</p>}
+        <div className="sm:hidden mt-1">{state}</div>
       </td>
-      <td className={cell}>{booth.location || <span className="text-muted">—</span>}</td>
-      <td className={`${cell} tabular-nums`}>
+      <td className={`${cell} ${fromMd} tabular-nums`}>
         {config.mode === 'event' ? (
           t('photobox.event')
         ) : config.pricingModel === 'category' ? (
@@ -174,17 +195,8 @@ function Row({ booth, now, onPair, onUnpair, onDelete }: { booth: BoothRow; now:
           </>
         )}
       </td>
-      <td className={`${cell} tabular-nums`}>{config.frameIds.length || t('photobox.allFrames')}</td>
-      <td className={cell}>
-        <p className={online ? 'text-positive' : 'text-muted'}>{t(!paired ? (status === 'waiting' ? 'photobox.waiting' : 'photobox.unpaired') : online ? 'photobox.online' : 'photobox.offline')}</p>
-        {paired && !online && booth.lastSeenAt && <p className="text-[14px] text-muted">{t('photobox.lastSeen', { t: ago(booth.lastSeenAt, now, locale) })}</p>}
-        {online &&
-          boothProblems(booth.health).map((p) => (
-            <p key={p.key} className="text-[14px] text-negative">
-              {t(p.key, 'n' in p ? { n: p.n } : undefined)}
-            </p>
-          ))}
-      </td>
+      <td className={`${cell} ${fromMd} tabular-nums`}>{config.frameIds.length || t('photobox.allFrames')}</td>
+      <td className={`${cell} ${fromSm}`}>{state}</td>
       <td className={cell}>
         <div className="flex justify-end gap-2">
           <DashLink href={edit} aria-label={`${t('photobox.edit')} ${booth.name}`} title={t('photobox.edit')} className={ui.icon}>

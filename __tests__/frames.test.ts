@@ -1,6 +1,6 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { frameCategories, framesIn, framesToPick, previewPhotos } from '../src/lib/booth/frames.ts';
+import { categoryName, frameCategories, framesIn, framesToPick, previewPhotos } from '../src/lib/booth/frames.ts';
 
 const f = (id: string, category: string, n: number) => ({ id, category, slots: Array.from({ length: n }, (_, i) => ({ id: 's' + i })) });
 const frames = [f('a', 'strip', 3), f('b', '4r', 6), f('c', 'strip', 4)];
@@ -8,6 +8,9 @@ const frames = [f('a', 'strip', 3), f('b', '4r', 6), f('c', 'strip', 4)];
 describe('Frame picker', () => {
   it('lists categories in first-seen order', () => {
     assert.deepEqual(frameCategories(frames), ['strip', '4r']);
+  });
+  it('names the print sizes, and leaves the Owner’s categories as typed', () => {
+    assert.deepEqual(['strip', '4r', 'a4', 'square', 'Wedding'].map((c) => categoryName(c, 'id')), ['Strip', '4R', 'A4', 'Persegi', 'Wedding']);
   });
   it('filters by category, or shows all', () => {
     assert.deepEqual(framesIn(frames, 'strip').map((x) => x.id), ['a', 'c']);

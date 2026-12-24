@@ -5,6 +5,7 @@ import { Delete, Settings, Images, Download, LogOut, X, RefreshCw, Loader2 } fro
 import { electron, type UpdateCheck } from '@/lib/booth/electron';
 import { NO_LOCK, afterMiss, lockedFor, readLock, writeLock } from '@/lib/booth/pinLock';
 import { checkPin, PIN_LENGTH, type StaffMember } from '@/lib/booth/staff';
+import { useDigitKeys } from '@/lib/booth/useDigitKeys';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
 
@@ -64,11 +65,10 @@ export function StaffPinPad({
 
   useEffect(() => {
     open.current = true;
-    void reloadStaff();
     return () => {
       open.current = false;
     };
-  }, [reloadStaff]);
+  }, []);
 
   const press = (k: string) => {
     if (busy.current) return;
@@ -103,6 +103,7 @@ export function StaffPinPad({
       }, 400);
     });
   };
+  useDigitKeys(press);
 
   return (
     <div className="fixed inset-0 z-[100] bg-stage/95 text-stage-ink font-display flex flex-col items-center justify-center gap-8 select-none">

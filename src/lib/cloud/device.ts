@@ -1,9 +1,9 @@
 'use client';
 
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, signInAnonymously, type Auth } from 'firebase/auth';
+import { signInAnonymously, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
-import { firebaseConfig, isFirebaseConfigured } from '@/lib/firebase';
+import { firebaseConfig, isFirebaseConfigured, startAuth } from '@/lib/firebase';
 
 const DEVICE_APP = 'quickpic-booth';
 
@@ -33,7 +33,7 @@ export function deviceFirebase(): DeviceFirebase | null {
     console.warn('Device app unavailable:', err);
     return (device = null);
   }
-  const auth = getAuth(app);
+  const auth = startAuth(app);
   const ready = (async () => {
     try {
       await auth.authStateReady();

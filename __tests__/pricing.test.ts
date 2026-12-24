@@ -13,9 +13,10 @@ describe('booth pricing', () => {
 
   it('uses the booth price, and adds a bundle only when set', () => {
     assert.deepEqual(boothPackages(DEFAULT_BOOTH_CONFIG).map((p) => p.price), [35000]);
-    const c = toConfig(setField(setField({}, 'bundlePrints', 4, 1), 'bundlePrice', 60000, 1));
-    const pk = boothPackages(c);
-    assert.deepEqual(pk.map((p) => [p.id, p.price, p.physicalPrintsCount]), [['session', 35000, 1], ['bundle', 60000, 4]]);
+    const c = toConfig(setField(setField(setField({}, 'bundlePrints', 4, 1), 'bundlePrice', 60000, 1), 'printEnabled', true, 1));
+    const sold = (config: typeof c) => boothPackages(config).map((p) => [p.id, p.price, p.physicalPrintsCount]);
+    assert.deepEqual(sold(c), [['session', 35000, 1], ['bundle', 60000, 4]]);
+    assert.deepEqual(sold({ ...c, printEnabled: false }), [['session', 35000, 0]]);
   });
 
   it('sells priced categories guests can pick from, else one session', () => {

@@ -2,7 +2,7 @@
 
 import React, { useId, useState } from 'react';
 import type { FilterDef } from '@/lib/booth/filters';
-import { frameCategories } from '@/lib/booth/frames';
+import { categoryName, frameCategories } from '@/lib/booth/frames';
 import { templateConfig } from '@/lib/booth/eventLook';
 import { isDaemonAddress, toConfig, type BoothConfig, type BoothField } from '@/lib/booth/settings';
 import { WELCOME_STYLES } from '@/lib/booth/welcomeStyles';
@@ -147,7 +147,7 @@ export function BoothEditor({ booth, locations, templates, frames, filters, onSa
                 </>
               ) : (
                 frameCategories(frames).map((c) => (
-                  <NumberField key={c} label={`${c} (Rp)`} value={draft.categoryPrices[c] ?? 0} min={0} max={MAX_PRICE} onChange={(n) => set('categoryPrices', { ...draft.categoryPrices, [c]: n })} />
+                  <NumberField key={c} label={`${categoryName(c, lang)} (Rp)`} value={draft.categoryPrices[c] ?? 0} min={0} max={MAX_PRICE} onChange={(n) => set('categoryPrices', { ...draft.categoryPrices, [c]: n })} />
                 ))
               )}
               {price('extraPrintPrice', 'booth.extraPrint')}
@@ -253,8 +253,12 @@ export function BoothEditor({ booth, locations, templates, frames, filters, onSa
             <Field label={t('booth.daemon')} value={draft.daemonUrl} problem={!isDaemonAddress(draft.daemonUrl) && t('booth.badAddress')} onChange={(v) => set('daemonUrl', v.trim())} />
           </Group>
           <Group title={t('photobox.timers')}>
-            {number('shotMax', 'booth.shotMax', 1, 12)}
-            {number('shotCount', 'booth.shotCount', 1, draft.shotMax || 12)}
+            {draft.flow !== 'unlimited' && (
+              <>
+                {number('shotMax', 'booth.shotMax', 1, 12)}
+                {number('shotCount', 'booth.shotCount', 1, draft.shotMax || 12)}
+              </>
+            )}
             {number('countdownSeconds', 'booth.countdown', 1, 15)}
             {number('reviewSeconds', 'booth.review', 0, 15)}
             {number('sessionSeconds', 'booth.sessionTimer', 30, 900)}
@@ -265,7 +269,7 @@ export function BoothEditor({ booth, locations, templates, frames, filters, onSa
       </form>
 
       <div className="sticky bottom-0 z-10 -mb-8 -mx-5 md:-mx-6 lg:-mx-10 px-5 md:px-6 lg:px-10 py-3 flex justify-end gap-3 bg-paper border-t border-paper-line">
-        <DashLink href={dashboardHref('/photobox')} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
+        <DashLink href={dashboardHref('/photobox')} className={ui.second}>
           {t('photobox.cancelChanges')}
         </DashLink>
         <button type="submit" form={form} disabled={!dirty || saving} className={ui.primary}>

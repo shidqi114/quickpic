@@ -17,10 +17,10 @@ export function RangePicker({ value, onChange }: { value: Range; onChange: (rang
         onChange={(range) => onChange(range === 'custom' ? { range, ...rangeDays(value) } : { ...value, range })}
       />
       {value.range === 'custom' && (
-        <>
+        <div className="flex gap-2 min-w-0">
           <input type="date" value={value.from} max={value.to || undefined} onChange={(e) => onChange({ ...value, from: e.target.value })} className={ui.tool} aria-label={t('bypass.from')} />
           <input type="date" value={value.to} min={value.from || undefined} onChange={(e) => onChange({ ...value, to: e.target.value })} className={ui.tool} aria-label={t('bypass.to')} />
-        </>
+        </div>
       )}
     </div>
   );

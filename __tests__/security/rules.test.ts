@@ -158,6 +158,15 @@ describe('sessions across Owners (H2, M5)', () => {
 
 describe('invites (H3, M6)', () => {
   const join = (db: ReturnType<typeof nobody>, uid: string) => setDoc(doc(db, `users/${uid}`), { role: 'staff', ownerId: 'ownerA' });
+  // The dashboard relies on this: it asks everyone to verify before it looks for an invite.
+  it('shows an invite to its own email once verified, and to nobody else', async () => {
+    const as = (email: string, email_verified: boolean) => getDoc(doc(env.authenticatedContext('n1', { email, email_verified }).firestore(), 'invites/new@x.test'));
+    await no(as('new@x.test', false));
+    await ok(as('new@x.test', true));
+    await no(as('other@x.test', true));
+  });
+  it('tells a verified email that it has no invite', () =>
+    ok(getDoc(doc(env.authenticatedContext('n2', { email: 'n2@x.test', email_verified: true }).firestore(), 'invites/n2@x.test'))));
   it('refuses joining with an unverified email', () =>
     no(join(env.authenticatedContext('n1', { email: 'new@x.test', email_verified: false }).firestore(), 'n1')));
   it('lets a verified email join', () =>

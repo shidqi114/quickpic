@@ -3,8 +3,9 @@
  * Pure module: unit tests import it directly.
  */
 
+/** Never more than the total: the clock's last tick can be from before the session. */
 export function secondsLeft(startedAt: number, totalSeconds: number, now = Date.now()) {
-  return Math.max(0, Math.ceil((startedAt + totalSeconds * 1000 - now) / 1000));
+  return Math.min(totalSeconds, Math.max(0, Math.ceil((startedAt + totalSeconds * 1000 - now) / 1000)));
 }
 
 export function formatClock(seconds: number) {

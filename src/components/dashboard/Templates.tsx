@@ -132,7 +132,7 @@ function TemplateForm({ initial, frames, filters, onSave, onClose }: FormProps) 
         <button type="submit" disabled={saving} className={ui.primary}>
           {t('common.save')}
         </button>
-        <button type="button" onClick={onClose} className={`${ui.ghost} h-11 px-5 text-[16px] bg-paper`}>
+        <button type="button" onClick={onClose} className={`${ui.second} bg-paper`}>
           {t('common.cancel')}
         </button>
       </div>

@@ -20,7 +20,7 @@ export default function LinkPage() {
     <>
       <PageHeader title={t('nav.link')}>
         {page.data && (
-          <a href={bioUrl('', page.data.slug)} target="_blank" rel="noreferrer" className={`${ui.ghost} h-11`}>
+          <a href={bioUrl('', page.data.slug)} target="_blank" rel="noreferrer" className={ui.second}>
             {t('bio.open')} <ArrowUpRight className="w-4 h-4" />
           </a>
         )}

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 import { boothLocations, locationByBooth } from '@/lib/booth/templates';
 import type { Transaction } from '@/lib/booth/transaction';
 import { listBooths, type BoothRow } from '@/lib/dashboard/boothRepo';
@@ -13,10 +12,12 @@ import { startOfDay } from '@/lib/day';
 import { useDash } from './DashContext';
 import { PageHeader } from './PageHeader';
 import { RangePicker } from './RangePicker';
-import { Ready, ui } from './ui';
+import { Ready, Refresh, ui } from './ui';
 
 const FILTER_KEY = 'quickpic_finance_filter';
 const KEEP_MS = 5 * 60_000;
+/** The two lists share a row on phones. */
+const SELECT = 'grow basis-[130px] sm:grow-0 sm:basis-auto';
 
 /** The last read, so moving between Income, Analytics and Excel doesn't read every sale again. */
 let kept: { ownerId: string; since: number; at: number; sales: Transaction[]; booths: BoothRow[] } | null = null;
@@ -37,8 +38,16 @@ export interface FinanceView {
   period: string;
 }
 
+interface FinancePageProps {
+  title: string;
+  /** True to list free event sessions too, with a checkbox to leave them out. */
+  events?: boolean;
+  actions?: (view: FinanceView) => React.ReactNode;
+  children: (view: FinanceView) => React.ReactNode;
+}
+
 /** Income, Analytics and Excel: one filter and one set of sales, shown in three ways. */
-export function FinancePage({ title, actions, children }: { title: string; actions?: (view: FinanceView) => React.ReactNode; children: (view: FinanceView) => React.ReactNode }) {
+export function FinancePage({ title, events = false, actions, children }: FinancePageProps) {
   const { t } = useDashT();
   const { ownerId } = useDash();
   const [saved, setSaved] = useState(() => parseFilter(sessionStorage.getItem(FILTER_KEY)));
@@ -66,12 +75,12 @@ export function FinancePage({ title, actions, children }: { title: string; actio
     const byId = new Map(booths.list.map((b) => [b.id, b]));
     const days = rangeDays(filter);
     return {
-      sales: filterSales(loaded.data.sales.map((s) => ({ ...s, location: byId.get(s.boothId)?.location ?? '' })), filter),
+      sales: filterSales(loaded.data.sales.map((s) => ({ ...s, location: byId.get(s.boothId)?.location ?? '' })), { ...filter, events: events && filter.events }),
       days,
       boothName: (id) => byId.get(id)?.name ?? t('gallery.unknownBooth'),
       period: [days.from, days.to].filter(Boolean).join('_') || 'all',
     };
-  }, [loaded.data, booths, filter, t]);
+  }, [loaded.data, booths, filter, events, t]);
 
   const refresh = () => {
     kept = null;
@@ -82,31 +91,27 @@ export function FinancePage({ title, actions, children }: { title: string; actio
     <>
       <PageHeader title={title}>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={refresh} disabled={loaded.busy} aria-label={t('common.refresh')} title={t('common.refresh')} className={ui.icon}>
-            <RefreshCw className={`w-4 h-4 ${loaded.busy ? 'animate-spin' : ''}`} />
-          </button>
+          <Refresh of={{ busy: loaded.busy, reload: refresh }} />
           {view && actions?.(view)}
         </div>
       </PageHeader>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 py-5 border-b border-paper-line">
+      <div className="flex flex-wrap items-center gap-x-4 sm:gap-x-6 gap-y-3 py-5 border-b border-paper-line">
         <RangePicker value={filter} onChange={change} />
-        <label className="flex items-center gap-2 text-[15px] cursor-pointer">
-          <input type="checkbox" checked={filter.paid} onChange={(e) => change({ paid: e.target.checked })} className="w-4 h-4 accent-accent" />
-          {t('fin.paid')}
-        </label>
-        <label className="flex items-center gap-2 text-[15px] cursor-pointer">
-          <input type="checkbox" checked={filter.bypass} onChange={(e) => change({ bypass: e.target.checked })} className="w-4 h-4 accent-accent" />
-          {t('fin.bypass')}
-        </label>
+        {(events ? (['paid', 'bypass', 'events'] as const) : (['paid', 'bypass'] as const)).map((kind) => (
+          <label key={kind} className="flex items-center gap-2 text-[15px] cursor-pointer">
+            <input type="checkbox" checked={filter[kind]} onChange={(e) => change({ [kind]: e.target.checked })} className="w-4 h-4 accent-accent" />
+            {t(`fin.${kind}`)}
+          </label>
+        ))}
         {booths.locations.length > 0 && (
-          <select value={filter.location} onChange={(e) => change({ location: e.target.value, boothId: '' })} className={ui.tool} aria-label={t('fin.location')}>
+          <select value={filter.location} onChange={(e) => change({ location: e.target.value, boothId: '' })} className={`${ui.tool} ${SELECT}`} aria-label={t('fin.location')}>
             <option value="">{t('fin.allLocations')}</option>
             {booths.locations.map((l) => (
               <option key={l}>{l}</option>
             ))}
           </select>
         )}
-        <select value={filter.boothId} onChange={(e) => change({ boothId: e.target.value })} className={ui.tool} aria-label={t('fin.booth')}>
+        <select value={filter.boothId} onChange={(e) => change({ boothId: e.target.value })} className={`${ui.tool} ${SELECT}`} aria-label={t('fin.booth')}>
           <option value="">{t('fin.allBooths')}</option>
           {booths.list
             .filter((b) => !filter.location || b.location === filter.location)
@@ -119,14 +124,5 @@ export function FinancePage({ title, actions, children }: { title: string; actio
       </div>
       <Ready of={loaded}>{() => view && children(view)}</Ready>
     </>
-  );
-}
-
-export function Stat({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded border border-paper-line px-5 py-4 min-w-[190px] flex-1">
-      <dt className="text-[14px] text-muted">{label}</dt>
-      <dd className="text-[28px] font-semibold tracking-[-0.01em]">{value}</dd>
-    </div>
   );
 }

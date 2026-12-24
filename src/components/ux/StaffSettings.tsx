@@ -136,8 +136,12 @@ export function StaffSettings({ config, update, onBack, exposure = NO_EXPOSURE }
         <div className="max-w-2xl mx-auto grid gap-3">
           {tab === 'session' && (
             <>
-              <Stepper label="Shots" value={config.shotCount} min={1} max={config.shotMax} onChange={(v) => update('shotCount', v)} />
-              <p className="text-stage-muted text-[16px] -mt-1 px-1">Max {config.shotMax}, set in the dashboard</p>
+              {config.flow !== 'unlimited' && (
+                <>
+                  <Stepper label="Shots" value={config.shotCount} min={1} max={config.shotMax} onChange={(v) => update('shotCount', v)} />
+                  <p className="text-stage-muted text-[16px] -mt-1 px-1">Max {config.shotMax}, set in the dashboard</p>
+                </>
+              )}
               <Stepper label="Countdown" value={config.countdownSeconds} min={1} max={15} unit="s" onChange={(v) => update('countdownSeconds', v)} />
               <Stepper label="Session timer" value={config.sessionSeconds} min={30} max={900} step={30} unit="s" onChange={(v) => update('sessionSeconds', v)} />
               <Stepper label="Review" value={config.reviewSeconds} min={0} max={15} unit="s" onChange={(v) => update('reviewSeconds', v)} />

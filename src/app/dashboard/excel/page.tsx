@@ -6,7 +6,7 @@ import { ui } from '@/components/dashboard/ui';
 import type { Sale } from '@/lib/dashboard/finance';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
 
-const METHOD: Record<Sale['method'], DashKey> = { qris: 'fin.qris', voucher: 'fin.voucherM', bypass: 'fin.bypassM', event: 'booth.modeEvent' };
+const METHOD: Record<Sale['method'], DashKey> = { qris: 'fin.qris', voucher: 'fin.voucherM', bypass: 'fin.bypassM', event: 'fin.events' };
 
 export default function ExcelPage() {
   const { t } = useDashT();
@@ -28,6 +28,7 @@ export default function ExcelPage() {
   return (
     <FinancePage
       title={t('nav.excel')}
+      events
       actions={({ sales, boothName, period }) => <ExcelButton main file={`transactions-${period}`} sheet={t('fin.transactions')} columns={columns(boothName)} rows={sales} />}
     >
       {({ sales, boothName }) => (

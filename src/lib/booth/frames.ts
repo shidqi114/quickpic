@@ -7,6 +7,16 @@ export interface FrameLike {
   slots: { id: string }[];
 }
 
+const SIZE_NAMES: Record<string, { en: string; id: string }> = {
+  strip: { en: 'Strip', id: 'Strip' },
+  '4r': { en: '4R', id: '4R' },
+  a4: { en: 'A4', id: 'A4' },
+  square: { en: 'Square', id: 'Persegi' },
+};
+
+/** What people read for a category: a print size, or the name the Owner gave it. */
+export const categoryName = (category: string, lang: 'en' | 'id') => SIZE_NAMES[category]?.[lang] ?? category;
+
 /** Categories in first-seen order, so the tabs follow the event's frame order. */
 export function frameCategories<T extends FrameLike>(frames: T[]): string[] {
   const out: string[] = [];

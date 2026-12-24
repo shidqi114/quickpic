@@ -1,12 +1,15 @@
 import { ownerStore, removeIfAny, type DocData } from '@/lib/cloud';
-import { problemOf } from '@/lib/problem';
 import { ownerDocs } from './ownerDocs';
+import type { LocalPairing } from './pairing';
 import { normalizeUserId, staffDocId, toStaff, type StaffMember } from './staff';
 
 const docs = ownerDocs<StaffMember>('staff', toStaff);
 
-/** Booth: Users with a PIN. `reload` reads them again, or gives null when the cloud can't be reached. */
-export const useOwnerStaff = docs.useLive;
+/** Booth: Users with a PIN. */
+export const useOwnerStaff = docs.useDocs;
+
+/** Booth: reads Users with a PIN once more, or gives null when the cloud can't be reached. */
+export const readStaff = ({ ownerId, source }: LocalPairing): Promise<StaffMember[] | null> => docs.list(ownerId, source).catch(() => null);
 
 /** A User's booth record together with the details only the Owner and admins can read back. */
 export interface StaffEntry extends StaffMember {
@@ -21,17 +24,11 @@ export async function deleteStaff(ownerId: string, userId: string) {
   await removeIfAny(`staffPins/${id}`);
 }
 
-/** Everyone with a booth PIN record or a stored PIN, Users without a PIN included. */
-export async function listStaff(ownerId: string): Promise<StaffEntry[]> {
+/** Everyone with a booth PIN record or a stored PIN, Users without a PIN included. Only the Owner and admins may ask for `details`. */
+export async function listStaff(ownerId: string, details: boolean): Promise<StaffEntry[]> {
   const [members, pins] = await Promise.all([
     docs.list(ownerId),
-    ownerStore()
-      .list<DocData>('staffPins', [['ownerId', ownerId]])
-      .catch((err) => {
-        // Only the Owner and admins may read PINs back. Other Roles see the list without them.
-        if (problemOf(err) === 'denied') return [];
-        throw err;
-      }),
+    details ? ownerStore().list<DocData>('staffPins', [['ownerId', ownerId]]) : [],
   ]);
   const booth = new Map(members.map((m) => [m.userId, m]));
   const profile = new Map(pins.map((p) => [normalizeUserId(String(p.userId ?? '')), p]));

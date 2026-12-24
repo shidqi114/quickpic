@@ -73,7 +73,7 @@ export function makeTransaction(i: TxInput): Transaction {
     amount,
     discount: method === 'event' ? 0 : gross - amount,
     sessions: Math.max(1, i.pkg?.sessions ?? 1),
-    prints: (i.pkg?.physicalPrintsCount ?? 0) + Math.max(0, i.extraPrints ?? 0),
+    prints: (i.pkg?.physicalPrintsCount ?? 0) * Math.max(1, i.pkg?.sessions ?? 1) + Math.max(0, i.extraPrints ?? 0),
     extraPrints: Math.max(0, i.extraPrints ?? 0),
     extraAmount: method === 'event' || method === 'bypass' ? 0 : Math.min(amount, Math.max(0, i.extraPrints ?? 0) * Math.max(0, i.extraPrintPrice ?? 0)),
   };

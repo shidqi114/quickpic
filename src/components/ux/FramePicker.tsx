@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import type { FrameTemplate, StripFooter, WelcomeLanguage } from '@/types/photobooth';
 import { FramePreview } from '@/components/ui/FramePreview';
-import { frameCategories, framesIn, previewPhotos } from '@/lib/booth/frames';
+import { categoryName, frameCategories, framesIn, previewPhotos } from '@/lib/booth/frames';
 
 const COPY: Record<WelcomeLanguage, {
   title: string;
@@ -12,7 +12,6 @@ const COPY: Record<WelcomeLanguage, {
   next: string;
   retake: string;
   slots: (n: number) => string;
-  cats: Record<string, string>;
 }> = {
   en: {
     title: 'Pick a frame',
@@ -21,7 +20,6 @@ const COPY: Record<WelcomeLanguage, {
     next: 'NEXT',
     retake: 'Retake photos',
     slots: (n) => `${n} ${n === 1 ? 'photo' : 'photos'}`,
-    cats: { strip: 'Strip', '4r': '4R', a4: 'A4', square: 'Square' },
   },
   id: {
     title: 'Pilih bingkai',
@@ -30,7 +28,6 @@ const COPY: Record<WelcomeLanguage, {
     next: 'LANJUT',
     retake: 'Foto ulang',
     slots: (n) => `${n} foto`,
-    cats: { strip: 'Strip', '4r': '4R', a4: 'A4', square: 'Persegi' },
   },
 };
 
@@ -41,7 +38,8 @@ interface FramePickerProps {
   capturedPhotos: (string | null)[];
   footer: StripFooter;
   onPick: (frame: FrameTemplate) => void;
-  onBackToCamera: () => void;
+  /** Left out when there is no way back, as after paying. */
+  onBack?: () => void;
 }
 
 export const FramePicker: React.FC<FramePickerProps> = ({
@@ -51,7 +49,7 @@ export const FramePicker: React.FC<FramePickerProps> = ({
   capturedPhotos,
   footer,
   onPick,
-  onBackToCamera,
+  onBack,
 }) => {
   const copy = COPY[language];
   const categories = useMemo(() => frameCategories(frames), [frames]);
@@ -80,7 +78,7 @@ export const FramePicker: React.FC<FramePickerProps> = ({
         {categories.length > 1 && (
           <div className="flex gap-2 flex-wrap">
             {tab(null, copy.all)}
-            {categories.map((c) => tab(c, copy.cats[c] || c))}
+            {categories.map((c) => tab(c, categoryName(c, language)))}
           </div>
         )}
       </div>
@@ -109,15 +107,13 @@ export const FramePicker: React.FC<FramePickerProps> = ({
         ))}
       </div>
 
-      <div className="pt-6 border-t border-stage-line">
-        <button
-          type="button"
-          onClick={onBackToCamera}
-          className="h-16 px-6 rounded border border-stage-muted/50 text-[18px] cursor-pointer hover:bg-white/10"
-        >
-          {copy.retake}
-        </button>
-      </div>
+      {onBack && (
+        <div className="pt-6 border-t border-stage-line">
+          <button type="button" onClick={onBack} className="h-16 px-6 rounded border border-stage-muted/50 text-[18px] cursor-pointer hover:bg-white/10">
+            {capturedPhotos.some(Boolean) ? copy.retake : copy.back}
+          </button>
+        </div>
+      )}
 
       {preview && (
         <div className="fixed inset-0 z-50 bg-stage/95 backdrop-blur-sm flex flex-col items-center justify-center gap-8 p-6" role="dialog" aria-label={preview.name}>

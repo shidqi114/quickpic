@@ -72,7 +72,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
       {question && (
         <Dialog plain title={question.text} onClose={() => settle(false)}>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => settle(false)} className={`${ui.ghost} h-11 px-5 text-[16px]`}>
+            <button type="button" onClick={() => settle(false)} className={ui.second}>
               {t('common.cancel')}
             </button>
             <button type="button" onClick={() => settle(true)} className={ui.danger}>
@@ -87,7 +87,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
           ref={bar}
           popover="manual"
           role={note.bad ? 'alert' : 'status'}
-          className={`top-4 right-4 bottom-auto left-auto max-w-[calc(100%-32px)] rounded px-4 py-3 text-[16px] text-white ${note.bad ? 'bg-negative' : 'bg-ink'}`}
+          className={`top-4 bottom-auto inset-x-0 mx-auto max-w-[calc(100%-32px)] rounded px-4 py-3 text-[16px] text-white ${note.bad ? 'bg-negative' : 'bg-ink'}`}
         >
           {note.text}
         </div>

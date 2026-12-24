@@ -1,7 +1,8 @@
 'use client';
 
 import { DataTable, ExcelButton, type Column } from '@/components/dashboard/DataTable';
-import { FinancePage, Stat } from '@/components/dashboard/Finance';
+import { FinancePage } from '@/components/dashboard/Finance';
+import { Stats } from '@/components/dashboard/Stats';
 import { ui } from '@/components/dashboard/ui';
 import { rupiah } from '@/lib/booth/pricing';
 import { breakdown, totals, type BreakdownRow } from '@/lib/dashboard/finance';
@@ -24,12 +25,14 @@ export default function IncomePage() {
         ];
         return (
           <>
-            <dl className="mt-6 flex flex-wrap gap-4">
-              <Stat label={t('fin.income')} value={rupiah(sum.income)} />
-              <Stat label={t('fin.sessions')} value={sum.sessions} />
-              <Stat label={t('fin.prints')} value={sum.prints} />
-              <Stat label={t('fin.booths')} value={sum.booths} />
-            </dl>
+            <Stats
+              items={[
+                { label: t('fin.income'), value: rupiah(sum.income) },
+                { label: t('fin.sessions'), value: sum.sessions },
+                { label: t('fin.prints'), value: sum.prints },
+                { label: t('fin.booths'), value: sum.booths },
+              ]}
+            />
             <div className="mt-8 flex items-center justify-between gap-3">
               <h2 className={ui.heading}>{t('fin.breakdown')}</h2>
               {rows.length > 0 && <ExcelButton file={`income-${period}`} sheet={t('nav.income')} columns={columns} rows={rows} />}

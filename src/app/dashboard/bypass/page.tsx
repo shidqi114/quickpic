@@ -3,9 +3,9 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useDash } from '@/components/dashboard/DashContext';
 import { DataTable, ExcelButton, type Column } from '@/components/dashboard/DataTable';
-import { Stat } from '@/components/dashboard/Finance';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { RangePicker } from '@/components/dashboard/RangePicker';
+import { Stats } from '@/components/dashboard/Stats';
 import { Ready, ui } from '@/components/dashboard/ui';
 import type { BypassEntry } from '@/lib/booth/bypass';
 import { rupiah } from '@/lib/booth/pricing';
@@ -85,10 +85,12 @@ export default function BypassPage() {
             <p className={`mt-6 ${ui.note}`}>{t('bypass.none')}</p>
           ) : (
             <>
-              <dl className="mt-6 flex flex-wrap gap-4 max-w-2xl">
-                <Stat label={t('bypass.totalSessions')} value={sum.count} />
-                <Stat label={t('bypass.totalAmount')} value={rupiah(sum.amount)} />
-              </dl>
+              <Stats
+                items={[
+                  { label: t('bypass.totalSessions'), value: sum.count },
+                  { label: t('bypass.totalAmount'), value: rupiah(sum.amount) },
+                ]}
+              />
               <h2 className={`mt-8 ${ui.heading}`}>{t('bypass.byStaff')}</h2>
               <DataTable className="mt-2 max-w-xl" columns={userColumns} rows={sum.byUser} rowKey={(u) => u.by} />
               <DataTable className="mt-8" columns={entryColumns} rows={shown} rowKey={(e) => e.id} />

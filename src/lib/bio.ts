@@ -2,7 +2,7 @@
  * Link-in-Bio pages: one public page per owner at /l/<slug>.
  * Pure module: unit tests import it directly.
  */
-import { isHttp } from './sharing.ts';
+import { isHttp, profileUrl } from './sharing.ts';
 
 export interface BioLink {
   label: string;
@@ -59,6 +59,19 @@ export function cleanLinks(links: Array<{ label?: string; url?: string }>): BioL
     if (out.length >= MAX_LINKS) break;
   }
   return out;
+}
+
+/** An address without the parts that lead to the same place: https, www, a slash at the end, a tracking code. */
+const place = (url: string) => url.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+
+/** What a page shows: its links, then the Owner's profiles that no link goes to yet. */
+export function shownLinks(links: BioLink[], look: { instagram?: string; tiktok?: string } | null): BioLink[] {
+  const listed = new Set(links.map((l) => place(l.url)));
+  const profiles = [
+    { label: 'Instagram', url: profileUrl('instagram', look?.instagram) ?? '' },
+    { label: 'TikTok', url: profileUrl('tiktok', look?.tiktok) ?? '' },
+  ];
+  return [...links, ...profiles.filter((p) => p.url && !listed.has(place(p.url)))];
 }
 
 export function toBioPage(raw: Record<string, unknown> | null | undefined, id = ''): BioPage | null {

@@ -13,6 +13,8 @@ interface Dash {
   /** Whose booths, frames and sales this is. For an Owner, their own id. */
   ownerId: string;
   role: DashRole;
+  /** The Owner and admins: they change Users, PINs and Roles. */
+  manages: boolean;
   /** Whether this person may open a page. */
   can: (page: NavKey) => boolean;
 }
@@ -26,9 +28,9 @@ function useDashContext() {
   return value;
 }
 
-export function DashProvider({ user, role, can, children }: Omit<Dash, 'ownerId'> & { children: React.ReactNode }) {
+export function DashProvider({ user, role, can, children }: Omit<Dash, 'ownerId' | 'manages'> & { children: React.ReactNode }) {
   const unsavedRef = useRef(0);
-  const value = useMemo(() => ({ user, ownerId: user.ownerId || user.uid, role, can, unsavedRef }), [user, role, can]);
+  const value = useMemo(() => ({ user, ownerId: user.ownerId || user.uid, role, manages: role === 'owner' || role === 'admin', can, unsavedRef }), [user, role, can]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

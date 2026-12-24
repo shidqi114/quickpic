@@ -74,7 +74,7 @@ export function TrendChart({ trend: { points }, label }: { trend: Trend; label: 
             </div>
           ))}
         </div>
-        {best >= 0 && active !== best && (
+        {best >= 0 && active === null && (
           <span className="absolute pb-1 text-ink whitespace-nowrap pointer-events-none" style={{ bottom: `${(highest / top) * 100}%`, ...inside(middle(best)) }}>
             {rupiah(highest)}
           </span>
