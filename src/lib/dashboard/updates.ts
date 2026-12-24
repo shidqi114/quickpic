@@ -10,6 +10,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-24',
+    title: { en: 'Printing works', id: 'Cetak sudah berfungsi' },
+    body: {
+      en: 'Strips print on the DNP or Citizen printer connected to the photobox. Pick another printer in the photobox settings. If a print fails, staff can print it again for free from Sessions. The Photobox page shows printer trouble and photos waiting to upload.',
+      id: 'Strip dicetak di printer DNP atau Citizen yang tersambung ke photobox. Pilih printer lain di pengaturan photobox. Jika gagal, staf bisa mencetak ulang gratis dari Sessions. Halaman Photobox menampilkan masalah printer dan foto yang menunggu diunggah.',
+    },
+  },
+  {
+    date: '2026-12-24',
     title: { en: 'Tighter security', id: 'Keamanan lebih ketat' },
     body: {
       en: 'Pairing codes now have 10 digits, and each photobox signs in on its own. Pair every photobox again once. Five wrong PINs lock the PIN pad for a while, and there is no default PIN: set one in the photobox settings.',
