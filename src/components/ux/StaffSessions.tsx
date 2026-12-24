@@ -54,7 +54,9 @@ export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, printer,
   const print = async (s: ExtendedPhotoSession, manual: boolean) => {
     setReprint('printing');
     if (manual) await logBypass(pairing.source, makeBypassEntry(pairing, 'reprint', REPRINT_PRICE, s.id));
-    const res = await printPicture({ daemonUrl, printer, image: s.compositeUrl, copies });
+    // A failed print owes the guest everything they bought, extra prints included.
+    const owed = failed.includes(s.id) ? s.prints || copies : copies;
+    const res = await printPicture({ daemonUrl, printer, image: s.compositeUrl, copies: owed });
     // A paid Reprint that fails is owed to the guest too.
     recordPrint(s.id, res.ok);
     setFailed(failedPrints());
