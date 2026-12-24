@@ -17,30 +17,29 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-quickpic \"node --experimental-strip-types --test __tests__/security/*.ts\""
   },
   "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.0",
+    "@tailwindcss/postcss": "^4",
     "@types/canvas-confetti": "^1.9.0",
-    "@types/qrcode.react": "^1.0.5",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
     "canvas-confetti": "^1.9.4",
     "cloudinary": "^2.11.0",
-    "electron-updater": "^6.8.11",
+    "concurrently": "^10.0.5",
+    "electron": "^44.13.3",
+    "electron-builder": "^26.15.3",
+    "eslint": "^9",
+    "eslint-config-next": "16.5.3",
     "exceljs": "^4.4.0",
     "firebase": "^12.19.0",
     "lucide-react": "^1.48.0",
     "next": "16.5.3",
     "qrcode.react": "^4.2.0",
     "react": "19.2.9",
-    "react-dom": "19.2.9"
-  },
-  "devDependencies": {
-    "@firebase/rules-unit-testing": "5.0.0",
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "concurrently": "^10.0.5",
-    "electron": "^44.13.3",
-    "electron-builder": "^26.15.3",
-    "eslint": "^9",
-    "eslint-config-next": "16.5.3",
+    "react-dom": "19.2.9",
     "tailwindcss": "^4",
     "typescript": "^5",
     "wait-on": "^9.5.1"
@@ -112,7 +111,6 @@
       "!hardware-daemon/canon-helper/obj/**",
       "!hardware-daemon/canon-helper/bin/**",
       "!hardware-daemon/dist-canon-helper/**",
-      "public/**/*",
       "package.json"
     ],
     "asarUnpack": [
