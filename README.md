@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# QuickPic
 
-## Getting Started
+Photobooth kiosks for events and venues, run by one owner from a dashboard.
 
-First, run the development server:
+- `/booth`: the kiosk, shown by the desktop app
+- `/dashboard`: photoboxes, frames, vouchers, gallery, income and users
+- `/g/[id]`: a guest's photos, opened from the QR code
+
+## Run it
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Without Firebase settings it runs as a demo and keeps everything in the browser. For the real thing, copy `.env.example` to `.env.local` and fill it in.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Check it
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npx tsc --noEmit
+npm run lint
+node --experimental-strip-types --test __tests__/*.ts
+npm run test:rules
+```
 
-## Learn More
+## Publish it
 
-To learn more about Next.js, take a look at the following resources:
+- The website is deployed by Vercel on every push to `main`. The desktop app shows the website, so most changes reach the booths this way.
+- Changes in `electron/` or `hardware-daemon/` need a new desktop version: raise `version` in `package.json` and push a tag such as `v0.1.13`.
+- After changing `firestore.rules` or `firestore.indexes.json`, run `firebase deploy --only firestore`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`CLAUDE.md` describes how the code is laid out.

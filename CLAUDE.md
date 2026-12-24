@@ -23,110 +23,102 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
 |---|---|---|
 | **Core Framework** | Next.js 16 (App Router), React 19, TypeScript | Turbopack compilation, strict Server & Client Components. |
 | **Styling & Icons** | Tailwind CSS v4, Lucide React | High-contrast dark theme kiosk aesthetic. |
-| **Database & Auth** | Firebase (Auth, Firestore) | Relational multi-tenant schema with offline `LocalStorage` cache. |
+| **Database & Auth** | Firebase (Auth, Firestore) | Free plan: no Firebase Storage, 50k reads a day. Access is decided by `firestore.rules`. |
 | **Media CDN** | Cloudinary | Auto-optimized photo strip storage and instant public QR code URLs. |
 | **Hardware Bridge** | Local Python Daemon (`hardware-daemon/app.py`) | Runs on port 8000; provides REST endpoints for Canon EDSDK and DNP spooling. |
-| **Desktop Wrapper** | Electron | Fullscreen kiosk lock, native USB device access. |
-| **Testing** | Node.js Test Runner (`--experimental-strip-types`) | 130+ unit tests for math, isolation, vouchers, and hardware. |
+| **Desktop Wrapper** | Electron | Locked full screen kiosk. Loads its screens from the website, so only `dependencies` in `package.json` (the updater) are packed. Everything the website needs is a `devDependency`. |
+| **Testing** | Node.js Test Runner (`--experimental-strip-types`) | Unit tests in `__tests__`, access rules in `__tests__/security`. |
 | **Code Intelligence** | Graphify (`graphify-out/graph.json`) | AST-level persistent codebase knowledge graph. |
 
 ---
 
 ## 🏛️ 3. Multi-Tenant Hierarchy & Database Schema
 
-Data is organized hierarchically in Firestore and mirrored in local cache:
+Every document carries the `ownerId` of the Owner it belongs to. Words such as Owner, User, Role and Bypass are defined in `CONTEXT.md`.
 
-```
-users/{userId} (Vendor Owner Account)
-  └── outlets/{outletId} (Physical Venue / Store Branch, e.g. GI-01)
-        └── events/{eventId} (Event Profiles, Branding, Custom Overlays)
-              └── sessions/{sessionId} (Guest Captures, Strips, QR Links)
-```
+| Collection | Holds |
+|---|---|
+| `users/{uid}` | Dashboard accounts. A User has the `ownerId` and Role of their Owner's team. |
+| `users/{uid}/outlets/{outletId}/events/{eventId}` | Templates: the look and mode a photobox can run. |
+| `invites`, `roles` | Invited emails; Roles and the pages they open. |
+| `staff`, `staffPins` | Users as booths know them (hashed PIN); the PIN itself, for the Owner and admins. |
+| `booths`, `devices`, `pairingCodes` | Photoboxes and their settings, stamped per field; the paired computer; pairing codes. |
+| `frames`, `frameGroups`, `filters`, `vouchers`, `sharing`, `bioPages` | What the Owner sets up in the dashboard. |
+| `photo_sessions`, `transactions`, `bypassLog` | What booths write for each guest. |
 
-- **Firestore Collections:**
-  - `users/{userId}`: User profile, role (`operator` / `owner`).
-  - `users/{userId}/outlets/{outletId}`: Store/location records (name, venue address, branch code).
-  - `users/{userId}/outlets/{outletId}/events/{eventId}`: Event configurations (event name, date, hashtag, strip footer text, operating mode, custom welcome screen images).
-- **Offline Storage Keys:**
-  - `quickpic_auth_user`: Active operator user session.
-  - `quickpic_outlets_{userId}`: Cached list of outlets.
-  - `quickpic_events_{userId}_{outletId}`: Cached list of events per outlet.
-  - `quickpic_custom_templates`: User-uploaded custom PNG strip templates.
+`firestore.indexes.json` lists the indexes for reading records by time. Without them the dashboard reads all of an Owner's records instead.
+
+Browser storage:
+- `quickpic_store:{path}`: the same documents kept in this browser, used without Firebase settings (demo mode) and for sales a booth could not send yet.
+- `quickpic_booth_pairing`, `quickpic_booth_fields_{boothId}`: which photobox this computer is, and its settings.
+- `quickpic_{frames|filters|vouchers|…}_{ownerId}`: a booth's copy for starting offline.
+- `quickpic_upload_queue`, `quickpic_failed_prints`: work a booth still has to finish.
 
 ---
 
 ## 🔄 4. Kiosk State Machine Flow
 
-The kiosk interface in [`src/app/booth/page.tsx`](file:///Users/fikruhelmi/.gemini/antigravity/worktrees/Quickpic/daily_task_reporting/src/app/page.tsx) operates as a strict state machine:
+The kiosk is [`src/app/booth/page.tsx`](src/app/booth/page.tsx). A computer that is not paired yet shows a pairing screen first.
 
 ```mermaid
 flowchart TD
-    SETUP["1. OPERATOR_SETUP\n(2-Page LumaBooth Wizard)"] --> WELCOME["2. WELCOME\n(Welcoming Screen & Theme)"]
-    WELCOME --> CHECK_MODE{"Mode === 'regular'?"}
-    CHECK_MODE -- Yes --> PAY["3. PACKAGE_PAYMENT\n(Simulated QRIS / staff PIN)"]
-    CHECK_MODE -- No (Event Mode) --> CAPTURE["4. CAMERA_SESSION\n(Shutter Countdown & Beeps)"]
+    WELCOME["WELCOME\n(start screen)"] --> FORM["CUSTOMER_FORM\n(name and WhatsApp, when switched on)"]
+    FORM --> MODE{"Mode === 'regular'?"}
+    MODE -- Yes --> PAY["PACKAGE_PAYMENT\n(simulated QRIS, voucher or staff PIN)"]
+    MODE -- No --> CAPTURE["CAMERA_SESSION"]
     PAY --> CAPTURE
-    CAPTURE -.-> RETAKE["Retake Trigger (Tap 'X')\nImmediate Auto-Restart Shutter"] -.-> CAPTURE
-    CAPTURE --> PICK["5. PHOTO_PICK_SLOTS\n(Map Captures to Strip Slots)"]
-    PICK --> EDIT["6. SPLIT_FRAME_EDITOR\n(35/65 Split: Filters & Canva Stickers)"]
-    EDIT --> RESULT["7. RESULT_QR\n(DNP Spooler Enqueue & Mobile QR Gallery)"]
+    CAPTURE --> FRAME["FRAME_PICK"]
+    FRAME --> PICK["PHOTO_PICK_SLOTS"]
+    PICK --> EDIT["SPLIT_FRAME_EDITOR\n(filters and stickers)"]
+    EDIT --> CONSENT["CONSENT_MODAL"]
+    CONSENT --> RESULT["RESULT_QR\n(prints, shows the QR)"]
     RESULT --> WELCOME
 ```
 
-### Key Interactive Features:
-1. **Operator Setup Wizard ([`OperatorSetupWizard.tsx`](file:///Users/fikruhelmi/.gemini/antigravity/worktrees/Quickpic/daily_task_reporting/src/components/ux/OperatorSetupWizard.tsx)):**
-   - **Page 1:** Outlet selector dropdown (with **Edit** and **Delete** modals), Event profiles tray with auto-scroll, Operating mode toggle, Capture capabilities (Photo, GIF, Boomerang, Video), Welcoming themes.
-   - **Page 2:** Single dropdown for strip templates with **Upload Custom Template** pinned at the bottom, canvas preview with slot snapping (10px threshold) and guide lines, camera device selector, pose & review timers, and **USB Photo Printer Setup modal** (probing DNP spooler, cuts remaining, test prints).
-2. **Retake Auto-Start:** Tapping `X` on any captured photo slot immediately clears that photo and automatically restarts the countdown sequence for the earliest empty slot.
-3. **Uneven Split-Screen Editor ([`SplitScreenFrameEditor.tsx`](file:///Users/fikruhelmi/.gemini/antigravity/worktrees/Quickpic/daily_task_reporting/src/components/ui/SplitScreenFrameEditor.tsx)):**
-   - Left 35%: Full strip preview with highlight around the active editing slot.
-   - Right 65%: Workspace with photo filters and Canva-style sticker engine ([`StickerCanvasLayer.tsx`](file:///Users/fikruhelmi/.gemini/antigravity/worktrees/Quickpic/daily_task_reporting/src/components/ui/StickerCanvasLayer.tsx)) featuring rotation stem handles, 4-corner scale controls, duplicate, and delete buttons.
-4. **Cloudinary QR Sharing:** Composited strip images upload to Cloudinary, resolving an externally reachable URL (`/g/[id]?img=...`) for instant guest smartphone downloads.
+- The order of frame and camera depends on the photobox's flow setting ([`flow.ts`](src/lib/booth/flow.ts)).
+- Dashboard changes reach a booth at once, but wait while a guest is in a session ([`useBoothSettings.ts`](src/lib/booth/useBoothSettings.ts)).
+- Pictures go to Cloudinary through `/api/upload`. The guest opens them at `/g/[id]`.
+- Tapping the corner of the start screen opens the staff PIN pad, then sessions and settings.
 
 ---
 
 ## 🗂️ 5. Directory Structure & Key Files
 
 ```
-├── AGENTS.md                  # Multi-agent role governance, scopes, and anti-duplication laws
-├── CLAUDE.md                  # This document (comprehensive project guide for Claude)
-├── concept.md                 # Grand vision, monetization model, and ecosystem hierarchy
-├── package.json               # Dependencies and build scripts
-├── next.config.ts             # Next.js configuration
-├── src/
-│   ├── app/
-│   │   ├── page.tsx           # Redirects: Electron → /booth, browsers → /dashboard
-│   │   ├── booth/page.tsx     # Main photobooth kiosk state machine & coordinator
-│   │   ├── dashboard/         # Owner dashboard (fleet, vouchers, devices, pos, live)
-│   │   ├── g/[id]/            # Mobile guest photo strip retrieval & download page
-│   │   └── api/
-│   │       ├── upload/        # High-speed Cloudinary image upload route
-│   │       ├── hardware/      # DNP print dispatch & status route
-│   │       └── booths/        # (removed: pairing now runs through Firestore with a signed-in device)
-│   ├── components/
-│   │   ├── ui/                # Presentational UI atomics (UI Engineer Scope)
-│   │   │   ├── HardwareStatusBar.tsx       # Live camera & DNP ribbon health badge
-│   │   │   ├── SplitScreenFrameEditor.tsx  # 35/65 uneven split-screen workspace
-│   │   │   ├── StickerCanvasLayer.tsx      # Canva-style bounding box sticker engine
-│   │   │   ├── FleetSelector.tsx           # Multi-booth station dropdown
-│   │   │   └── KioskPairingModal.tsx       # 6-digit PIN kiosk pairing modal
-│   │   └── ux/                # User journey & layout flows (UX Engineer Scope)
-│   │       ├── OperatorSetupWizard.tsx     # 2-Page LumaBooth setup, outlets & USB printer
-│   │       └── WelcomeScreen.tsx           # Touchscreen welcome screen & theme presets
-│   ├── lib/
-│   │   ├── firebase.ts        # Firebase Auth, Cloud Firestore multi-outlet/event API & cache
-│   │   ├── cloudinary.ts      # Cloudinary CDN client & guest URL resolution
-│   │   ├── slotDetector.ts    # AI & canvas template slot auto-detection algorithm
-│   │   ├── routes.ts          # Paths and base URLs for /booth, /dashboard, /g/[id]
-│   │   ├── compositor.ts      # Canvas-based photo strip compositor & sticker renderer
-│   │   ├── constants.ts       # Preset frame templates & sticker catalogs
-│   │   └── hardware/
-│   │       └── daemon-client.ts # Local Python hardware daemon REST bridge (port 8000)
-│   └── types/
-│       └── photobooth.ts      # Core TypeScript interfaces (Sessions, Outlets, Templates)
-├── __tests__/                 # Node.js native unit test suites (130+ tests)
-└── hardware-daemon/           # Python companion daemon for Canon DSLR & DNP printer
+├── CONTEXT.md                 # The words used for Owner, User, Role, Bypass, prints
+├── docs/adr/                  # Decisions that are hard to reverse
+├── firestore.rules            # Who may read and write what
+├── firestore.indexes.json     # Indexes for reading records by time
+├── electron/                  # Desktop app: window, updater, hardware daemon
+├── hardware-daemon/           # Python daemon for the Canon camera and the printer
+├── scripts/cleanup-expired.mts # Deletes expired pictures, run daily by GitHub Actions
+├── __tests__/                 # Unit tests; security/ tests the Firestore rules
+└── src/
+    ├── app/
+    │   ├── page.tsx           # Desktop app → /booth, browsers → /dashboard
+    │   ├── booth/             # The kiosk
+    │   ├── dashboard/         # One folder per dashboard page
+    │   ├── g/[id]/            # A guest's photos
+    │   ├── e/[ownerId]/[eventId]/ # Photos of an event guests agreed to share
+    │   ├── l/[slug]/          # Link page
+    │   └── api/upload/        # Uploads to Cloudinary
+    ├── components/
+    │   ├── dashboard/         # Dashboard building blocks (ui.tsx, fields.tsx, DataTable, Feedback…)
+    │   ├── ux/                # Kiosk screens
+    │   └── ui/                # Frame preview, stickers, start screen background
+    └── lib/
+        ├── cloud/             # Firestore or this browser, behind one store
+        ├── booth/             # Kiosk logic, and the data booths and dashboard share
+        ├── dashboard/         # Dashboard reads, numbers and access
+        ├── hardware/          # Client of the daemon on port 8000
+        ├── server/            # Upload checks
+        ├── dashStrings.ts     # All dashboard text, English and Indonesian
+        ├── day.ts             # Calendar days
+        ├── problem.ts         # What went wrong, in terms a person can act on
+        └── compositor.ts      # Draws the finished strip
 ```
+
+Dashboard pages read with `useLoad`, show it with `<Ready>`, and save with `act` from `useFeedback`, so loading, errors and unsaved changes look the same everywhere.
 
 ---
 
@@ -139,8 +131,11 @@ npm run dev
 # Run full TypeScript typecheck
 npx tsc --noEmit
 
-# Run unit test suite (130+ tests, zero extra dependencies)
-node --experimental-strip-types --test __tests__/**/*.ts
+# Run the unit tests
+node --experimental-strip-types --test __tests__/*.ts
+
+# Test the Firestore rules (starts the emulator)
+npm run test:rules
 
 # Build production Next.js bundle with Turbopack
 npm run build
