@@ -159,7 +159,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
   const ownerFilters = useOwnerFilters(pairing, IDLE_STEPS.includes(currentStep));
   const ownerVouchers = useOwnerVouchers(pairing, IDLE_STEPS.includes(currentStep));
-  const ownerStaff = useOwnerStaff(pairing, IDLE_STEPS.includes(currentStep));
+  const { items: ownerStaff, reload: reloadStaff } = useOwnerStaff(pairing, IDLE_STEPS.includes(currentStep));
   const ownerSharing = useOwnerSharing(pairing, IDLE_STEPS.includes(currentStep));
   const operatorSettings = useMemo<ExtendedOperatorSettings>(
     () => ({
@@ -993,7 +993,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       )}
       {clockRunning && <SessionClock left={clockLeft} total={boothConfig.sessionSeconds} />}
       {staff === 'pin' && (
-        <StaffPinPad pin={boothConfig.pin} staff={ownerStaff} onSuccess={() => setStaff('menu')} onCancel={() => setStaff(null)} />
+        <StaffPinPad pin={boothConfig.pin} staff={ownerStaff} reloadStaff={reloadStaff} onSuccess={() => setStaff('menu')} onCancel={() => setStaff(null)} />
       )}
       {staff === 'menu' && (
         <StaffMenu
@@ -1008,7 +1008,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         />
       )}
       {staff === 'sessions' && (
-        <StaffSessions pairing={pairing} pin={boothConfig.pin} staff={ownerStaff} copies={boothConfig.printCopies} daemonUrl={boothConfig.daemonUrl} printer={boothConfig.printerName} onBack={() => setStaff('menu')} />
+        <StaffSessions pairing={pairing} pin={boothConfig.pin} staff={ownerStaff} reloadStaff={reloadStaff} copies={boothConfig.printCopies} daemonUrl={boothConfig.daemonUrl} printer={boothConfig.printerName} onBack={() => setStaff('menu')} />
       )}
       {staff === 'settings' && (
         <StaffSettings config={boothConfig} update={boothSettings.update} exposure={cameraExposure} onBack={() => setStaff('menu')} />
@@ -1186,6 +1186,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         extraPrintPrice={boothConfig.extraPrintPrice}
         pin={boothConfig.pin}
         staff={ownerStaff}
+        reloadStaff={reloadStaff}
         outletId={pairing.outletId}
         location={booth ? booth.location ?? '' : undefined}
         vouchers={ownerVouchers}

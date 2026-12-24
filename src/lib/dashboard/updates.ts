@@ -20,8 +20,8 @@ export const UPDATES: UpdateEntry[] = [
     date: '2026-12-24',
     title: { en: 'Tighter security', id: 'Keamanan lebih ketat' },
     body: {
-      en: 'Pairing codes now have 10 digits, and each photobox signs in on its own. Pair every photobox again once. Five wrong PINs lock the PIN pad for a while, and there is no default PIN: set one in the photobox settings.',
-      id: 'Kode pairing kini 10 digit, dan tiap photobox masuk dengan akunnya sendiri. Pairing ulang tiap photobox satu kali. Lima kali salah PIN mengunci papan PIN sementara, dan tidak ada PIN bawaan: atur di pengaturan photobox.',
+      en: 'Pairing codes now have 10 digits, and each photobox signs in on its own. Pair every photobox again once. Five wrong PINs lock the PIN pad for a while, and there is no default PIN: set one for each user on the Users page.',
+      id: 'Kode pairing kini 10 digit, dan tiap photobox masuk dengan akunnya sendiri. Pairing ulang tiap photobox satu kali. Lima kali salah PIN mengunci papan PIN sementara, dan tidak ada PIN bawaan: atur untuk tiap pengguna di halaman Pengguna.',
     },
   },
   {

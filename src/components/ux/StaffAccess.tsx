@@ -4,9 +4,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Delete, Settings, Images, Download, LogOut, X, RefreshCw, Loader2 } from 'lucide-react';
 import { electron, type UpdateCheck } from '@/lib/booth/electron';
 import { NO_LOCK, afterMiss, lockedFor, readLock, writeLock } from '@/lib/booth/pinLock';
-import { matchStaff, PIN_LENGTH, type StaffMember } from '@/lib/booth/staff';
+import { checkPin, PIN_LENGTH, type StaffMember } from '@/lib/booth/staff';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
+
+/** Longest wait for the Users list after a miss. */
+const RELOAD_MS = 5000;
+
+const NOTES = {
+  wrong: '',
+  noBypass: "This PIN can't skip payment.",
+  noUsers: 'No PIN yet. Set one in the dashboard, under Users.',
+  offline: "Can't load PINs. Check the internet.",
+};
 
 /** Invisible top-left target that opens the staff PIN. */
 export function StaffCorner({ onOpen }: { onOpen: () => void }) {
@@ -16,25 +26,30 @@ export function StaffCorner({ onOpen }: { onOpen: () => void }) {
 /**
  * PIN keypad. With staff set up it takes any member's 6-digit PIN (`needBypass`: only those who may skip
  * payment). With none, the booth's own PIN still works. A wrong PIN shakes and clears.
+ * The Users are read again when the pad opens and after a miss.
  */
 export function StaffPinPad({
   pin: boothPin,
   staff = [],
+  reloadStaff,
   needBypass = false,
   onSuccess,
   onCancel,
 }: {
   pin: string;
   staff?: StaffMember[];
+  reloadStaff: () => Promise<StaffMember[] | null>;
   needBypass?: boolean;
   onSuccess: (who: StaffMember | null) => void;
   onCancel: () => void;
 }) {
-  const useStaff = staff.length > 0;
-  const pin = useStaff ? '0'.repeat(PIN_LENGTH) : boothPin;
+  const length = staff.length > 0 ? PIN_LENGTH : boothPin.length || PIN_LENGTH;
   const [entry, setEntryState] = useState('');
   const [wrong, setWrong] = useState(0);
+  const [note, setNote] = useState('');
   const entryRef = useRef('');
+  const busy = useRef(false);
+  const open = useRef(true);
   const setEntry = (v: string) => {
     entryRef.current = v;
     setEntryState(v);
@@ -47,25 +62,46 @@ export function StaffPinPad({
     return () => clearInterval(id);
   }, [wait]);
 
+  useEffect(() => {
+    open.current = true;
+    void reloadStaff();
+    return () => {
+      open.current = false;
+    };
+  }, [reloadStaff]);
+
   const press = (k: string) => {
+    if (busy.current) return;
     if (lockedFor(readLock())) return setWait(lockedFor(readLock()));
     const cur = entryRef.current;
     if (k === 'del') return setEntry(cur.slice(0, -1));
-    if (cur.length >= pin.length) return;
+    if (cur.length >= length) return;
     const next = cur + k;
     setEntry(next);
-    if (next.length < pin.length) return;
-    const fail = () => {
-      const lock = afterMiss(readLock());
-      writeLock(lock);
-      setWait(lockedFor(lock));
+    setNote('');
+    if (next.length < length) return;
+    busy.current = true;
+    const reload = () => Promise.race([reloadStaff(), new Promise<null>((r) => setTimeout(() => r(null), RELOAD_MS))]);
+    void checkPin({ entry: next, staff, boothPin, needBypass, reload }).then((res) => {
+      if (!open.current) return;
+      if (res.ok) {
+        busy.current = false;
+        writeLock(NO_LOCK);
+        return onSuccess(res.who);
+      }
+      // With no PIN to compare against, it was not a wrong guess.
+      if (res.reason === 'wrong' || res.reason === 'noBypass') {
+        const lock = afterMiss(readLock());
+        writeLock(lock);
+        setWait(lockedFor(lock));
+      }
+      setNote(NOTES[res.reason]);
       setWrong((w) => w + 1);
-      setTimeout(() => setEntry(''), 400);
-    };
-    if (useStaff) {
-      void matchStaff(staff, next, needBypass).then((who) => (who ? (writeLock(NO_LOCK), onSuccess(who)) : fail()));
-    } else if (next === pin) (writeLock(NO_LOCK), onSuccess(null));
-    else fail();
+      setTimeout(() => {
+        setEntry('');
+        busy.current = false;
+      }, 400);
+    });
   };
 
   return (
@@ -75,9 +111,10 @@ export function StaffPinPad({
       </button>
       <h2 className="text-[28px] font-semibold">Staff PIN</h2>
       {wait > 0 && <p className="text-[16px] text-negative" role="alert">Locked. Try again in {wait}s.</p>}
+      {!wait && note && <p className="text-[16px] text-negative" role="alert">{note}</p>}
       <div key={wrong} className={`flex gap-4 ${wrong ? 'animate-shake' : ''}`} aria-label="PIN">
-        {Array.from({ length: pin.length }, (_, i) => (
-          <span key={i} className={`w-4 h-4 rounded-full ${i < entry.length ? (wrong && entry.length === pin.length ? 'bg-negative' : 'bg-stage-ink') : 'border border-stage-muted'}`} />
+        {Array.from({ length }, (_, i) => (
+          <span key={i} className={`w-4 h-4 rounded-full ${i < entry.length ? (wrong && entry.length === length ? 'bg-negative' : 'bg-stage-ink') : 'border border-stage-muted'}`} />
         ))}
       </div>
       <div className="grid grid-cols-3 gap-3">

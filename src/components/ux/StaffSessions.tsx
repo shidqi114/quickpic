@@ -28,6 +28,7 @@ interface StaffSessionsProps {
   pairing: LocalPairing;
   pin: string;
   staff?: StaffMember[];
+  reloadStaff: () => Promise<StaffMember[] | null>;
   copies: number;
   daemonUrl: string;
   printer: string;
@@ -39,7 +40,7 @@ type Reprint = null | 'choose' | 'qris' | 'pin' | 'printing' | 'done';
 const panelBtn = 'h-[64px] rounded text-[20px] font-semibold cursor-pointer flex items-center justify-center gap-3';
 
 /** Today's sessions on this booth with the guest QR and reprint. */
-export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, printer, onBack }: StaffSessionsProps) {
+export function StaffSessions({ pairing, pin, staff, reloadStaff, copies, daemonUrl, printer, onBack }: StaffSessionsProps) {
   const sessions = useMemo(() => {
     const from = startOfToday();
     return Object.values(getLocalSessions())
@@ -71,7 +72,7 @@ export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, printer,
   };
 
   if (open && reprint === 'pin') {
-    return <StaffPinPad pin={pin} staff={staff} onSuccess={() => void print(open, true)} onCancel={() => setReprint('choose')} />;
+    return <StaffPinPad pin={pin} staff={staff} reloadStaff={reloadStaff} onSuccess={() => void print(open, true)} onCancel={() => setReprint('choose')} />;
   }
 
   return (

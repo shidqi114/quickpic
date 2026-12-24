@@ -44,6 +44,35 @@ export async function matchStaff(list: StaffMember[], entry: string, needBypass 
   return null;
 }
 
+export type PinResult = { ok: true; who: StaffMember | null } | { ok: false; reason: 'wrong' | 'noBypass' | 'noUsers' | 'offline' };
+
+/**
+ * Checks an entry on the booth's PIN pad. With no Users the booth's own PIN counts, if it has one.
+ * On a miss the Users are read again, so a PIN set a moment ago works. `reload` gives null when it can't.
+ */
+export async function checkPin(o: {
+  entry: string;
+  staff: StaffMember[];
+  boothPin: string;
+  needBypass?: boolean;
+  reload: () => Promise<StaffMember[] | null>;
+}): Promise<PinResult> {
+  const look = async (list: StaffMember[]): Promise<PinResult> => {
+    if (!list.length) {
+      if (!o.boothPin) return { ok: false, reason: 'noUsers' };
+      return o.entry === o.boothPin ? { ok: true, who: null } : { ok: false, reason: 'wrong' };
+    }
+    const who = await matchStaff(list, o.entry, o.needBypass);
+    if (who) return { ok: true, who };
+    return { ok: false, reason: o.needBypass && (await matchStaff(list, o.entry)) ? 'noBypass' : 'wrong' };
+  };
+  const first = await look(o.staff);
+  if (first.ok) return first;
+  const now = await o.reload();
+  if (now) return look(now);
+  return first.reason === 'noUsers' ? { ok: false, reason: 'offline' } : first;
+}
+
 export function toStaff(raw: Record<string, unknown> & { id: string }): StaffMember | null {
   const ownerId = typeof raw.ownerId === 'string' ? raw.ownerId : '';
   const userId = normalizeUserId(typeof raw.userId === 'string' ? raw.userId : '');

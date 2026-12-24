@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hashPin, isStaffPin, matchStaff, normalizeUserId, randomPin, staffDocId, staffProblem, toStaff, type StaffMember } from '../src/lib/booth/staff.ts';
+import { checkPin, hashPin, isStaffPin, matchStaff, normalizeUserId, randomPin, staffDocId, staffProblem, toStaff, type StaffMember } from '../src/lib/booth/staff.ts';
 
 const member = async (ownerId: string, userId: string, pin: string, canBypass = false): Promise<StaffMember> => ({
   ownerId,
@@ -56,4 +56,26 @@ test('stored staff without a hash or owner are ignored', () => {
   assert.equal(toStaff({ id: 'x', ownerId: 'o1', userId: 'rina' }), null);
   assert.equal(toStaff({ id: 'x', userId: 'rina', pinHash: 'h' }), null);
   assert.deepEqual(toStaff({ id: 'x', ownerId: 'o1', userId: 'Rina', pinHash: 'h', canBypass: true, createdAt: 5 }), { ownerId: 'o1', userId: 'rina', pinHash: 'h', canBypass: true, createdAt: 5 });
+});
+
+test('the PIN pad reads the Users again before refusing a PIN', async () => {
+  const rina = await member('o1', 'rina', '111111');
+  const base = { entry: '111111', staff: [], boothPin: '' };
+  assert.deepEqual(await checkPin({ ...base, reload: async () => [rina] }), { ok: true, who: rina });
+  assert.deepEqual(await checkPin({ ...base, staff: [await member('o1', 'rina', '999999')], reload: async () => [rina] }), { ok: true, who: rina });
+  assert.deepEqual(await checkPin({ ...base, staff: [rina], reload: async () => null }), { ok: true, who: rina });
+});
+
+test('the PIN pad says why a PIN is refused', async () => {
+  const rina = await member('o1', 'rina', '111111');
+  const why = async (o: Partial<Parameters<typeof checkPin>[0]>) => {
+    const r = await checkPin({ entry: '111111', staff: [], boothPin: '', reload: async () => [], ...o });
+    return r.ok ? 'ok' : r.reason;
+  };
+  assert.equal(await why({}), 'noUsers');
+  assert.equal(await why({ reload: async () => null }), 'offline');
+  assert.equal(await why({ staff: [rina], needBypass: true, reload: async () => [rina] }), 'noBypass');
+  assert.equal(await why({ staff: [rina], entry: '222222', reload: async () => null }), 'wrong');
+  assert.equal(await why({ boothPin: '4821', entry: '4821' }), 'ok');
+  assert.equal(await why({ boothPin: '4821', entry: '1144' }), 'wrong');
 });

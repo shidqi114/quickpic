@@ -37,6 +37,8 @@ function createFirestoreStore(db: Firestore | null, ready: Promise<unknown> = Pr
       await ready;
       const q = query(collection(db, col), ...where.map(([f, v]) => fsWhere(f, '==', v)));
       const snap = await getDocs(q);
+      // Offline, an unread collection comes back empty: that is "unknown", not "none".
+      if (snap.empty && snap.metadata.fromCache) throw new Error(`${col}: offline`);
       return snap.docs.map((d) => ({ ...(d.data() as T), id: d.id }));
     },
     watch<T>(path: string, cb: (d: T | null) => void, onDenied?: () => void) {

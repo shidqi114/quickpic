@@ -17,6 +17,7 @@ interface PackagePaymentModalProps {
   extraPrintPrice: number;
   pin: string;
   staff?: StaffMember[];
+  reloadStaff: () => Promise<StaffMember[] | null>;
   outletId?: string;
   /** This booth's typed location. Undefined while the booth record hasn't loaded. */
   location?: string;
@@ -90,6 +91,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
   extraPrintPrice,
   pin,
   staff,
+  reloadStaff,
   outletId,
   location,
   vouchers,
@@ -279,7 +281,7 @@ export const PackagePaymentModal: React.FC<PackagePaymentModalProps> = ({
         </aside>
 
         {isStaffPinOpen && (
-          <StaffPinPad pin={pin} staff={staff} needBypass onSuccess={handleStaffBypassSubmit} onCancel={() => setIsStaffPinOpen(false)} />
+          <StaffPinPad pin={pin} staff={staff} reloadStaff={reloadStaff} needBypass onSuccess={handleStaffBypassSubmit} onCancel={() => setIsStaffPinOpen(false)} />
         )}
       </div>
     </div>

@@ -52,4 +52,5 @@ export async function listStaff(ownerId: string): Promise<StaffEntry[]> {
     .sort((a, b) => a.userId.localeCompare(b.userId));
 }
 
-export const useOwnerStaff = (pairing: LocalPairing, idle: boolean) => docs.useDocs(pairing, idle);
+/** Booth: Users with a PIN. `reload` reads them again, or gives null when the cloud can't be reached. */
+export const useOwnerStaff = (pairing: LocalPairing, idle: boolean) => docs.useLive(pairing, idle);
