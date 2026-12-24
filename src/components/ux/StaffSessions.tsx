@@ -8,11 +8,12 @@ import { getLocalSessions, type SavedSession } from '@/lib/sessions';
 import { guestGalleryUrl } from '@/lib/routes';
 import { printPicture } from '@/lib/hardware/daemon-client';
 import { failedPrints, printFailureText, recordPrint } from '@/lib/booth/failedPrints';
-import { logBypass, type LocalPairing } from '@/lib/booth/repo';
+import { logBypass, logTransaction, type LocalPairing } from '@/lib/booth/repo';
 import { makeBypassEntry } from '@/lib/booth/bypass';
+import { makeReprint } from '@/lib/booth/transaction';
 import { StaffPinPad } from './StaffAccess';
 
-export const REPRINT_PRICE = 10000;
+const REPRINT_PRICE = 10000;
 
 const startOfToday = () => {
   const d = new Date();
@@ -52,9 +53,8 @@ export function StaffSessions({ pairing, pin, staff, reloadStaff, copies, daemon
   const [msg, setMsg] = useState('');
   const [failed, setFailed] = useState(failedPrints);
 
-  const print = async (s: SavedSession, manual: boolean) => {
+  const print = async (s: SavedSession) => {
     setReprint('printing');
-    if (manual) await logBypass(pairing.source, makeBypassEntry(pairing, 'reprint', REPRINT_PRICE, s.id));
     // A failed print owes the guest everything they bought, extra prints included.
     const owed = failed.includes(s.id) ? s.prints || copies : copies;
     const res = await printPicture({ daemonUrl, printer, image: s.compositeUrl, copies: owed });
@@ -72,7 +72,11 @@ export function StaffSessions({ pairing, pin, staff, reloadStaff, copies, daemon
   };
 
   if (open && reprint === 'pin') {
-    return <StaffPinPad pin={pin} staff={staff} reloadStaff={reloadStaff} onSuccess={() => void print(open, true)} onCancel={() => setReprint('choose')} />;
+    const bypass = (who: StaffMember | null) => {
+      void logBypass(makeBypassEntry(pairing, 'reprint', REPRINT_PRICE, { sessionId: open.id, by: who?.userId }));
+      void print(open);
+    };
+    return <StaffPinPad pin={pin} staff={staff} reloadStaff={reloadStaff} onSuccess={bypass} onCancel={() => setReprint('choose')} />;
   }
 
   return (
@@ -96,7 +100,14 @@ export function StaffSessions({ pairing, pin, staff, reloadStaff, copies, daemon
                   <QRCodeSVG value={`QRIS|${pairing.boothId}|${open.id}|${REPRINT_PRICE}`} size={220} level="M" />
                 </div>
                 <p className="text-center text-[24px] font-semibold">{rupiah(REPRINT_PRICE)}</p>
-                <button type="button" onClick={() => void print(open, false)} className={`${panelBtn} bg-accent hover:bg-accent-press text-white`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void logTransaction(makeReprint(pairing, open.id, copies, REPRINT_PRICE));
+                    void print(open);
+                  }}
+                  className={`${panelBtn} bg-accent hover:bg-accent-press text-white`}
+                >
                   Paid
                 </button>
                 <button type="button" onClick={() => setReprint('choose')} className={`${panelBtn} bg-stage-2 border border-stage-line`}>
@@ -124,7 +135,7 @@ export function StaffSessions({ pairing, pin, staff, reloadStaff, copies, daemon
                   type="button"
                   onClick={() => {
                     setMsg('');
-                    if (failed.includes(open.id)) void print(open, false);
+                    if (failed.includes(open.id)) void print(open);
                     else setReprint('choose');
                   }}
                   disabled={reprint === 'printing'}

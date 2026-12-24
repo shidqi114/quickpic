@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { fetchPrinterStatus } from '@/lib/hardware/daemon-client';
 import { sameHealth, type BoothHealth } from './health';
+import { repeat } from './repeat';
 import { reportHealth, type BoothDoc, type LocalPairing } from './repo';
 import { parseQueue, UPLOAD_QUEUE_KEY } from './uploadQueue';
 import type { BoothConfig } from './settings';
@@ -21,19 +22,16 @@ export function useBoothHealth(pairing: LocalPairing | null, booth: BoothDoc | n
     if (!pairing || !ready) return;
     last.current = undefined;
     let alive = true;
-    const check = async () => {
+    const stop = repeat(POLL_MS, async () => {
       const printer = printEnabled ? (await fetchPrinterStatus(daemonUrl, printerName)).state : 'off';
       const now: BoothHealth = { printer, uploads: parseQueue(localStorage.getItem(UPLOAD_QUEUE_KEY)).length, at: Date.now() };
       if (!alive || !navigator.onLine || sameHealth(last.current ?? saved.current, now)) return;
-      await reportHealth(pairing.boothId, pairing.source, now)
-        .then(() => { last.current = now; })
-        .catch(() => {});
-    };
-    void check();
-    const id = setInterval(check, POLL_MS);
+      await reportHealth(pairing.boothId, pairing.source, now);
+      last.current = now;
+    });
     return () => {
       alive = false;
-      clearInterval(id);
+      stop();
     };
   }, [pairing, ready, daemonUrl, printEnabled, printerName]);
 }

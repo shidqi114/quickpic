@@ -16,7 +16,7 @@ export default function ExcelPage() {
     { header: t('fin.location'), value: (s) => s.location || '—', width: 22 },
     { header: t('fin.booth'), value: (s) => boothName(s.boothId), width: 22 },
     { header: t('fin.frame'), value: (s) => s.frameName ?? '', width: 22 },
-    { header: t('fin.method'), value: (s) => t(METHOD[s.method]) },
+    { header: t('fin.method'), value: (s) => (s.sessions ? t(METHOD[s.method]) : `${t(METHOD[s.method])}, ${t('fin.reprint')}`), width: 20 },
     { header: t('fin.paidAmount'), value: (s) => s.amount, money: true },
     { header: t('fin.extraPrints'), value: (s) => s.extraPrints },
     { header: t('fin.discount'), value: (s) => s.discount, money: true },
@@ -35,7 +35,7 @@ export default function ExcelPage() {
         <>
           <h2 className={`mt-6 ${ui.heading}`}>{t('fin.raw')}</h2>
           {sales.length ? (
-            <DataTable className="mt-3" columns={columns(boothName)} rows={sales} rowKey={(s) => s.sessionId} />
+            <DataTable className="mt-3" columns={columns(boothName)} rows={sales} rowKey={(s) => s.id} />
           ) : (
             <p className={`mt-4 ${ui.note}`}>{t('fin.none')}</p>
           )}

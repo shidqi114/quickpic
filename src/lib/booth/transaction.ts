@@ -1,5 +1,5 @@
 /**
- * One record per finished session, written by the booth. The money pages read these.
+ * One record per finished session and per paid Reprint, written by the booth. The money pages read these.
  * Pure module: unit tests import it directly.
  */
 
@@ -89,7 +89,24 @@ export function makeTransaction(i: TxInput): Transaction {
   return tx;
 }
 
-export const newTransactionId = (sessionId: string) => `tx_${sessionId}`;
+/** A Reprint the guest paid for: money and prints, but no new session. */
+export const makeReprint = (pairing: TxInput['pairing'], sessionId: string, prints: number, price: number, at = Date.now()): Transaction => ({
+  boothId: pairing.boothId,
+  ownerId: pairing.ownerId,
+  outletId: pairing.outletId,
+  sessionId,
+  at,
+  method: 'qris',
+  amount: price,
+  discount: 0,
+  sessions: 0,
+  prints,
+  extraPrints: prints,
+  extraAmount: price,
+});
+
+/** A session is sold once, and can be reprinted any number of times. */
+export const newTransactionId = (tx: Pick<Transaction, 'sessionId' | 'sessions' | 'at'>) => `tx_${tx.sessionId}${tx.sessions ? '' : `_${tx.at.toString(36)}`}`;
 
 /** WhatsApp numbers: digits with an optional leading +, 8 to 15 digits. */
 export function cleanWhatsapp(raw: string): string | null {

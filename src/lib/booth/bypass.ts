@@ -17,7 +17,7 @@ export interface BypassEntry {
   amount: number;
   sessionId?: string;
   packageId?: string;
-  /** Who was signed in on the booth, when anyone was. */
+  /** User ID of the PIN that was typed. The booth's own PIN has none. */
   by?: string;
   at: number;
 }
@@ -30,7 +30,7 @@ export function makeBypassEntry(
   pairing: { boothId: string; ownerId: string; outletId: string },
   kind: BypassKind,
   amount: number,
-  ref?: string | { sessionId?: string; packageId?: string },
+  about: Pick<BypassEntry, 'sessionId' | 'packageId' | 'by'>,
   at = Date.now()
 ): BypassEntry {
   const e: BypassEntry = {
@@ -41,8 +41,9 @@ export function makeBypassEntry(
     amount: Math.max(0, Math.round(amount)),
     at,
   };
-  const r = typeof ref === 'string' ? { sessionId: ref } : ref ?? {};
-  if (r.sessionId) e.sessionId = r.sessionId;
-  if (r.packageId) e.packageId = r.packageId;
+  // Firestore refuses fields that are undefined.
+  if (about.sessionId) e.sessionId = about.sessionId;
+  if (about.packageId) e.packageId = about.packageId;
+  if (about.by) e.by = about.by;
   return e;
 }

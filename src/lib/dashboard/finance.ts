@@ -3,8 +3,8 @@
 import type { Transaction } from '../booth/transaction.ts';
 import { addDays, dayKey, inDays, isDay } from '../day.ts';
 
-/** A finished session with the location its photobox has now. */
-export type Sale = Transaction & { location: string };
+/** A sale with the location its photobox has now. */
+export type Sale = Transaction & { id: string; location: string };
 
 export const RANGES = ['today', 'yesterday', '7d', '30d', 'custom'] as const;
 export type RangeKey = (typeof RANGES)[number];

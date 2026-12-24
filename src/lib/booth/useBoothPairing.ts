@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { isPairingRevoked } from './pairing';
+import { repeat } from './repeat';
 import { getLocalPairing, replaceCachedFields, setLocalPairing, touchBooth, watchBooth, type BoothDoc, type LocalPairing } from './repo';
 
-export const HEARTBEAT_MS = 60_000;
+const HEARTBEAT_MS = 60_000;
 
 /**
  * The booth's pairing. `undefined` while reading local storage, `null` when unpaired.
@@ -41,12 +42,9 @@ export function useBoothPairing() {
   // Heartbeat for the dashboard's "online" count.
   useEffect(() => {
     if (!pairing) return;
-    const beat = () => {
-      if (navigator.onLine) touchBooth(pairing.boothId, pairing.source).catch(() => {});
-    };
-    beat();
-    const id = setInterval(beat, HEARTBEAT_MS);
-    return () => clearInterval(id);
+    return repeat(HEARTBEAT_MS, async () => {
+      if (navigator.onLine) await touchBooth(pairing.boothId, pairing.source);
+    });
   }, [pairing]);
 
   return { pairing, booth, setPairing };

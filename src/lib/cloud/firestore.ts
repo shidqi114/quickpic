@@ -8,7 +8,9 @@
 import {
   collection,
   deleteDoc,
+  disableNetwork,
   doc,
+  enableNetwork,
   getDocFromServer,
   getDocsFromServer,
   increment,
@@ -37,11 +39,32 @@ export function createFirestoreStore(db: Firestore, ready: Promise<unknown> = Pr
       stop?.();
     };
   };
+  let reconnecting: Promise<void> | null = null;
+  const reconnect = () =>
+    (reconnecting ??= (async () => {
+      await disableNetwork(db);
+      await enableNetwork(db);
+      setTimeout(() => (reconnecting = null), 3000);
+    })());
+  /**
+   * After a lost connection the library fails every read at once until its own next try, which can
+   * be a minute away. A read someone asked for should not have to wait for that.
+   */
+  const read = async <S>(ask: () => Promise<S>): Promise<S> => {
+    await ready;
+    const startedAt = Date.now();
+    try {
+      return await ask();
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'unavailable' || Date.now() - startedAt > 1000) throw err;
+      await reconnect();
+      return ask();
+    }
+  };
   return {
     kind: 'firestore',
     async get<T>(path: string) {
-      await ready;
-      const snap = await getDocFromServer(doc(db, path));
+      const snap = await read(() => getDocFromServer(doc(db, path)));
       return snap.exists() ? (snap.data() as T) : null;
     },
     async set(path, data, opts) {
@@ -57,8 +80,7 @@ export function createFirestoreStore(db: Firestore, ready: Promise<unknown> = Pr
       await deleteDoc(doc(db, path));
     },
     async list<T>(col: string, where: Where[] = []) {
-      await ready;
-      const snap = await getDocsFromServer(fsQuery(db, col, where));
+      const snap = await read(() => getDocsFromServer(fsQuery(db, col, where)));
       return snap.docs.map((d) => ({ ...(d.data() as T), id: d.id }));
     },
     watch<T>(path: string, cb: (d: T | null) => void, onDenied?: () => void) {
@@ -79,17 +101,22 @@ export function createFirestoreStore(db: Firestore, ready: Promise<unknown> = Pr
       );
     },
     watchList<T>(col: string, where: Where[], cb: (docs: Array<T & { id: string }>) => void, onError?: (err: unknown) => void) {
-      return listen(() =>
-        onSnapshot(
+      return listen(() => {
+        let answered = false;
+        return onSnapshot(
           fsQuery(db, col, where),
           { includeMetadataChanges: true },
           (snap) => {
-            if (snap.metadata.fromCache) return;
-            cb(snap.docs.map((d) => ({ ...(d.data() as T), id: d.id })));
+            // Until the cloud has answered, this computer may know only a part of the list. After
+            // that its own changes count at once: offline, a used voucher has to stay used.
+            if (!answered && snap.metadata.fromCache) return;
+            const first = !answered;
+            answered = true;
+            if (first || snap.docChanges().length) cb(snap.docs.map((d) => ({ ...(d.data() as T), id: d.id })));
           },
           (err) => onError?.(err)
-        )
-      );
+        );
+      });
     },
   };
 }

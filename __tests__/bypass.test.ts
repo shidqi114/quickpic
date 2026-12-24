@@ -4,14 +4,14 @@ import { makeBypassEntry, newBypassId } from '../src/lib/booth/bypass.ts';
 
 const pairing = { boothId: 'b1', ownerId: 'o1', outletId: 'out1' };
 
-test('bypass entry carries booth, kind, amount and session', () => {
-  const e = makeBypassEntry(pairing, 'reprint', 10000.4, 's1', 123);
-  assert.deepEqual(e, { boothId: 'b1', ownerId: 'o1', outletId: 'out1', kind: 'reprint', amount: 10000, sessionId: 's1', at: 123 });
+test('bypass entry carries booth, kind, amount, session and who did it', () => {
+  const e = makeBypassEntry(pairing, 'reprint', 10000.4, { sessionId: 's1', by: 'rina' }, 123);
+  assert.deepEqual(e, { boothId: 'b1', ownerId: 'o1', outletId: 'out1', kind: 'reprint', amount: 10000, sessionId: 's1', by: 'rina', at: 123 });
 });
 
-test('bypass entry without a session has no sessionId field', () => {
-  const e = makeBypassEntry(pairing, 'payment', -5, undefined, 1);
-  assert.equal('sessionId' in e, false);
+test('what is not known about a bypass is left out, not undefined', () => {
+  const e = makeBypassEntry(pairing, 'payment', -5, { packageId: 'session', by: undefined }, 1);
+  assert.deepEqual(Object.keys(e).filter((k) => ['sessionId', 'packageId', 'by'].includes(k)), ['packageId']);
   assert.equal(e.amount, 0);
 });
 

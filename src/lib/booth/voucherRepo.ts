@@ -1,4 +1,4 @@
-import { ownerStore, storeOf, stripUndefined } from '@/lib/cloud';
+import { ownerStore, stripUndefined } from '@/lib/cloud';
 import { isUntouchedStarter, toOwnerVoucher, voucherDocId, type OwnerVoucher } from './vouchers';
 import { ownerDocs } from './ownerDocs';
 
@@ -39,6 +39,3 @@ export async function listVouchers(ownerId: string): Promise<OwnerVoucher[]> {
   }
   return list.sort((a, b) => a.code.localeCompare(b.code));
 }
-
-/** Booth: counts one use. */
-export const countVoucherUse = (v: OwnerVoucher) => storeOf('firestore').add(pathOf(v.ownerId, v.code), 'usageCount', 1);

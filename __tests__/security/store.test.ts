@@ -1,19 +1,23 @@
-// The cloud store against the Firestore emulator: npm run test:rules
+// The cloud store and the booth's outbox against the Firestore emulator: npm run test:rules
 import { after, before, beforeEach, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { disableNetwork, doc, setDoc, type Firestore } from 'firebase/firestore';
+import { disableNetwork, doc, enableNetwork, getDoc, setDoc, type Firestore } from 'firebase/firestore';
+import { createOutbox } from '../../src/lib/booth/outbox.ts';
 import { createFirestoreStore } from '../../src/lib/cloud/firestore.ts';
+import { createLocalStore, memoryKeyValue } from '../../src/lib/cloud/store.ts';
 
+const projectId = 'demo-quickpic-store';
 const PATH = 'booths/boothA';
 const BOOTH = { ownerId: 'ownerA', outletId: 'o', name: 'A', createdAt: 1, deviceUid: 'devA', fields: { flow: { v: 'frame_first', at: 2 } } };
+const SALE = { ownerId: 'ownerA', boothId: 'boothA', amount: 35000 };
 
 let env: RulesTestEnvironment;
-const boothDb = () => env.authenticatedContext('devA', { firebase: { sign_in_provider: 'anonymous' } }).firestore() as unknown as Firestore;
+const boothDb = (at = env) => at.authenticatedContext('devA', { firebase: { sign_in_provider: 'anonymous' } }).firestore() as unknown as Firestore;
 
 before(async () => {
-  env = await initializeTestEnvironment({ projectId: 'demo-quickpic-store', firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
+  env = await initializeTestEnvironment({ projectId, firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
 });
 after(async () => env.cleanup());
 beforeEach(async () => {
@@ -23,6 +27,15 @@ beforeEach(async () => {
     await setDoc(doc(ctx.firestore(), 'devices/devA'), { boothId: 'boothA', ownerId: 'ownerA', outletId: 'o', pairCode: '1', pairedAt: 1 });
   });
 });
+
+const inCloud = async (path: string) => {
+  let data: unknown;
+  await env.withSecurityRulesDisabled(async (ctx) => void (data = (await getDoc(doc(ctx.firestore(), path))).data()));
+  return data;
+};
+const until = async (done: () => Promise<boolean>) => {
+  for (let i = 0; i < 100 && !(await done()); i++) await new Promise((r) => setTimeout(r, 50));
+};
 
 it('a booth first sees its whole record, not only what it has just written there', async () => {
   const store = createFirestoreStore(boothDb());
@@ -37,9 +50,74 @@ it('a booth first sees its whole record, not only what it has just written there
 });
 
 it('without a connection a read fails, instead of giving only what was just written', async () => {
-  const db = boothDb();
-  const store = createFirestoreStore(db);
-  await disableNetwork(db);
+  // Nothing listens there.
+  const nowhere = await initializeTestEnvironment({ projectId, firestore: { host: '127.0.0.1', port: 9 } });
+  const store = createFirestoreStore(boothDb(nowhere));
   void store.set(PATH, { lastSeenAt: 5 }, { merge: true });
   await assert.rejects(store.get(PATH), { code: 'unavailable' });
+  await assert.rejects(store.list('vouchers'), { code: 'unavailable' });
+  await nowhere.cleanup();
+});
+
+it('a sale made without a connection arrives after a restart', async () => {
+  const kv = memoryKeyValue();
+  const offline = boothDb();
+  await disableNetwork(offline);
+  await createOutbox(createLocalStore(kv), createFirestoreStore(offline)).add('transactions/tx_1', SALE);
+  assert.equal(await inCloud('transactions/tx_1'), undefined);
+
+  const local = createLocalStore(kv);
+  await createOutbox(local, createFirestoreStore(boothDb())).flush(SALE);
+  await until(async () => !(await local.list('transactions')).length);
+  assert.deepEqual(await inCloud('transactions/tx_1'), SALE);
+});
+
+it('a sale whose arrival went unnoticed is let go of, not sent for ever', async () => {
+  const local = createLocalStore(memoryKeyValue());
+  await local.set('transactions/tx_1', SALE);
+  await createFirestoreStore(boothDb()).set('transactions/tx_1', SALE);
+  await createOutbox(local, createFirestoreStore(boothDb())).flush(SALE);
+  await until(async () => !(await local.list('transactions')).length);
+  assert.deepEqual(await local.list('transactions'), []);
+});
+
+it('a booth that is no longer paired keeps the sale it could not send', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), PATH), { ...BOOTH, deviceUid: 'someone-else' }));
+  const local = createLocalStore(memoryKeyValue());
+  await createOutbox(local, createFirestoreStore(boothDb())).add('transactions/tx_1', SALE);
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal((await local.list('transactions')).length, 1);
+  assert.equal(await inCloud('transactions/tx_1'), undefined);
+});
+
+it('without a connection a voucher used on this booth counts as used, and the cloud hears of it later', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'vouchers/ownerA_HALF'), { ownerId: 'ownerA', code: 'HALF', maxUses: 1, usageCount: 0 }));
+  const db = boothDb();
+  const store = createFirestoreStore(db);
+  const counts: unknown[] = [];
+  const stop = store.watchList('vouchers', [['ownerId', 'ownerA']], (list) => counts.push(list[0]?.usageCount));
+  await until(async () => counts.length > 0);
+  await disableNetwork(db);
+  const local = createLocalStore(memoryKeyValue());
+  await createOutbox(local, store).add('voucherUses/1', { ownerId: 'ownerA', boothId: 'boothA', voucher: 'ownerA_HALF' });
+  await until(async () => counts.length > 1);
+  assert.deepEqual(counts, [0, 1]);
+  await enableNetwork(db);
+  await until(async () => !(await local.list('voucherUses')).length);
+  assert.equal(((await inCloud('vouchers/ownerA_HALF')) as { usageCount: number }).usageCount, 1);
+  assert.deepEqual(counts, [0, 1]);
+  stop();
+});
+
+it('uses of one voucher made offline all count, and a use of a deleted voucher is let go of', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'vouchers/ownerA_HALF'), { ownerId: 'ownerA', code: 'HALF', usageCount: 3 }));
+  const local = createLocalStore(memoryKeyValue());
+  const use = (id: number, code: string) => local.set(`voucherUses/${id}`, { ownerId: 'ownerA', boothId: 'boothA', voucher: `ownerA_${code}` });
+  await use(1, 'HALF');
+  await use(2, 'HALF');
+  await use(3, 'GONE');
+  await createOutbox(local, createFirestoreStore(boothDb())).flush(SALE);
+  await until(async () => !(await local.list('voucherUses')).length);
+  assert.deepEqual(await local.list('voucherUses'), []);
+  assert.equal(((await inCloud('vouchers/ownerA_HALF')) as { usageCount: number }).usageCount, 5);
 });

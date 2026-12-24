@@ -28,7 +28,7 @@ import { FRAME_TEMPLATES } from '@/lib/constants';
 import { framesFor } from '@/lib/booth/eventLook';
 import { useOwnerFrames } from '@/lib/booth/frameRepo';
 import { useOwnerFilters } from '@/lib/booth/filterRepo';
-import { countVoucherUse, useOwnerVouchers } from '@/lib/booth/voucherRepo';
+import { useOwnerVouchers } from '@/lib/booth/voucherRepo';
 import { useOwnerSharing } from '@/lib/booth/sharingRepo';
 import { renderCustomFrameSlotComposite } from '@/lib/compositor';
 import { photoboothAudio } from '@/lib/audio';
@@ -47,7 +47,7 @@ import { boothPackages, needsPayment } from '@/lib/booth/pricing';
 import { freeSession, paidSession, printsNow, type Purchase } from '@/lib/booth/purchase';
 import { firstStep, shotsAllowed, stepAfter, stepBefore } from '@/lib/booth/flow';
 import { makeTransaction, type Customer } from '@/lib/booth/transaction';
-import { flushUnsent, logBypass, logTransaction } from '@/lib/booth/repo';
+import { countVoucherUse, flushUnsent, logBypass, logTransaction } from '@/lib/booth/repo';
 import { readStaff, useOwnerStaff } from '@/lib/booth/staffRepo';
 import { pressColor } from '@/lib/color';
 import { CustomerForm } from '@/components/ux/CustomerForm';
@@ -100,9 +100,9 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     if (currentStep === 'WELCOME') {
       setGuestLanguage(boothConfig.language);
       setChoice({});
-      void flushUnsent(pairing.ownerId).catch(() => {});
+      void flushUnsent(pairing);
     }
-  }, [currentStep, boothConfig.language, pairing.ownerId]);
+  }, [currentStep, boothConfig.language, pairing]);
   const cameraExposure = useCameraExposure(pairing, booth, boothConfig);
   useBoothHealth(pairing, booth, boothConfig);
   const appUpdate = useBoothUpdate(currentStep, staff !== null);
@@ -740,7 +740,6 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       if (!purchase.recorded) {
         setPurchase({ ...purchase, recorded: true });
         void logTransaction(
-          pairing.source,
           makeTransaction({
             ...purchase,
             pairing,
@@ -751,7 +750,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
             customer,
             consent: consent.granted,
           })
-        ).catch(() => {});
+        );
       }
 
       setProcessing('upload');
@@ -1059,12 +1058,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           vouchers={ownerVouchers}
           onBack={() => setCurrentStep(boothConfig.customerForm ? 'CUSTOMER_FORM' : 'WELCOME')}
           onPaymentSuccess={(pkg, payment, extraPrints, staffId) => {
-            if (payment.status === 'bypassed') {
-              const entry = makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id });
-              void logBypass(pairing.source, staffId ? { ...entry, by: staffId } : entry);
-            }
-            const used = ownerVouchers.find((v) => v.code === payment.voucherApplied?.code);
-            if (used) void countVoucherUse(used).catch(() => {});
+            if (payment.status === 'bypassed') void logBypass(makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id, by: staffId }));
+            if (payment.voucherApplied) void countVoucherUse(pairing, payment.voucherApplied.code);
             beginSession(paidSession(pkg, payment, extraPrints, boothConfig.extraPrintPrice, staffId));
           }}
         />

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { firstStep, flowOrder, shotsAllowed, stepAfter, stepBefore } from '../src/lib/booth/flow.ts';
 import { boothPackages, sessionsIn } from '../src/lib/booth/pricing.ts';
-import { cleanWhatsapp, makeTransaction, validateCustomer } from '../src/lib/booth/transaction.ts';
+import { cleanWhatsapp, makeReprint, makeTransaction, newTransactionId, validateCustomer } from '../src/lib/booth/transaction.ts';
 import { DEFAULT_BOOTH_CONFIG, setField, toConfig } from '../src/lib/booth/settings.ts';
 
 test('photo first shoots, then picks a frame; frame first picks, then shoots', () => {
@@ -72,4 +72,14 @@ test('transactions record method, discount, prints and staff', () => {
   assert.equal(skipped.staffId, 'rina');
   const free = makeTransaction({ pairing, sessionId: 's3', mode: 'event', payment: { status: 'settled', amount: 99 }, staffId: 'rina' });
   assert.deepEqual([free.method, free.amount, free.discount, free.staffId], ['event', 0, 0, undefined]);
+});
+
+test('a paid reprint is money and prints without a new session, and a record of its own', () => {
+  const pairing = { boothId: 'b1', ownerId: 'o1', outletId: 'x1' };
+  const session = makeTransaction({ pairing, sessionId: 's1', at: 5, mode: 'regular', payment: { status: 'settled', amount: 35000 }, pkg: { id: 'session', physicalPrintsCount: 1 } });
+  const reprint = makeReprint(pairing, 's1', 2, 10000, 1000);
+  assert.deepEqual([reprint.method, reprint.amount, reprint.extraAmount, reprint.sessions, reprint.prints], ['qris', 10000, 10000, 0, 2]);
+  assert.equal(newTransactionId(session), 'tx_s1');
+  assert.equal(newTransactionId(reprint), 'tx_s1_rs');
+  assert.notEqual(newTransactionId(makeReprint(pairing, 's1', 2, 10000, 1001)), newTransactionId(reprint));
 });

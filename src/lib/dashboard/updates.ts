@@ -14,8 +14,8 @@ export const UPDATES: UpdateEntry[] = [
     date: '2026-12-24',
     title: { en: 'Fixes on the photobox', id: 'Perbaikan di photobox' },
     body: {
-      en: 'Settings you change while a photobox is off now stay changed when it starts. A voucher or extra prints no longer carry over to the next guest. Every event session is recorded, and Excel lists it with the guest’s name and WhatsApp number.',
-      id: 'Pengaturan yang diubah saat photobox mati kini tetap berlaku ketika dinyalakan. Voucher atau cetak tambahan tidak lagi terbawa ke tamu berikutnya. Setiap sesi event tercatat, dan Excel mencantumkannya dengan nama dan nomor WhatsApp tamu.',
+      en: 'Settings you change while a photobox is off now stay changed when it starts. Sales and voucher uses made without internet are sent once it is back, also after a restart. A voucher or extra prints no longer carry over to the next guest. Paid reprints count as income. Every event session is recorded, and Excel lists it with the guest’s name and WhatsApp number.',
+      id: 'Pengaturan yang diubah saat photobox mati kini tetap berlaku ketika dinyalakan. Penjualan dan pemakaian voucher tanpa internet dikirim begitu internet kembali, juga setelah photobox dinyalakan ulang. Voucher atau cetak tambahan tidak lagi terbawa ke tamu berikutnya. Cetak ulang yang dibayar masuk ke pemasukan. Setiap sesi event tercatat, dan Excel mencantumkannya dengan nama dan nomor WhatsApp tamu.',
     },
   },
   {

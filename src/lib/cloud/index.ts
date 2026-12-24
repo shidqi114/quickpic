@@ -42,8 +42,8 @@ const READ_MS = 30_000;
 const SAVE_MS = 15_000;
 
 /**
- * Where the dashboard reads and saves. It fails at once without a network and gives up on a
- * silent cloud, so a page can say that something was not loaded or not saved.
+ * Where the dashboard reads and saves, and a booth pairs. It fails at once without a network and
+ * gives up on a silent cloud, so a page can say that something was not loaded or not saved.
  */
 export function ownerStore(kind: DocStore['kind'] = 'firestore'): DocStore {
   const s = storeOf(kind);

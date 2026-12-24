@@ -20,7 +20,7 @@ const KEEP_MS = 5 * 60_000;
 const SELECT = 'grow basis-[130px] sm:grow-0 sm:basis-auto';
 
 /** The last read, so moving between Income, Analytics and Excel doesn't read every sale again. */
-let kept: { ownerId: string; since: number; at: number; sales: Transaction[]; booths: BoothRow[] } | null = null;
+let kept: { ownerId: string; since: number; at: number; sales: Array<Transaction & { id: string }>; booths: BoothRow[] } | null = null;
 
 async function read(ownerId: string, since: number) {
   if (kept?.ownerId === ownerId && kept.since <= since && Date.now() - kept.at < KEEP_MS) return kept;
@@ -61,8 +61,10 @@ export function FinancePage({ title, events = false, actions, children }: Financ
     return { locations: boothLocations(list), list: list.map((b) => ({ id: b.id, name: b.name, location: place.get(b.id) ?? '' })) };
   }, [loaded.data]);
 
-  // A kept filter may name a location that no photobox has any more.
-  const gone = Boolean(loaded.data && saved.location && !booths.locations.includes(saved.location));
+  // A kept filter may name a photobox that was deleted, or a location that no photobox has any more.
+  const gone = Boolean(
+    loaded.data && ((saved.location && !booths.locations.includes(saved.location)) || (saved.boothId && !booths.list.some((b) => b.id === saved.boothId)))
+  );
   const filter = useMemo(() => (gone ? { ...saved, location: '', boothId: '' } : saved), [gone, saved]);
   const change = (part: Partial<FinanceFilter>) => {
     const next = { ...filter, ...part };

@@ -13,7 +13,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
 const RELOAD_MS = 5000;
 
 const NOTES = {
-  wrong: '',
+  wrong: 'Wrong PIN.',
   noBypass: "This PIN can't skip payment.",
   noUsers: 'No PIN yet. Set one in the dashboard, under Users.',
   offline: "Can't load PINs. Check the internet.",
@@ -27,7 +27,7 @@ export function StaffCorner({ onOpen }: { onOpen: () => void }) {
 /**
  * PIN keypad. With staff set up it takes any member's 6-digit PIN (`needBypass`: only those who may skip
  * payment). With none, the booth's own PIN still works. A wrong PIN shakes and clears.
- * The Users are read again when the pad opens and after a miss.
+ * After a miss the Users are read once more, so a PIN set a moment ago works.
  */
 export function StaffPinPad({
   pin: boothPin,

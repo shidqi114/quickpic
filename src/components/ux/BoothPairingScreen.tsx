@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Delete, Loader2 } from 'lucide-react';
 import { redeemCode, type LocalPairing, type RedeemError } from '@/lib/booth/repo';
 import { useDigitKeys } from '@/lib/booth/useDigitKeys';
+import { problemOf } from '@/lib/problem';
 
 const ERRORS: Record<RedeemError, string> = {
   format: 'Enter all 10 digits.',
@@ -27,8 +28,8 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
       } else {
         onPaired(res);
       }
-    } catch {
-      setError('No connection. Try again.');
+    } catch (err) {
+      setError(problemOf(err) === 'offline' ? 'No connection. Try again.' : 'Pairing failed. Try again.');
     } finally {
       setBusy(false);
     }

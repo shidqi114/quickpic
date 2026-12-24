@@ -27,7 +27,7 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
 | **Media CDN** | Cloudinary | Auto-optimized photo strip storage and instant public QR code URLs. |
 | **Hardware Bridge** | Local Python Daemon (`hardware-daemon/app.py`) | Runs on port 8000; provides REST endpoints for Canon EDSDK and DNP spooling. |
 | **Desktop Wrapper** | Electron | Locked full screen kiosk. Loads its screens from the website, so only `dependencies` in `package.json` (the updater) are packed. Everything the website needs is a `devDependency`. |
-| **Testing** | Node.js Test Runner (`--experimental-strip-types`) | Unit tests in `__tests__`, access rules in `__tests__/security`. |
+| **Testing** | Node.js Test Runner (`--experimental-strip-types`) | Unit tests in `__tests__`; access rules and the cloud store in `__tests__/security`. |
 | **Code Intelligence** | Graphify (`graphify-out/graph.json`) | AST-level persistent codebase knowledge graph. |
 
 ---
@@ -49,7 +49,7 @@ Every document carries the `ownerId` of the Owner it belongs to. Words such as O
 `firestore.indexes.json` lists the indexes for reading records by time. Without them the dashboard reads all of an Owner's records instead.
 
 Browser storage:
-- `quickpic_store:{path}`: the same documents kept in this browser, used without Firebase settings (demo mode) and for sales a booth could not send yet.
+- `quickpic_store:{path}`: the same documents kept in this browser, used without Firebase settings (demo mode) and for sales, Bypasses and voucher uses until the cloud has them.
 - `quickpic_booth_pairing`, `quickpic_booth_fields_{boothId}`: which photobox this computer is, and its settings.
 - `quickpic_{frames|filters|vouchers|…}_{ownerId}`: a booth's copy for starting offline.
 - `quickpic_upload_queue`, `quickpic_failed_prints`: work a booth still has to finish.
@@ -92,7 +92,7 @@ flowchart TD
 ├── electron/                  # Desktop app: window, updater, hardware daemon
 ├── hardware-daemon/           # Python daemon for the Canon camera and the printer
 ├── scripts/cleanup-expired.mts # Deletes expired pictures, run daily by GitHub Actions
-├── __tests__/                 # Unit tests; security/ tests the Firestore rules
+├── __tests__/                 # Unit tests; security/ runs against the Firestore emulator
 └── src/
     ├── app/
     │   ├── page.tsx           # Desktop app → /booth, browsers → /dashboard
@@ -134,7 +134,7 @@ npx tsc --noEmit
 # Run the unit tests
 node --experimental-strip-types --test __tests__/*.ts
 
-# Test the Firestore rules (starts the emulator)
+# Test the Firestore rules and the cloud store (starts the emulator)
 npm run test:rules
 
 # Build production Next.js bundle with Turbopack

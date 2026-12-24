@@ -5,7 +5,7 @@ import { axisTicks, breakdown, DEFAULT_FILTER, filterSales, parseFilter, rangeDa
 const NOW = new Date(2026, 11, 15, 12).getTime();
 const at = (d: number, month = 11) => new Date(2026, month, d, 10).getTime();
 const sale = (o: Partial<Sale>): Sale => ({
-  boothId: 'b1', ownerId: 'o', outletId: 'main', location: 'PIM', sessionId: 's', at: at(15), method: 'qris', amount: 35000, discount: 0,
+  id: 'tx_s', boothId: 'b1', ownerId: 'o', outletId: 'main', location: 'PIM', sessionId: 's', at: at(15), method: 'qris', amount: 35000, discount: 0,
   sessions: 1, prints: 1, extraPrints: 0, extraAmount: 0, ...o,
 });
 

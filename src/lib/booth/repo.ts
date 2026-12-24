@@ -1,13 +1,15 @@
 // What a booth reads and writes: its pairing, its own record, and the sales it makes.
-import { getCachedUser } from '@/lib/account';
-import { localStore, storeOf, type DocData, type DocStore } from '@/lib/cloud';
+import { localStore, ownerStore, storeOf, type DocStore } from '@/lib/cloud';
 import { deviceFirebase } from '@/lib/cloud/device';
 import type { CameraExposure } from '@/lib/hardware/exposure';
+import { problemOf } from '@/lib/problem';
 import { newBypassId, type BypassEntry } from './bypass';
 import type { BoothHealth } from './health';
+import { createOutbox } from './outbox';
 import { isCodeExpired, isPairingCode, type BoothDoc, type LocalPairing, type PairingCodeDoc } from './pairing';
 import type { FieldMap } from './settings';
 import { newTransactionId, type Transaction } from './transaction';
+import { voucherDocId } from './vouchers';
 
 export type { BoothDoc, LocalPairing } from './pairing';
 
@@ -30,33 +32,20 @@ export function setLocalPairing(p: LocalPairing | null) {
 
 export type RedeemError = 'format' | 'notFound' | 'expired';
 
-/** Booth: exchanges a 10-digit code for its booth id, and binds this device to the booth. */
+/** Booth: exchanges a 10-digit code for its booth id, and binds this device to the booth. Throws when the cloud can't be reached. */
 export async function redeemCode(code: string): Promise<LocalPairing | RedeemError> {
   if (!isPairingCode(code)) return 'format';
-  let found: { doc: PairingCodeDoc; kind: DocStore['kind'] } | null = null;
-  for (const kind of ['firestore', 'local'] as const) {
-    const s = storeOf(kind);
-    if (kind === 'firestore' && s.kind !== 'firestore') continue;
-    try {
-      const doc = await s.get<PairingCodeDoc>(`pairingCodes/${code}`);
-      if (doc) {
-        found = { doc, kind };
-        break;
-      }
-    } catch (err) {
-      console.warn('Pairing lookup failed', err);
-    }
-  }
+  const s = ownerStore();
+  const found = await s.get<PairingCodeDoc>(`pairingCodes/${code}`);
   if (!found) return 'notFound';
-  const s = storeOf(found.kind);
-  if (isCodeExpired(found.doc)) {
+  if (isCodeExpired(found)) {
     await s.remove(`pairingCodes/${code}`).catch(() => {});
     return 'expired';
   }
   const pairedAt = Date.now();
-  const { boothId, ownerId, outletId } = found.doc;
+  const { boothId, ownerId, outletId } = found;
   let bound = false;
-  const uid = found.kind === 'firestore' ? await deviceFirebase()?.ready : null;
+  const uid = await deviceFirebase()?.ready;
   if (uid) {
     try {
       await s.set(`devices/${uid}`, { boothId, ownerId, outletId, pairCode: code, pairedAt });
@@ -64,18 +53,12 @@ export async function redeemCode(code: string): Promise<LocalPairing | RedeemErr
       bound = true;
     } catch (err) {
       // Rules from before device binding refuse this: pair the old way.
-      console.warn('Device binding unavailable', err);
+      if (problemOf(err) !== 'denied') throw err;
     }
   }
   if (!bound) await s.set(`booths/${boothId}`, { pairedAt }, { merge: true });
   await s.remove(`pairingCodes/${code}`).catch(() => {});
-  const pairing: LocalPairing = {
-    boothId: found.doc.boothId,
-    ownerId: found.doc.ownerId,
-    outletId: found.doc.outletId,
-    pairedAt,
-    source: found.kind,
-  };
+  const pairing: LocalPairing = { boothId, ownerId, outletId, pairedAt, source: s.kind };
   setLocalPairing(pairing);
   return pairing;
 }
@@ -124,37 +107,18 @@ export function replaceCachedFields(id: string, fields: FieldMap) {
   localStorage.setItem(fieldsKey(id), JSON.stringify(fields));
 }
 
-/** Booth: saves one Bypass. A failed cloud write waits here until `flushUnsent`. */
-export async function logBypass(kind: DocStore['kind'], entry: BypassEntry, id = newBypassId(entry.at)) {
-  const who = getCachedUser();
-  if (!entry.by && who) entry = { ...entry, by: who.displayName || who.email };
-  try {
-    await storeOf(kind).set(`bypassLog/${id}`, { ...entry });
-  } catch {
-    await localStore().set(`bypassLog/${id}`, { ...entry });
-  }
-  return id;
-}
+let outbox: ReturnType<typeof createOutbox> | undefined;
+const unsent = () => (outbox ??= createOutbox(localStore(), storeOf('firestore')));
 
-/** Booth: saves a finished session's transaction. A failed cloud write waits here until `flushUnsent`. */
-export async function logTransaction(kind: DocStore['kind'], tx: Transaction) {
-  const id = newTransactionId(tx.sessionId);
-  try {
-    await storeOf(kind).set(`transactions/${id}`, { ...tx });
-  } catch {
-    await localStore().set(`transactions/${id}`, { ...tx });
-  }
-  return id;
-}
+/** Booth: saves one Bypass. */
+export const logBypass = (entry: BypassEntry) => unsent().add(`bypassLog/${newBypassId(entry.at)}`, { ...entry });
 
-/** Booth: sends the sales and Bypasses that stayed on this device because the cloud refused or was out of reach. */
-export async function flushUnsent(ownerId: string) {
-  const cloud = storeOf('firestore');
-  if (cloud.kind !== 'firestore') return;
-  for (const col of ['transactions', 'bypassLog']) {
-    for (const { id, ...rest } of await localStore().list<DocData>(col, [['ownerId', ownerId]])) {
-      await cloud.set(`${col}/${id}`, rest);
-      await localStore().remove(`${col}/${id}`);
-    }
-  }
-}
+/** Booth: saves the sale of a session or a Reprint. */
+export const logTransaction = (tx: Transaction) => unsent().add(`transactions/${newTransactionId(tx)}`, { ...tx });
+
+/** Booth: counts one use of a voucher. */
+export const countVoucherUse = ({ ownerId, boothId }: LocalPairing, code: string) =>
+  unsent().add(`voucherUses/${crypto.randomUUID()}`, { ownerId, boothId, voucher: voucherDocId(ownerId, code) });
+
+/** Booth: sends what is still waiting on this computer. */
+export const flushUnsent = (pairing: LocalPairing) => unsent().flush(pairing);
