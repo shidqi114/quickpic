@@ -68,4 +68,21 @@ if ($LASTEXITCODE -ne 0 -or -not ($listed -match '"cameras"')) {
 }
 Write-Host "[build-daemon] quickpic-canon.exe list -> $listed"
 
+# Smoke test: the packaged daemon starts and can see this computer's printers.
+$daemon = Start-Process -FilePath (Join-Path $PSScriptRoot 'dist-daemon\quickpic-daemon\quickpic-daemon.exe') -PassThru -WindowStyle Hidden
+try {
+    $status = $null
+    for ($i = 0; $i -lt 60 -and -not $status; $i++) {
+        Start-Sleep -Milliseconds 500
+        try { $status = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/printer/status' -TimeoutSec 5 } catch { }
+    }
+    if (-not $status) { throw '[build-daemon] quickpic-daemon.exe did not start' }
+    # Windows on GitHub always has "Microsoft Print to PDF".
+    if ($env:CI -and @($status.printers).Count -eq 0) { throw '[build-daemon] quickpic-daemon.exe cannot list printers' }
+    Write-Host "[build-daemon] printers -> $(($status.printers | ForEach-Object { $_.name }) -join ', ')"
+}
+finally {
+    Stop-Process -Id $daemon.Id -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host "[build-daemon] Built $PSScriptRoot\dist-daemon\quickpic-daemon\quickpic-daemon.exe"
