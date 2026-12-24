@@ -25,10 +25,25 @@ A name and the set of dashboard pages its users may open. Admin is built in, ope
 Starting a booth session without paying, by typing a PIN whose user has the Bypass switch on.
 _Avoid_: free session, skip payment
 
+**Strip**:
+The finished 2x6 picture a guest takes home. One copy is one strip.
+
+**Sheet**:
+One 4x6 piece of printer paper. It holds two strips or one 4x6 photo, so an odd number of strips leaves one spare.
+_Avoid_: page, cut
+
+**Failed print**:
+A session whose strips never reached the printer. Staff print it again without charge.
+
+**Reprint**:
+Extra prints of a session that already printed. Paid, or done by **Bypass**.
+
 ## Relationships
 
 - An **Owner** has many **Users**; each **User** has exactly one **Role**
 - A **Bypass** is done by one **User** and recorded on that session's transaction
+- A **Sheet** holds two **Strips**
+- Printing a **Failed print** again is not a **Reprint**: it is free and not a **Bypass**
 
 ## Flagged ambiguities
 

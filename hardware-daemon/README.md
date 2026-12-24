@@ -150,7 +150,8 @@ Runs at `http://localhost:8000`.
 | `/camera/stream` | GET | Live MJPEG preview stream |
 | `/camera/preview` | GET | Single JPEG frame from live preview |
 | `/camera/capture` | POST | Trigger flash capture & download image |
-| `/printer/status` | GET | Printer connection & ribbon status |
-| `/printer/print` | POST | Enqueue print job |
+| `/printer/status` | GET | The printer in use, its state, and every printer on this computer |
+| `/printer/print` | POST | Print a strip or photo |
+| `/printer/test` | POST | Print a test sheet |
 | `/device/telemetry` | GET | System health (CPU, RAM, disk, hardware status) |
 | `/debug/usb` | GET | USB device diagnostics & tool availability |

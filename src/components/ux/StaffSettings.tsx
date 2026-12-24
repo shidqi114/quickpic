@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Minus, Plus, Loader2 } from 'lucide-react';
 import { LiveBackdrop } from '@/components/ui/LiveBackdrop';
 import type { BoothConfig, BoothField } from '@/lib/booth/settings';
+import { printTestSheet } from '@/lib/hardware/daemon-client';
 import { EXPOSURE_KEYS, exposureLabel, NO_EXPOSURE, optionsFor, type CameraExposure } from '@/lib/hardware/exposure';
 
 type Tab = 'session' | 'camera' | 'printer';
@@ -111,20 +112,9 @@ export function StaffSettings({ config, update, kioskId, onBack, exposure = NO_E
   const testPrint = async () => {
     setPrinting(true);
     setPrintMsg(null);
-    try {
-      const res = await fetch(`${config.daemonUrl}/printer/print`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kioskId, imageBase64OrUrl: 'test-calibration-pattern', copies: 1, layout: 'strip-2x6' }),
-        signal: AbortSignal.timeout(3000),
-      });
-      setPrintMsg(res.ok ? 'Test print sent' : `Printer error ${res.status}`);
-      if (res.ok) setPrinter((p) => (p ? { ...p, cuts: Math.max(0, p.cuts - 1) } : p));
-    } catch {
-      setPrintMsg('Test print simulated (printer offline)');
-    } finally {
-      setPrinting(false);
-    }
+    const res = await printTestSheet(config.daemonUrl, '');
+    setPrintMsg(res.ok ? 'Test print sent' : 'Print failed');
+    setPrinting(false);
   };
 
   const tabBtn = (t: Tab, label: string) => (

@@ -3,7 +3,7 @@ QuickPic Local Hardware Controller Service
 Runs on port 8000 on the booth master PC / Raspberry Pi.
 """
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
@@ -14,7 +14,6 @@ import psutil
 import re
 import time
 import os
-import tempfile
 
 # A desktop app can start us with a short PATH. The camera and printer code calls
 # system tools by name (ioreg, killall, lpstat, lpr), and the gphoto2 command-line
@@ -27,7 +26,7 @@ if os.name == "posix":
     os.environ["PATH"] = os.pathsep.join(p for p in _path if p)
 
 from camera_controller import canon_camera
-from dnp_spooler import dnp_spooler
+from dnp_spooler import PrintError, dnp_spooler, load_image, make_test_strip
 from exposure import make_router as exposure_router
 
 app = FastAPI(title="QuickPic Local Hardware Controller", version="2.0.0")
@@ -129,6 +128,11 @@ class PrintRequest(BaseModel):
     image_url_or_base64: str = Field(max_length=40_000_000)
     copies: int = Field(default=1, ge=1, le=50)
     layout: str = Field(default="strip-2x6", pattern=r"^[A-Za-z0-9_-]{1,32}$")
+    # The printer's name as /printer/status lists it. Empty: a DNP or Citizen, if there is one.
+    printer: str = Field(default="", max_length=220)
+
+class TestPrintRequest(BaseModel):
+    printer: str = Field(default="", max_length=220)
 
 @app.get("/")
 def index():
@@ -230,24 +234,27 @@ def trigger_capture():
 # ----------------- PRINTER SPOOLER ENDPOINTS -----------------
 
 @app.get("/printer/status")
-def get_printer_status():
-    return dnp_spooler.get_status()
+def get_printer_status(printer: str = Query(default="", max_length=220)):
+    return dnp_spooler.get_status(printer)
+
+def _print_failed(e: PrintError):
+    print(f"[Print] Failed ({e.reason}): {e}")
+    return JSONResponse({"status": "failed", "reason": e.reason}, status_code=422 if e.reason == "image" else 503)
 
 @app.post("/printer/print")
-def enqueue_print(req: PrintRequest):
-    # If base64 or URL, save locally for spooler
-    # A private file nobody else on this computer can read or guess.
-    fd, temp_path = tempfile.mkstemp(prefix="print_", suffix=".jpg")
-    with os.fdopen(fd, "wb") as f:
-        f.write(b"quickpic_print_data")
+def print_picture(req: PrintRequest):
+    try:
+        return dnp_spooler.print_picture(load_image(req.image_url_or_base64), req.copies, req.printer)
+    except PrintError as e:
+        return _print_failed(e)
 
-    result = dnp_spooler.enqueue_print(
-        kiosk_id=req.kiosk_id,
-        image_path=temp_path,
-        copies=req.copies,
-        layout=req.layout
-    )
-    return result
+@app.post("/printer/test")
+def print_test_sheet(req: TestPrintRequest):
+    """One sheet of two test strips: shows the colours and where the paper is cut."""
+    try:
+        return dnp_spooler.print_picture(make_test_strip(), 1, req.printer)
+    except PrintError as e:
+        return _print_failed(e)
 
 # ----------------- TELEMETRY & HEARTBEAT -----------------
 
@@ -273,11 +280,9 @@ def get_device_telemetry():
             "model": camera_info.get("model") or "No DSLR"
         },
         "printer": {
-            "connected": printer_info.get("is_online", True),
-            "name": printer_info.get("printer_name", "DNP DS-RX1HS"),
-            "ribbon_remaining_count": printer_info.get("ribbon_remaining_count", 558),
-            "ribbon_percentage": printer_info.get("ribbon_percentage", 79.7),
-            "queue_depth": printer_info.get("queued_jobs_count", 0)
+            "connected": printer_info["state"] == "ready",
+            "name": printer_info["label"] or "",
+            "state": printer_info["state"]
         }
     }
 

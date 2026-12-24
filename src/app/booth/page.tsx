@@ -65,7 +65,7 @@ import {
   ExtendedPhotoSession,
 } from '@/lib/firebase';
 import { livePhotoRecorder } from '@/lib/livephoto';
-import { sendDnpPrintJob, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
+import { printPicture, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
 import Link from 'next/link';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
@@ -794,12 +794,13 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       // Print first: a guest who paid gets the strip even if the upload is slow.
       if (operatorSettings.printEnabled) {
         setProcessing('print');
-        await sendDnpPrintJob({
-          kioskId: boothId,
-          imageBase64OrUrl: compositeUrl,
+        const printed = await printPicture({
+          daemonUrl: boothConfig.daemonUrl,
+          printer: '',
+          image: compositeUrl,
           copies: selectedPackage.physicalPrintsCount + extraPrintsCount,
-          layout: selectedTemplate.category === 'strip' ? 'strip-2x6' : 'photo-4x6',
-        }).catch((e) => console.warn('Local DNP spooler unreachable:', e));
+        });
+        if (!printed.ok) console.warn('Print failed:', printed.reason);
       }
 
       setProcessing('upload');
@@ -999,7 +1000,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         />
       )}
       {staff === 'sessions' && (
-        <StaffSessions pairing={pairing} pin={boothConfig.pin} staff={ownerStaff} copies={boothConfig.printCopies} onBack={() => setStaff('menu')} />
+        <StaffSessions pairing={pairing} pin={boothConfig.pin} staff={ownerStaff} copies={boothConfig.printCopies} daemonUrl={boothConfig.daemonUrl} onBack={() => setStaff('menu')} />
       )}
       {staff === 'settings' && (
         <StaffSettings config={boothConfig} update={boothSettings.update} kioskId={pairing.boothId} exposure={cameraExposure} onBack={() => setStaff('menu')} />

@@ -6,7 +6,7 @@ import { ArrowLeft, Printer, Loader2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { getLocalSessions, type ExtendedPhotoSession } from '@/lib/firebase';
 import { guestGalleryUrl } from '@/lib/routes';
-import { sendDnpPrintJob } from '@/lib/hardware/daemon-client';
+import { printPicture } from '@/lib/hardware/daemon-client';
 import { logBypass, type LocalPairing } from '@/lib/booth/repo';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { StaffPinPad } from './StaffAccess';
@@ -28,6 +28,7 @@ interface StaffSessionsProps {
   pin: string;
   staff?: StaffMember[];
   copies: number;
+  daemonUrl: string;
   onBack: () => void;
 }
 
@@ -36,7 +37,7 @@ type Reprint = null | 'choose' | 'qris' | 'pin' | 'printing' | 'done';
 const panelBtn = 'h-[64px] rounded text-[20px] font-semibold cursor-pointer flex items-center justify-center gap-3';
 
 /** Today's sessions on this booth with the guest QR and reprint. */
-export function StaffSessions({ pairing, pin, staff, copies, onBack }: StaffSessionsProps) {
+export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, onBack }: StaffSessionsProps) {
   const sessions = useMemo(() => {
     const from = startOfToday();
     return Object.values(getLocalSessions())
@@ -50,8 +51,8 @@ export function StaffSessions({ pairing, pin, staff, copies, onBack }: StaffSess
   const print = async (s: ExtendedPhotoSession, manual: boolean) => {
     setReprint('printing');
     if (manual) await logBypass(pairing.source, makeBypassEntry(pairing, 'reprint', REPRINT_PRICE, s.id));
-    const res = await sendDnpPrintJob({ kioskId: pairing.boothId, imageBase64OrUrl: s.compositeUrl, copies, layout: s.layout });
-    setMsg(res.success ? (res.jobId?.startsWith('sim-') ? 'Printed (simulated)' : 'Printing') : res.error || 'Print failed');
+    const res = await printPicture({ daemonUrl, printer: '', image: s.compositeUrl, copies });
+    setMsg(res.ok ? 'Printing' : 'Print failed');
     setReprint('done');
   };
 
