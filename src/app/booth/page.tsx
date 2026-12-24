@@ -65,6 +65,7 @@ import {
   ExtendedPhotoSession,
 } from '@/lib/firebase';
 import { livePhotoRecorder } from '@/lib/livephoto';
+import { recordPrint } from '@/lib/booth/failedPrints';
 import { printPicture, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
 import Link from 'next/link';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
@@ -800,7 +801,11 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           image: compositeUrl,
           copies: selectedPackage.physicalPrintsCount + extraPrintsCount,
         });
-        if (!printed.ok) console.warn('Print failed:', printed.reason);
+        if (!printed.ok) {
+          console.warn('Print failed:', printed.reason);
+          session.printStatus = 'failed';
+        }
+        recordPrint(sessionId, printed.ok);
       }
 
       setProcessing('upload');

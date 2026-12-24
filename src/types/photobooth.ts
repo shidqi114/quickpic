@@ -192,7 +192,7 @@ export interface PhotoSession {
   expiresAt: number;            // createdAt + retention days
   /** Every uploaded file of the session. */
   assets?: SessionAsset[];
-  printStatus: 'not_requested' | 'queued' | 'printed';
+  printStatus: 'not_requested' | 'queued' | 'printed' | 'failed';
 }
 
 export interface POSItem {

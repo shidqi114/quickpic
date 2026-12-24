@@ -5,6 +5,7 @@ import { ArrowLeft, Minus, Plus, Loader2 } from 'lucide-react';
 import { LiveBackdrop } from '@/components/ui/LiveBackdrop';
 import type { BoothConfig, BoothField } from '@/lib/booth/settings';
 import { fetchPrinterStatus, printTestSheet, type PrinterState, type PrinterStatus } from '@/lib/hardware/daemon-client';
+import { printFailureText } from '@/lib/booth/failedPrints';
 import { EXPOSURE_KEYS, exposureLabel, NO_EXPOSURE, optionsFor, type CameraExposure } from '@/lib/hardware/exposure';
 
 type Tab = 'session' | 'camera' | 'printer';
@@ -103,7 +104,7 @@ export function StaffSettings({ config, update, onBack, exposure = NO_EXPOSURE }
     setPrinting(true);
     setPrintMsg(null);
     const res = await printTestSheet(config.daemonUrl, config.printerName);
-    setPrintMsg(res.ok ? 'Test print sent' : 'Print failed');
+    setPrintMsg(res.ok ? 'Test print sent' : printFailureText(res.reason));
     setPrinting(false);
     void probe();
   };

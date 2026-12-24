@@ -7,6 +7,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { getLocalSessions, type ExtendedPhotoSession } from '@/lib/firebase';
 import { guestGalleryUrl } from '@/lib/routes';
 import { printPicture } from '@/lib/hardware/daemon-client';
+import { failedPrints, printFailureText, recordPrint } from '@/lib/booth/failedPrints';
 import { logBypass, type LocalPairing } from '@/lib/booth/repo';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { StaffPinPad } from './StaffAccess';
@@ -48,12 +49,16 @@ export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, printer,
   const [open, setOpen] = useState<ExtendedPhotoSession | null>(null);
   const [reprint, setReprint] = useState<Reprint>(null);
   const [msg, setMsg] = useState('');
+  const [failed, setFailed] = useState(failedPrints);
 
   const print = async (s: ExtendedPhotoSession, manual: boolean) => {
     setReprint('printing');
     if (manual) await logBypass(pairing.source, makeBypassEntry(pairing, 'reprint', REPRINT_PRICE, s.id));
     const res = await printPicture({ daemonUrl, printer, image: s.compositeUrl, copies });
-    setMsg(res.ok ? 'Printing' : 'Print failed');
+    // A paid Reprint that fails is owed to the guest too.
+    recordPrint(s.id, res.ok);
+    setFailed(failedPrints());
+    setMsg(res.ok ? 'Printing' : printFailureText(res.reason));
     setReprint('done');
   };
 
@@ -114,12 +119,16 @@ export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, printer,
                 </div>
                 <button
                   type="button"
-                  onClick={() => { setMsg(''); setReprint('choose'); }}
+                  onClick={() => {
+                    setMsg('');
+                    if (failed.includes(open.id)) void print(open, false);
+                    else setReprint('choose');
+                  }}
                   disabled={reprint === 'printing'}
                   className={`${panelBtn} bg-accent hover:bg-accent-press text-white disabled:opacity-60`}
                 >
                   {reprint === 'printing' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Printer className="w-5 h-5" />}
-                  Reprint
+                  {failed.includes(open.id) ? 'Print again, free' : 'Reprint'}
                 </button>
                 {msg && <p className="text-center text-stage-muted text-[16px]">{msg}</p>}
               </>
@@ -139,7 +148,10 @@ export function StaffSessions({ pairing, pin, staff, copies, daemonUrl, printer,
                 ) : (
                   <div className="w-full aspect-[2/3] bg-stage-3" />
                 )}
-                <div className="px-3 py-2 text-[16px] text-stage-muted">{time(s.createdAt)}</div>
+                <div className="px-3 py-2 text-[16px] text-stage-muted flex justify-between gap-2">
+                  {time(s.createdAt)}
+                  {failed.includes(s.id) && <span className="text-stage-ink font-medium">Not printed</span>}
+                </div>
               </button>
             </li>
           ))}

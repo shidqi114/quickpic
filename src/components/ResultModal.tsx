@@ -20,6 +20,7 @@ type Tab = 'live' | 'gif' | 'frame' | 'photos';
 const COPY: Record<WelcomeLanguage, {
   title: string;
   waiting: string;
+  printFailed: string;
   done: string;
   tabs: Record<Tab, string>;
   alt: string;
@@ -27,6 +28,7 @@ const COPY: Record<WelcomeLanguage, {
   en: {
     title: 'Scan to get your photos',
     waiting: 'The QR appears once the booth is back online.',
+    printFailed: 'Your print didn’t come out. Please call staff.',
     done: 'DONE',
     tabs: { live: 'Live', gif: 'GIF', frame: 'Frame', photos: 'Photos' },
     alt: 'Your photo strip',
@@ -34,6 +36,7 @@ const COPY: Record<WelcomeLanguage, {
   id: {
     title: 'Pindai untuk mendapat foto',
     waiting: 'QR muncul setelah booth kembali online.',
+    printFailed: 'Foto gagal dicetak. Silakan panggil staf.',
     done: 'SELESAI',
     tabs: { live: 'Live', gif: 'GIF', frame: 'Frame', photos: 'Foto' },
     alt: 'Strip foto Anda',
@@ -148,6 +151,9 @@ export const ResultModal: React.FC<ResultModalProps> = ({
                 <p className="text-[17px] text-center text-muted max-w-[260px]">{copy.waiting}</p>
               )}
             </div>
+            {session.printStatus === 'failed' && (
+              <p role="alert" className="text-[20px] font-medium border border-stage-line rounded px-5 py-4">{copy.printFailed}</p>
+            )}
           </div>
 
           <button
