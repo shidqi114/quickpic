@@ -54,6 +54,12 @@ describe('booth takeover (C1)', () => {
   it('refuses an unsigned writer', () => no(updateDoc(doc(nobody(), 'booths/boothA'), { fields: { pin: '0' } })));
   it('refuses a device that is not bound to the booth', () => no(updateDoc(doc(device('devB'), 'booths/boothA'), { fields: { pin: '0' } })));
   it('lets the bound device report fields and last seen', () => ok(updateDoc(doc(device('devA'), 'booths/boothA'), { fields: {}, lastSeenAt: 5 })));
+  it('lets only the bound device report the printer', async () => {
+    const health = { printer: 'paper', uploads: 2, at: 5 };
+    await ok(updateDoc(doc(device('devA'), 'booths/boothA'), { health }));
+    await no(updateDoc(doc(device('devB'), 'booths/boothA'), { health }));
+    await no(updateDoc(doc(nobody(), 'booths/boothA'), { health }));
+  });
   it('stops the bound device renaming or moving the booth', async () => {
     await no(updateDoc(doc(device('devA'), 'booths/boothA'), { ownerId: 'ownerB' }));
     await no(updateDoc(doc(device('devA'), 'booths/boothA'), { name: 'mine', deviceUid: 'other' }));

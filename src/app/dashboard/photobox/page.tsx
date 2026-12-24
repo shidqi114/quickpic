@@ -11,6 +11,7 @@ import { currentOwnerId } from '@/lib/owner';
 import { useDashT } from '@/lib/dashStrings';
 import { dashboardHref } from '@/lib/routes';
 import { boothStatus, type BoothDoc } from '@/lib/booth/pairing';
+import { boothProblems } from '@/lib/booth/health';
 import { createBooth, deleteBooth, listBooths, regenerateCode, unpairBooth } from '@/lib/booth/repo';
 
 type BoothRow = BoothDoc & { id: string; kind: 'firestore' | 'local' };
@@ -178,6 +179,9 @@ export default function PhotoboxPage() {
                       <td className={cell}>
                         <span className={s === 'paired' ? 'text-accent' : 'text-muted'}>{statusLabel(b)}</span>
                         {b.lastSeenAt ? <p className="text-[13px] text-muted">{t('photobox.lastSeen', { t: ago(b.lastSeenAt) })}</p> : null}
+                        {s === 'paired' && boothProblems(b.health).map((p) => (
+                          <p key={p.key} className="text-[13px] text-negative">{t(p.key, 'n' in p ? { n: p.n } : undefined)}</p>
+                        ))}
                       </td>
                       <td className={cell}>
                         <div className="flex justify-end gap-2">

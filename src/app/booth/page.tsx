@@ -71,6 +71,7 @@ import Link from 'next/link';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
 import { useBoothSettings } from '@/lib/booth/useBoothSettings';
+import { useBoothHealth } from '@/lib/booth/useBoothHealth';
 import { useCameraExposure } from '@/lib/booth/useCameraExposure';
 import { useBoothUpdate } from '@/lib/booth/useBoothUpdate';
 import { boothPackages, needsPayment, paymentTotal, sessionsIn } from '@/lib/booth/pricing';
@@ -153,6 +154,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     }
   }, [currentStep, boothConfig.language, pairing.ownerId]);
   const cameraExposure = useCameraExposure(pairing, booth, boothConfig);
+  useBoothHealth(pairing, booth, boothConfig);
   const appUpdate = useBoothUpdate(currentStep, staff !== null);
   const ownerFrames = useOwnerFrames(pairing, IDLE_STEPS.includes(currentStep));
   const ownerFilters = useOwnerFilters(pairing, IDLE_STEPS.includes(currentStep));

@@ -119,9 +119,9 @@ service cloud.firestore {
       allow create: if canOpen(request.resource.data.ownerId, 'photobox');
       allow delete: if canOpen(resource.data.ownerId, 'photobox');
       allow update: if canOpen(resource.data.ownerId, 'photobox')
-        // The paired booth: its settings, last seen and camera.
+        // The paired booth: its settings, last seen, camera, and printer and upload state.
         || (isDevice() && resource.data.get('deviceUid', '') == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fields', 'lastSeenAt', 'camera']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fields', 'lastSeenAt', 'camera', 'health']))
         // Pairing: a valid code and a device record made with it.
         || (isDevice() && request.resource.data.deviceUid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceUid', 'pairedAt'])

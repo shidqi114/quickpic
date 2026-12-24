@@ -1,5 +1,6 @@
 /** Pure pairing helpers. No Firebase or `@/` imports: unit tests load this file directly. */
 
+import type { BoothHealth } from './health.ts';
 import type { CameraExposure } from '../hardware/exposure.ts';
 
 export const PAIRING_TTL_MS = 15 * 60 * 1000;
@@ -48,6 +49,8 @@ export interface BoothDoc {
   fields?: Record<string, { v: unknown; at: number }>;
   /** What the booth's camera offers, reported by the booth for the dashboard. */
   camera?: CameraExposure & { at: number };
+  /** Printer and waiting uploads, reported by the booth. */
+  health?: BoothHealth;
 }
 
 export interface LocalPairing {
