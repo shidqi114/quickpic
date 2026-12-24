@@ -1,6 +1,6 @@
 {
   "name": "quickpic",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "QuickPic Desktop Photobooth with Canon DSLR & DNP Printer support",
   "author": "QuickPic",
   "private": true,
@@ -130,6 +130,7 @@
       "artifactName": "QuickPic-Photobooth-${version}-portable.${ext}"
     },
     "electronFuses": {
+      "resetAdHocDarwinSignature": true,
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,
       "enableNodeCliInspectArguments": false

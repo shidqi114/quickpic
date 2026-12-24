@@ -55,12 +55,13 @@ def _origin_ok(origin: str) -> bool:
     return origin in _ORIGINS or bool(_LOCAL_ORIGIN.match(origin))
 
 
-# A camera setting value, as the camera lists them: letters, digits and a few signs. No flags or paths.
-_SAFE_VALUE = re.compile(r"^[A-Za-z0-9 ._/+:-]{1,64}$")
+# A camera setting value, as the camera lists it: "1/125", 0"3, "White fluorescent (cool)".
+# Empty means Auto. Printable text only, and never something that reads as a command-line flag.
+_SAFE_VALUE = re.compile(r"[ -~]{0,64}")
 
 
 def _safe_value(v: str) -> str:
-    if not _SAFE_VALUE.match(v) or v.lstrip().startswith("-"):
+    if not _SAFE_VALUE.fullmatch(v) or v.lstrip().startswith("-"):
         raise ValueError("unsupported value")
     return v
 
@@ -88,7 +89,7 @@ async def guard(request: Request, call_next):
             body = json.loads((await request.body()) or b"{}")
             for v in (body.values() if isinstance(body, dict) else [None]):
                 if v is not None:
-                    _safe_value(v if isinstance(v, str) else "\0")
+                    _safe_value(v if isinstance(v, str) else "\n")
         except Exception:
             return JSONResponse({"detail": "Unsupported value"}, status_code=422)
     return await call_next(request)
@@ -126,7 +127,7 @@ class CameraSettingsRequest(BaseModel):
 class PrintRequest(BaseModel):
     kiosk_id: str = Field(default="kiosk-1", pattern=r"^[A-Za-z0-9_-]{1,40}$")
     image_url_or_base64: str = Field(max_length=40_000_000)
-    copies: int = Field(default=1, ge=1, le=10)
+    copies: int = Field(default=1, ge=1, le=50)
     layout: str = Field(default="strip-2x6", pattern=r"^[A-Za-z0-9_-]{1,32}$")
 
 @app.get("/")

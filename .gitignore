@@ -46,3 +46,6 @@ next-env.d.ts
 hardware-daemon/canon-helper/bin/
 hardware-daemon/canon-helper/obj/
 hardware-daemon/dist-canon-helper/
+
+# Firebase emulator logs
+*-debug.log
