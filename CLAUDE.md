@@ -23,7 +23,7 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
 |---|---|---|
 | **Core Framework** | Next.js 16 (App Router), React 19, TypeScript | Turbopack compilation, strict Server & Client Components. |
 | **Styling & Icons** | Tailwind CSS v4, Lucide React | High-contrast dark theme kiosk aesthetic. |
-| **Database & Auth** | Firebase (Auth, Firestore, Storage) | Relational multi-tenant schema with offline `LocalStorage` cache. |
+| **Database & Auth** | Firebase (Auth, Firestore) | Relational multi-tenant schema with offline `LocalStorage` cache. |
 | **Media CDN** | Cloudinary | Auto-optimized photo strip storage and instant public QR code URLs. |
 | **Hardware Bridge** | Local Python Daemon (`hardware-daemon/app.py`) | Runs on port 8000; provides REST endpoints for Canon EDSDK and DNP spooling. |
 | **Desktop Wrapper** | Electron | Fullscreen kiosk lock, native USB device access. |

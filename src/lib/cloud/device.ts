@@ -3,7 +3,6 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, signInAnonymously, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
-import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import { firebaseConfig, isFirebaseConfigured } from '@/lib/firebase';
 
 const DEVICE_APP = 'quickpic-booth';
@@ -18,7 +17,6 @@ export const onBoothRoute = () => typeof window !== 'undefined' && /^\/booth(\/|
 export interface DeviceFirebase {
   auth: Auth;
   db: Firestore;
-  storage: FirebaseStorage;
   /** The device's uid, or null when Anonymous sign-in is off (the booth then runs unsigned, as before). */
   ready: Promise<string | null>;
 }
@@ -45,6 +43,6 @@ export function deviceFirebase(): DeviceFirebase | null {
       return null;
     }
   })();
-  device = { auth, db: getFirestore(app), storage: getStorage(app), ready };
+  device = { auth, db: getFirestore(app), ready };
   return device;
 }

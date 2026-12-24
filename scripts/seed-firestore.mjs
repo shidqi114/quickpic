@@ -5,7 +5,6 @@ const firebaseConfig = {
   apiKey: "AIzaSyCdh5bO7_CMeNnsIxTlo7FwLcawwLkbTmc",
   authDomain: "quickpic-booth.firebaseapp.com",
   projectId: "quickpic-booth",
-  storageBucket: "quickpic-booth.firebasestorage.app",
   messagingSenderId: "261142064252",
   appId: "1:261142064252:web:fa3d5f3269a64457476df9"
 };

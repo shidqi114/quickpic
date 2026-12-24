@@ -24,7 +24,6 @@ import {
   Auth,
   User as FirebaseUser,
 } from 'firebase/auth';
-import { getStorage, ref, uploadString, getDownloadURL, FirebaseStorage } from 'firebase/storage';
 import type { PhotoSession, UserProfile, Outlet, OutletEvent } from '@/types/photobooth';
 export type { UserProfile, Outlet, OutletEvent };
 import { uploadToCloudinary } from '@/lib/cloudinary';
@@ -33,7 +32,6 @@ export const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || '',
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || '',
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '',
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || '',
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '',
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '',
 };
@@ -49,14 +47,12 @@ export const isFirebaseConfigured = Boolean(
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
 let auth: Auth | null = null;
-let storage: FirebaseStorage | null = null;
 
 if (isFirebaseConfigured) {
   try {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     db = getFirestore(app);
     auth = getAuth(app);
-    storage = getStorage(app);
   } catch (err) {
     console.warn('Firebase initialization skipped or failed:', err);
   }
@@ -68,10 +64,6 @@ export function getFirebaseAuth(): Auth | null {
 
 export function getFirebaseDb(): Firestore | null {
   return db;
-}
-
-export function getFirebaseStorage(): FirebaseStorage | null {
-  return storage;
 }
 
 // ==============================================================================
@@ -743,7 +735,7 @@ export async function savePhotoSession(
   // Immediate local save for kiosk resilience
   saveLocalSession(extendedSession);
 
-  // Background Cloud Sync to Firebase Firestore & Storage
+  // Background Cloud Sync to Firestore
   const syncTask = async () => {
     try {
       // A booth writes as its own signed-in device, never as an Owner.
@@ -751,16 +743,6 @@ export async function savePhotoSession(
       const dev = onBoothRoute() ? deviceFirebase() : null;
       if (dev) await dev.ready;
       const syncDb = dev?.db ?? db;
-      const syncStorage = dev?.storage ?? storage;
-      if (!managed && syncStorage && (!cloudinaryUrl || !finalImageUrl.startsWith('http'))) {
-        try {
-          const storageRef = ref(syncStorage, `photos/${session.eventId}/${session.id}.jpg`);
-          const uploadResult = await uploadString(storageRef, session.compositeUrl, 'data_url');
-          finalImageUrl = await getDownloadURL(uploadResult.ref);
-        } catch (storageErr) {
-          console.warn('Firebase Storage upload skipped/failed:', storageErr);
-        }
-      }
 
       if (syncDb && isFirebaseConfigured) {
         const sessionDoc = doc(syncDb, 'photo_sessions', session.id);

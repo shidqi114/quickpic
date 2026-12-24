@@ -1,5 +1,5 @@
-/** Image addresses a guest page may show: our own CDN and storage, and small inline images. */
-const HOSTS = [/^res\.cloudinary\.com$/, /^firebasestorage\.googleapis\.com$/, /\.firebasestorage\.app$/];
+/** Image addresses a guest page may show: our own CDN, and small inline images. */
+const HOSTS = [/^res\.cloudinary\.com$/];
 const INLINE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
 export function trustedImageUrl(raw: string | null | undefined, allowInline = false): string {
