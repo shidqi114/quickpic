@@ -639,6 +639,8 @@ export async function deleteOutletEvent(
 // ==============================================================================
 
 export type ExtendedPhotoSession = PhotoSession & {
+  /** Shown in the guest gallery; guests cannot read the booth itself. */
+  boothName?: string;
   boothId?: string;
   ownerId?: string;
   outletId?: string;

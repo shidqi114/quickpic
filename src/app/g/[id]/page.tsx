@@ -114,6 +114,7 @@ export default function GuestGalleryPage() {
   const [look, setLook] = useState<SharingLook | null>(null);
   const ownerId = (session as { ownerId?: string } | null)?.ownerId;
   const boothId = (session as { boothId?: string } | null)?.boothId;
+  const savedName = (session as { boothName?: string } | null)?.boothName;
   const [boothName, setBoothName] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const [files, setFiles] = useState<File[] | null>(null);
@@ -122,11 +123,12 @@ export default function GuestGalleryPage() {
   const slides = useMemo(() => (session ? guestSlides(session) : []), [session]);
 
   useEffect(() => {
+    if (savedName) return setBoothName(savedName);
     if (!boothId) return;
     let live = true;
     getBoothName(boothId).then((n) => { if (live) setBoothName(n); });
     return () => { live = false; };
-  }, [boothId]);
+  }, [boothId, savedName]);
 
   // Files are fetched ahead so the share sheet opens inside the tap (iOS needs that).
   useEffect(() => {

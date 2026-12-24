@@ -772,6 +772,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         createdAt: Date.now(),
         eventId: boothConfig.activeEventId || operatorSettings.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-'),
         boothId: boothId,
+        ...(booth?.name ? { boothName: booth.name } : {}),
         ownerId: pairing.ownerId,
         outletId: pairing.outletId,
         packageId: selectedPackage.id,
