@@ -82,7 +82,7 @@ export function TrendChart({ trend: { points }, label }: { trend: Trend; label: 
         {shown && (
           <div
             role="status"
-            className="absolute mb-2 rounded border border-paper-control bg-paper px-3 py-2 whitespace-nowrap pointer-events-none"
+            className="absolute mb-2 rounded-xl border border-paper-control bg-paper px-3.5 py-2.5 whitespace-nowrap pointer-events-none"
             style={{ bottom: `${(shown.income / top) * 100}%`, ...inside(middle(active!)) }}
           >
             <p className="text-[16px] font-semibold text-ink">{rupiah(shown.income)}</p>

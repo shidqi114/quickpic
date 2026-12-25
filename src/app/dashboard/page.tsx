@@ -1,19 +1,19 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
+import { DataTable, type Column } from '@/components/dashboard/DataTable';
 import { PageHeader } from '@/components/dashboard/PageHeader';
+import { Picture } from '@/components/dashboard/Picture';
 import { Stats } from '@/components/dashboard/Stats';
-import { LoadError, Ready, ui } from '@/components/dashboard/ui';
-import { listFrames } from '@/lib/booth/frameRepo';
+import { LoadError, Part, Ready, ui } from '@/components/dashboard/ui';
 import { boothProblems } from '@/lib/booth/health';
 import { rupiah } from '@/lib/booth/pricing';
 import type { Transaction } from '@/lib/booth/transaction';
-import { FRAME_TEMPLATES } from '@/lib/constants';
 import { listBooths, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { totals } from '@/lib/dashboard/finance';
 import { watchSessions, watchTransactions } from '@/lib/dashboard/records';
-import { isOnline, locationStats, todayStats } from '@/lib/dashboard/stats';
+import { isOnline, locationStats, todayStats, type LocationStat } from '@/lib/dashboard/stats';
 import { useEvery, useLoad, useWatch } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import { startOfDay } from '@/lib/day';
@@ -21,7 +21,6 @@ import { dashboardHref } from '@/lib/routes';
 import type { SavedSession } from '@/lib/sessions';
 
 const MINUTE = 60_000;
-const RECENT = 8;
 
 export default function DashboardHome() {
   const { t } = useDashT();
@@ -53,10 +52,10 @@ export default function DashboardHome() {
       <Ready of={{ ...booths, busy: false }}>
         {(list) =>
           list.length === 0 ? (
-            <div className="mt-6 grid gap-4 justify-items-start">
+            <div className="grid gap-4 justify-items-start">
               <p className={ui.note}>{t('photobox.none')}</p>
               {can('photobox') && (
-                <DashLink href={dashboardHref('/photobox')} className={ui.primary}>
+                <DashLink href={dashboardHref('/photobox?add')} className={ui.primary}>
                   {t('home.first')}
                 </DashLink>
               )}
@@ -64,8 +63,14 @@ export default function DashboardHome() {
           ) : (
             <>
               <Today booths={list} sessions={sessions.data} income={money ? (sales.data ? rupiah(totals(sales.data).income) : '–') : null} now={now} />
-              {sessions.error && <LoadError of={sessions} />}
-              {sessions.data && <Recent sessions={sessions.data} booths={list} />}
+              {sessions.error && (
+                <div className="mt-6">
+                  <LoadError of={sessions} />
+                </div>
+              )}
+              <Problems booths={list} now={now} />
+              {sessions.data && can('gallery') && <Recent sessions={sessions.data} booths={list} />}
+              {sessions.data && <Places places={locationStats(sessions.data, list, now)} />}
             </>
           )
         }
@@ -78,96 +83,86 @@ function Today({ booths, sessions, income, now }: { booths: BoothRow[]; sessions
   const { t } = useDashT();
   const { can } = useDash();
   const stats = todayStats(sessions ?? [], booths, now);
-  const places = sessions ? locationStats(sessions, booths, now) : [];
-  // What an offline photobox last said about itself may be long out of date.
-  const problems = booths.filter((b) => isOnline(b.lastSeenAt, now)).flatMap((b) => boothProblems(b.health).map((p) => ({ booth: b, text: t(p.key, 'n' in p ? { n: p.n } : undefined) })));
   return (
-    <>
-      <Stats
-        items={[
-          { label: t('home.sessions'), value: sessions ? stats.sessions : '–', href: can('gallery') ? dashboardHref('/gallery') : undefined },
-          { label: t('home.prints'), value: sessions ? stats.prints : '–' },
-          ...(income === null ? [] : [{ label: t('home.income'), value: income, href: dashboardHref('/income') }]),
-          { label: t('home.online'), value: stats.online, sub: t('home.of', { n: stats.booths }), href: can('photobox') ? dashboardHref('/photobox') : undefined },
-        ]}
-      />
-
-      {problems.length > 0 && (
-        <section className="mt-10 grid gap-3">
-          <h2 className={ui.heading}>{t('home.attention')}</h2>
-          <ul className="divide-y divide-paper-line border-y border-paper-line">
-            {problems.map(({ booth, text }) => (
-              <li key={`${booth.id}${text}`} className="py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-[16px]">
-                {can('photobox') ? (
-                  <DashLink href={dashboardHref(`/photobox/${booth.id}`)} className="flex-1 min-w-[140px] font-medium hover:underline underline-offset-4">
-                    {booth.name}
-                  </DashLink>
-                ) : (
-                  <span className="flex-1 min-w-[140px] font-medium">{booth.name}</span>
-                )}
-                <span className="text-negative">{text}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {places.length > 0 && (
-        <section className="mt-10 grid gap-3">
-          <h2 className={ui.heading}>{t('home.byLocation')}</h2>
-          <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
-            {places.map((p) => (
-              <div key={p.location} className="rounded border border-paper-line px-5 py-4 grid gap-2">
-                <p className="text-[16px] font-medium truncate">{p.location || t('home.noLocation')}</p>
-                <p className="text-[15px] text-muted">
-                  {t('fin.sessions')} {p.sessions} · {t('fin.prints')} {p.prints} · {t('photobox.online')} {p.online}/{p.booths}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-    </>
+    <Stats
+      items={[
+        { label: t('home.sessions'), value: sessions ? stats.sessions : '–', href: can('gallery') ? dashboardHref('/gallery') : undefined },
+        { label: t('home.prints'), value: sessions ? stats.prints : '–' },
+        ...(income === null ? [] : [{ label: t('home.income'), value: income, href: dashboardHref('/income') }]),
+        { label: t('home.online'), value: stats.online, sub: t('home.of', { n: stats.booths }), href: can('photobox') ? dashboardHref('/photobox') : undefined },
+      ]}
+    />
   );
 }
 
+function Problems({ booths, now }: { booths: BoothRow[]; now: number }) {
+  const { t } = useDashT();
+  const { can } = useDash();
+  // What an offline photobox last said about itself may be long out of date.
+  const problems = booths.filter((b) => isOnline(b.lastSeenAt, now)).flatMap((b) => boothProblems(b.health).map((p) => ({ booth: b, text: t(p.key, 'n' in p ? { n: p.n } : undefined) })));
+  if (!problems.length) return null;
+  return (
+    <Part title={t('home.attention')}>
+      <ul className={`${ui.card} divide-y divide-paper-line`}>
+        {problems.map(({ booth, text }) => (
+          <li key={`${booth.id}${text}`} className="px-4 py-3 grid sm:grid-cols-[minmax(0,16rem)_1fr] gap-x-6 gap-y-1 text-[16px]">
+            {can('photobox') ? (
+              <DashLink href={dashboardHref(`/photobox/${booth.id}`)} className="font-medium truncate hover:underline underline-offset-4">
+                {booth.name}
+              </DashLink>
+            ) : (
+              <span className="font-medium truncate">{booth.name}</span>
+            )}
+            <span className="text-negative">{text}</span>
+          </li>
+        ))}
+      </ul>
+    </Part>
+  );
+}
+
+/** The newest strips, one row of them. */
 function Recent({ sessions, booths }: { sessions: SavedSession[]; booths: BoothRow[] }) {
   const { t, locale } = useDashT();
-  const { ownerId, can } = useDash();
-  // The names only decorate this list, so it does without them when they can't be read.
-  const frames = useLoad(useCallback(() => listFrames(ownerId).catch(() => []), [ownerId]));
-  const frameName = useMemo(() => new Map<string, string>([...FRAME_TEMPLATES, ...(frames.data ?? [])].map((f) => [f.id, f.name])), [frames.data]);
-  const boothName = new Map(booths.map((b) => [b.id, b.name]));
+  const names = new Map(booths.map((b) => [b.id, b.name]));
+  const shown = sessions.filter((s) => s.compositeUrl).slice(0, 8);
+  if (!shown.length) return null;
   return (
-    <section className="mt-10 grid gap-3">
-      <h2 className={ui.heading}>{t('home.recent')}</h2>
-      {sessions.length === 0 ? (
-        <p className={ui.note}>{t('home.none')}</p>
-      ) : (
-        <ul className="divide-y divide-paper-line border-y border-paper-line">
-          {sessions.slice(0, RECENT).map((s) => {
-            const row = (
-              <>
-                <span className="tabular-nums text-muted w-14">{new Date(s.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</span>
-                <span className="flex-1 min-w-[140px]">{boothName.get(s.boothId ?? '') ?? s.boothName ?? t('gallery.unknownBooth')}</span>
-                <span className="text-muted">{frameName.get(s.selectedTemplateId ?? s.themeId ?? '')}</span>
-              </>
-            );
-            const look = 'py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-[16px]';
-            return (
-              <li key={s.id}>
-                {can('gallery') ? (
-                  <DashLink href={dashboardHref(`/gallery?session=${s.id}`)} className={`${look} hover:bg-paper-surface`}>
-                    {row}
-                  </DashLink>
-                ) : (
-                  <div className={look}>{row}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    <Part title={t('home.recent')}>
+      <ul className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-x-5">
+        {shown.map((s, i) => (
+          <li key={s.id} className="min-w-0 max-sm:nth-[n+4]:hidden max-lg:nth-[n+6]:hidden max-xl:nth-[n+7]:hidden">
+            <DashLink href={dashboardHref(`/gallery?session=${s.id}`)} className="group grid gap-3">
+              <span className="h-48 grid grid-rows-1 grid-cols-1 place-items-center">
+                <Picture
+                  url={s.compositeUrl}
+                  className={`max-w-full max-h-full min-h-0 shadow-[0_6px_18px_rgb(0_0_0/0.22)] transition-[rotate] group-hover:rotate-0 ${i % 2 ? 'rotate-2' : '-rotate-2'}`}
+                />
+              </span>
+              <span className="text-[14px] text-center min-w-0">
+                <span className="block font-medium tabular-nums">{new Date(s.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</span>
+                <span className="block text-muted truncate">{names.get(s.boothId ?? '') ?? s.boothName ?? t('gallery.unknownBooth')}</span>
+              </span>
+            </DashLink>
+          </li>
+        ))}
+      </ul>
+    </Part>
+  );
+}
+
+function Places({ places }: { places: LocationStat[] }) {
+  const { t } = useDashT();
+  if (!places.length) return null;
+  const columns: Column<LocationStat>[] = [
+    { header: t('fin.location'), value: (p) => p.location || t('home.noLocation') },
+    { header: t('fin.sessions'), value: (p) => p.sessions },
+    { header: t('fin.prints'), value: (p) => p.prints },
+    { header: t('photobox.online'), value: (p) => p.online, show: (p) => `${p.online}/${p.booths}` },
+  ];
+  return (
+    <Part title={t('home.byLocation')}>
+      <DataTable columns={columns} rows={places} rowKey={(p) => p.location} />
+    </Part>
   );
 }

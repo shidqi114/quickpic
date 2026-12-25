@@ -6,6 +6,7 @@ import { useDash } from '@/components/dashboard/DashContext';
 import { DataTable, ExcelButton, type Column } from '@/components/dashboard/DataTable';
 import { useMethodText } from '@/components/dashboard/Finance';
 import { PageHeader } from '@/components/dashboard/PageHeader';
+import { SaleAmount } from '@/components/dashboard/SaleAmount';
 import { Ready, ui } from '@/components/dashboard/ui';
 import type { Transaction } from '@/lib/booth/transaction';
 import { listBooths } from '@/lib/dashboard/boothRepo';
@@ -28,11 +29,13 @@ export default function UserHistoryPage({ params }: { params: Promise<{ id: stri
     }, [ownerId, userId])
   );
 
-  const columns: Column<Transaction & { id: string }>[] = [
+  type Row = Transaction & { id: string };
+  const onCorrected = (sale: Row) => history.change((d) => ({ ...d, rows: d.rows.map((r) => (r.id === sale.id ? sale : r)) }));
+  const columns: Column<Row>[] = [
     { header: t('fin.date'), value: (r) => new Date(r.at) },
     { header: t('fin.booth'), value: (r) => history.data?.names.get(r.boothId) ?? t('gallery.unknownBooth'), width: 24 },
     { header: t('fin.method'), value: method, width: 20 },
-    { header: t('bypass.amount'), value: (r) => r.amount, money: true },
+    { header: t('bypass.amount'), value: (r) => r.amount, money: true, show: (r) => <SaleAmount sale={r} onSaved={onCorrected} /> },
   ];
 
   return (
@@ -41,7 +44,7 @@ export default function UserHistoryPage({ params }: { params: Promise<{ id: stri
         <ExcelButton file={`history-${userId}`} sheet={t('users.history')} columns={columns} rows={history.data?.rows ?? []} />
       </PageHeader>
       <Ready of={history}>
-        {({ rows }) => (rows.length === 0 ? <p className={`mt-6 ${ui.note}`}>{t('users.historyEmpty')}</p> : <DataTable className="mt-2" columns={columns} rows={rows} rowKey={(r) => r.id} />)}
+        {({ rows }) => (rows.length === 0 ? <p className={ui.note}>{t('users.historyEmpty')}</p> : <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} />)}
       </Ready>
     </>
   );

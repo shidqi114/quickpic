@@ -49,7 +49,7 @@ export function PairingDialog({ booth, onClose }: { booth: BoothRow; onClose: ()
       ) : (
         <>
           <p className="text-[16px] text-muted">{t('pair.steps')}</p>
-          <p className={`text-[clamp(32px,9vw,44px)] leading-none font-semibold tabular-nums ${seconds ? '' : 'text-muted line-through'}`}>{formatPairingCode(code.data.code)}</p>
+          <p className={`py-6 rounded-2xl bg-paper-surface poster text-[clamp(48px,14vw,72px)] text-center tabular-nums ${seconds ? '' : 'text-muted line-through'}`}>{formatPairingCode(code.data.code)}</p>
           <div className="flex flex-wrap items-center gap-2">
             <p className="mr-auto text-[15px] text-muted tabular-nums">
               {seconds ? t('pair.left', { t: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }) : t('pair.expired')}

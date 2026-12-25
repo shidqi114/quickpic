@@ -5,40 +5,41 @@ import { Loader2, RefreshCw, X } from 'lucide-react';
 import { useDashT } from '@/lib/dashStrings';
 import type { Loaded } from '@/lib/dashboard/useLoad';
 
+const button = 'cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50 disabled:pointer-events-none';
+/** Sinks when pressed, like the photobox's buttons. */
+const sink = `${button} h-11 px-5 rounded-xl text-[16px] font-semibold shadow-[0_3px_0_var(--edge)] transition-[translate,box-shadow] duration-75 active:translate-y-0.5 active:shadow-[0_1px_0_var(--edge)]`;
+
 /** Class names shared by the dashboard's pages. */
 export const ui = {
-  // The scroll margin keeps a field that needs attention clear of a page's save bar.
-  input: 'h-11 px-3 rounded border border-paper-control bg-paper text-ink text-[16px] min-w-0 scroll-my-24',
-  tool: 'h-10 px-3 rounded border border-paper-control bg-paper text-ink text-[15px] min-w-0',
-  primary:
-    'h-11 px-5 rounded bg-accent hover:bg-accent-press text-white text-[16px] font-medium cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50 disabled:cursor-default',
+  // The scroll margin keeps a field that needs attention clear of the save bar.
+  input: 'h-11 px-3.5 rounded-xl border border-paper-control bg-paper text-ink text-[16px] font-normal min-w-0 scroll-my-28 outline-accent',
+  tool: 'h-11 px-3 rounded-xl border border-paper-control bg-paper text-ink text-[15px] min-w-0 outline-accent',
+  primary: `${sink} bg-accent text-white [--edge:var(--color-accent-press)] hover:brightness-110`,
   /** Stands beside a primary button. */
-  second:
-    'h-11 px-5 rounded border border-paper-control text-[16px] cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap hover:bg-paper-surface disabled:opacity-50 disabled:cursor-default',
+  second: `${sink} border border-paper-control bg-paper text-ink [--edge:var(--color-paper-control)] hover:bg-paper-surface`,
+  danger: `${sink} bg-negative text-white [--edge:#8c1a1e] hover:brightness-110`,
   /** Stands in a toolbar or a row. */
-  ghost:
-    'h-10 px-3 rounded border border-paper-control text-[15px] cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap hover:bg-paper-surface disabled:opacity-50 disabled:cursor-default',
-  danger:
-    'h-11 px-5 rounded bg-negative hover:opacity-90 text-white text-[16px] font-medium cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap',
-  icon: 'w-10 h-10 shrink-0 rounded border border-paper-control grid place-items-center cursor-pointer hover:bg-paper-surface disabled:opacity-50 disabled:cursor-default',
-  label: 'grid gap-1 content-start text-[14px] text-muted min-w-0',
+  ghost: `${button} h-10 px-4 rounded-xl bg-paper-surface text-ink text-[15px] font-medium hover:bg-paper-line`,
+  icon: 'w-10 h-10 shrink-0 rounded-xl grid place-items-center cursor-pointer hover:bg-paper-surface disabled:opacity-40 disabled:pointer-events-none',
+  label: 'grid gap-1.5 content-start text-[14px] font-medium text-muted min-w-0',
   /** Form fields side by side, as many as fit. */
-  fields: 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(200px,100%),1fr))]',
-  heading: 'text-[20px] font-semibold tracking-[-0.01em]',
+  fields: 'grid gap-x-4 gap-y-5 grid-cols-[repeat(auto-fill,minmax(min(200px,100%),1fr))]',
+  heading: 'poster text-[26px]',
   note: 'text-[16px] text-muted',
-  th: 'px-3 py-3 text-left text-[14px] font-normal text-muted whitespace-nowrap',
-  td: 'px-3 py-3 text-left',
+  card: 'rounded-2xl border border-paper-line',
+  th: 'px-4 py-3 text-left text-[13px] font-medium text-muted whitespace-nowrap',
+  td: 'px-4 py-3 text-left',
   row: 'border-t border-paper-line',
 };
 
 export function Loading() {
-  return <Loader2 className="mt-6 w-5 h-5 animate-spin text-muted" />;
+  return <Loader2 className="w-5 h-5 animate-spin text-muted" />;
 }
 
 export function LoadError({ of }: { of: Pick<Loaded<unknown>, 'error' | 'reload' | 'busy'> }) {
   const { t } = useDashT();
   return (
-    <div role="alert" className="mt-6 flex flex-wrap items-center gap-4">
+    <div role="alert" className="flex flex-wrap items-center gap-4">
       <p className="text-[16px]">{t(of.error === 'denied' ? 'common.loadDenied' : 'common.loadFailed')}</p>
       <button type="button" onClick={of.reload} disabled={of.busy} className={ui.ghost}>
         {of.busy && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -69,8 +70,8 @@ export function Ready<T>({ of, children }: { of: Loaded<T>; children: (data: T) 
 }
 
 const SHAPES = {
-  small: 'm-auto w-[calc(100%-32px)] max-w-md max-h-[calc(100dvh-32px)] rounded',
-  wide: 'm-auto w-[calc(100%-32px)] max-w-3xl max-h-[calc(100dvh-32px)] rounded',
+  small: 'm-auto w-[calc(100%-32px)] max-w-md max-h-[calc(100dvh-32px)] rounded-3xl',
+  wide: 'm-auto w-[calc(100%-32px)] max-w-3xl max-h-[calc(100dvh-32px)] rounded-3xl',
   /** The full height of the right edge. */
   side: 'ml-auto w-full max-w-[640px] h-dvh max-h-dvh',
 };
@@ -115,16 +116,16 @@ export function Dialog({ title, onClose, children, shape = 'small', plain = fals
 }
 
 /** A row of buttons where one is on. */
-export function Segments<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: Array<{ id: T; label: string }>; onChange: (id: T) => void }) {
+export function Segments<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: Array<{ id: T; label: React.ReactNode }>; onChange: (id: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={label} className="w-fit max-w-full p-1 rounded-xl bg-paper-surface flex flex-wrap gap-1">
       {options.map((o) => (
         <button
           key={o.id}
           type="button"
           aria-pressed={o.id === value}
           onClick={() => onChange(o.id)}
-          className={`h-10 px-4 rounded text-[15px] cursor-pointer ${o.id === value ? 'bg-ink text-paper font-medium' : 'border border-paper-control hover:bg-paper-surface'}`}
+          className={`h-9 px-3.5 rounded-lg text-[15px] font-medium cursor-pointer ${o.id === value ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-line'}`}
         >
           {o.label}
         </button>
@@ -133,12 +134,36 @@ export function Segments<T extends string>({ label, value, options, onChange }: 
   );
 }
 
-/** A titled part of a long form, with its fields side by side. */
-export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** How many a segment holds, after its name. */
+export function Count({ children }: { children: React.ReactNode }) {
+  return <span className="ml-1.5 font-normal tabular-nums opacity-60">{children}</span>;
+}
+
+/** A titled part of a page, with buttons of its own. */
+export function Part({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="grid gap-4 py-6 border-b border-paper-line last:border-b-0">
-      <h2 className={ui.heading}>{title}</h2>
-      <div className={ui.fields}>{children}</div>
+    <section className="mt-10 grid grid-cols-1 gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className={`mr-auto ${ui.heading}`}>{title}</h2>
+        {actions}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A titled part of a long form, with its fields side by side. On a wide window `aside` stays in view next to them. */
+export function Section({ title, action, aside, children }: { title: string; action?: React.ReactNode; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className={`${ui.card} p-5 md:p-7 flex items-start gap-8`}>
+      <div className="flex-1 min-w-0 grid gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className={ui.heading}>{title}</h2>
+          {action}
+        </div>
+        <div className={ui.fields}>{children}</div>
+      </div>
+      {aside && <div className="hidden xl:block shrink-0 sticky top-7">{aside}</div>}
     </section>
   );
 }

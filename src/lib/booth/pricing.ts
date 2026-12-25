@@ -67,8 +67,15 @@ export function paymentTotal(packagePrice: number, extraPrints: number, extraPri
 /** Event mode never charges; regular mode always shows the payment step. */
 export const needsPayment = (mode: BoothConfig['mode']) => mode === 'regular';
 
-/** The price on the start screen. 0 is free, and none is shown where a User types it. */
-export function startPrice({ mode, priceFrom }: Pick<BoothConfig, 'mode' | 'priceFrom'>, packages: PhotoboothPackage[]): number | undefined {
-  if (!needsPayment(mode)) return 0;
-  return priceFrom === 'staff' ? undefined : Math.min(...packages.map((p) => p.price));
+/** What a guest pays for a session, as the one choice in a photobox's settings. */
+export type PriceChoice = 'free' | BoothConfig['priceFrom'];
+
+export const priceChoice = ({ mode, priceFrom }: Pick<BoothConfig, 'mode' | 'priceFrom'>): PriceChoice => (needsPayment(mode) ? priceFrom : 'free');
+
+/** The price on the start screen: 0 is free, `from` where there are dearer ones too. None is shown where a User types it. */
+export function startPrice({ mode, priceFrom }: Pick<BoothConfig, 'mode' | 'priceFrom'>, packages: PhotoboothPackage[]): { amount: number; from: boolean } | undefined {
+  if (!needsPayment(mode)) return { amount: 0, from: false };
+  if (priceFrom === 'staff') return undefined;
+  const amount = Math.min(...packages.map((p) => p.price));
+  return { amount, from: amount > 0 && packages.some((p) => p.price > amount) };
 }

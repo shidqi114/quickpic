@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { firstStep, flowOrder, shotsAllowed, stepAfter, stepBefore } from '../src/lib/booth/flow.ts';
 import { boothPackages, sessionsIn } from '../src/lib/booth/pricing.ts';
-import { cleanWhatsapp, makeLatePrice, makeReprint, makeTransaction, newTransactionId, validateCustomer } from '../src/lib/booth/transaction.ts';
+import { cleanWhatsapp, correctPrice, makeLatePrice, makeReprint, makeTransaction, newTransactionId, validateCustomer } from '../src/lib/booth/transaction.ts';
 import { DEFAULT_BOOTH_CONFIG, setField, toConfig } from '../src/lib/booth/settings.ts';
 
 test('photo first shoots, then picks a frame; frame first picks, then shoots', () => {
@@ -39,13 +39,11 @@ test('new settings fields round-trip and bad values fall back', () => {
   f = setField(f, 'accentColor', '#ff0000');
   f = setField(f, 'inkColor', 'red');
   f = setField(f, 'categoryPrices', { Wedding: 50000.4, Bad: Number.NaN } as never);
-  f = setField(f, 'orientation', 'sideways' as never);
   const c = toConfig(f);
   assert.equal(c.flow, 'frame_first');
   assert.equal(c.accentColor, '#ff0000');
   assert.equal(c.inkColor, '');
   assert.deepEqual(c.categoryPrices, { Wedding: 50000 });
-  assert.equal(c.orientation, 'landscape');
   assert.equal(toConfig({}).flow, 'photo_first');
 });
 
@@ -100,4 +98,15 @@ test('a price typed later is a session of its own record, one per session', () =
   assert.equal(newTransactionId(late), 'tx_s1_price');
   // The cloud refuses fields that are undefined.
   assert.equal('staffId' in makeLatePrice(pairing, { sessionId: 's1', prints: 2, amount: 50000 }, {}), false);
+});
+
+test('a corrected price keeps what was typed first', () => {
+  const pairing = { boothId: 'b1', ownerId: 'o1', outletId: 'x1' };
+  const sale = { sessionId: 's1', prints: 2, amount: 350000, at: 1000 };
+  const late = makeLatePrice(pairing, sale, { staffId: 'rina' });
+  const once = { ...late, ...correctPrice(late, 35000, 'ana@x.test', 2000) };
+  assert.deepEqual([once.amount, once.extraAmount, once.corrected], [35000, 0, { from: 350000, by: 'ana@x.test', at: 2000 }]);
+  const twice = { ...once, ...correctPrice(once, 40000, 'budi@x.test', 3000) };
+  assert.deepEqual([twice.amount, twice.corrected], [40000, { from: 350000, by: 'budi@x.test', at: 3000 }]);
+  assert.equal(correctPrice(makeReprint(pairing, sale, {}), 20000, 'ana@x.test').extraAmount, 20000);
 });

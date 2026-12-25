@@ -1,147 +1,77 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import type { FrameTemplate, StripFooter, WelcomeLanguage } from '@/types/photobooth';
+import { useMemo, useState } from 'react';
+import { Check } from 'lucide-react';
 import { FramePreview } from '@/components/ui/FramePreview';
+import { PushButton, Screen, Tabs } from '@/components/ui/kiosk';
 import { categoryName, frameCategories, framesIn, previewPhotos } from '@/lib/booth/frames';
+import type { FrameTemplate, StripFooter, WelcomeLanguage } from '@/types/photobooth';
 
-const COPY: Record<WelcomeLanguage, {
-  title: string;
-  all: string;
-  back: string;
-  next: string;
-  retake: string;
-  slots: (n: number) => string;
-}> = {
-  en: {
-    title: 'Pick a frame',
-    all: 'All',
-    back: 'Back',
-    next: 'NEXT',
-    retake: 'Retake photos',
-    slots: (n) => `${n} ${n === 1 ? 'photo' : 'photos'}`,
-  },
-  id: {
-    title: 'Pilih bingkai',
-    all: 'Semua',
-    back: 'Kembali',
-    next: 'LANJUT',
-    retake: 'Foto ulang',
-    slots: (n) => `${n} foto`,
-  },
+const COPY: Record<WelcomeLanguage, { title: string; all: string; back: string; next: string; retake: string }> = {
+  en: { title: 'Pick a frame', all: 'All', back: 'Back', next: 'Next', retake: 'Retake photos' },
+  id: { title: 'Pilih bingkai', all: 'Semua', back: 'Kembali', next: 'Lanjut', retake: 'Foto ulang' },
 };
 
+const ALL = '';
+
 interface FramePickerProps {
-  language?: WelcomeLanguage;
+  language: WelcomeLanguage;
   frames: FrameTemplate[];
   selectedId: string;
-  capturedPhotos: (string | null)[];
+  photos: (string | null)[];
   footer: StripFooter;
   onPick: (frame: FrameTemplate) => void;
   /** Left out when there is no way back, as after paying. */
   onBack?: () => void;
 }
 
-export const FramePicker: React.FC<FramePickerProps> = ({
-  language = 'en',
-  frames,
-  selectedId,
-  capturedPhotos,
-  footer,
-  onPick,
-  onBack,
-}) => {
+export function FramePicker({ language, frames, selectedId, photos, footer, onPick, onBack }: FramePickerProps) {
   const copy = COPY[language];
   const categories = useMemo(() => frameCategories(frames), [frames]);
-  const [category, setCategory] = useState<string | null>(null);
-  const [preview, setPreview] = useState<FrameTemplate | null>(null);
-  const shown = framesIn(frames, category);
-
-  const tab = (value: string | null, label: string) => (
-    <button
-      key={value ?? 'all'}
-      type="button"
-      onClick={() => setCategory(value)}
-      aria-pressed={category === value}
-      className={`h-12 px-5 rounded text-[16px] cursor-pointer ${
-        category === value ? 'bg-white text-stage font-medium' : 'border border-stage-muted/50 hover:bg-white/10'
-      }`}
-    >
-      {label}
-    </button>
-  );
+  const [category, setCategory] = useState(ALL);
+  const [pickedId, setPickedId] = useState(selectedId);
+  const picked = frames.find((f) => f.id === pickedId) ?? frames[0];
 
   return (
-    <section className="min-h-screen bg-stage text-stage-ink font-display select-none p-6 md:p-10 flex flex-col gap-6">
-      <div className="flex items-end justify-between gap-4 flex-wrap pt-10">
-        <h1 className="text-[clamp(32px,3vw,52px)] leading-none font-semibold tracking-[-0.03em]">{copy.title}</h1>
-        {categories.length > 1 && (
-          <div className="flex gap-2 flex-wrap">
-            {tab(null, copy.all)}
-            {categories.map((c) => tab(c, categoryName(c, language)))}
-          </div>
-        )}
-      </div>
-
-      <div className="flex-1 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-5 content-start">
-        {shown.map((frame) => (
-          <button
-            key={frame.id}
-            type="button"
-            onClick={() => setPreview(frame)}
-            aria-pressed={frame.id === selectedId}
-            className={`flex flex-col items-center gap-3 p-4 rounded bg-stage-2 cursor-pointer hover:bg-stage-3 ${
-              frame.id === selectedId ? 'outline-4 outline-accent -outline-offset-4' : 'outline-1 outline-stage-line -outline-offset-1'
-            }`}
-          >
-            <div className="h-[220px] flex items-center justify-center">
-              <FramePreview
-                template={frame}
-                slotPhotos={previewPhotos(frame.slots.length, capturedPhotos)}
-                width={frame.category === 'strip' ? '74px' : '130px'}
-              />
-            </div>
-            <span className="text-[16px] leading-tight text-center">{frame.name}</span>
-            <span className="text-[14px] text-stage-muted tabular-nums">{copy.slots(frame.slots.length)}</span>
-          </button>
-        ))}
-      </div>
-
-      {onBack && (
-        <div className="pt-6 border-t border-stage-line">
-          <button type="button" onClick={onBack} className="h-16 px-6 rounded border border-stage-muted/50 text-[18px] cursor-pointer hover:bg-white/10">
-            {capturedPhotos.some(Boolean) ? copy.retake : copy.back}
-          </button>
+    <Screen
+      title={copy.title}
+      tools={categories.length > 1 && <Tabs value={category} options={[[ALL, copy.all], ...categories.map((c): [string, string] => [c, categoryName(c, language)])]} onChange={setCategory} />}
+      back={onBack && <PushButton onClick={onBack}>{photos.some(Boolean) ? copy.retake : copy.back}</PushButton>}
+      next={
+        <PushButton tone="main" onClick={() => onPick(picked)}>
+          {copy.next}
+        </PushButton>
+      }
+    >
+      <div className="h-full grid gap-8 landscape:grid-rows-1 landscape:grid-cols-[24rem_minmax(0,1fr)] portrait:grid-rows-[33rem_minmax(0,1fr)]">
+        <div key={picked.id} className="min-h-0 animate-pop-in">
+          <FramePreview template={picked} photos={previewPhotos(picked.slots.length, photos)} footer={footer} />
         </div>
-      )}
-
-      {preview && (
-        <div className="fixed inset-0 z-50 bg-stage/95 backdrop-blur-sm flex flex-col items-center justify-center gap-8 p-6" role="dialog" aria-label={preview.name}>
-          <FramePreview
-            template={preview}
-            slotPhotos={previewPhotos(preview.slots.length, capturedPhotos)}
-            width={preview.category === 'strip' ? 'min(220px, 22vh)' : 'min(400px, 44vh)'}
-            footer={footer}
-          />
-          <p className="text-[18px]">{preview.name}</p>
-          <div className="flex gap-4">
-            <button
-              type="button"
-              onClick={() => setPreview(null)}
-              className="h-16 px-8 rounded border border-stage-muted/50 text-[18px] cursor-pointer hover:bg-white/10"
-            >
-              {copy.back}
-            </button>
-            <button
-              type="button"
-              onClick={() => onPick(preview)}
-              className="h-16 px-10 rounded bg-accent hover:bg-accent-press text-white text-[18px] font-medium cursor-pointer"
-            >
-              {copy.next}
-            </button>
-          </div>
+        <div className="min-h-0 -m-2 p-2 overflow-y-auto grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4 content-start">
+          {framesIn(frames, category || null).map((frame) => {
+            const on = frame.id === picked.id;
+            return (
+              <button
+                key={frame.id}
+                type="button"
+                onClick={() => setPickedId(frame.id)}
+                aria-pressed={on}
+                className={`relative h-[19rem] p-4 rounded-3xl flex flex-col gap-3 cursor-pointer ${on ? 'bg-stage-ink text-stage' : 'bg-stage-2'}`}
+              >
+                <span className="flex-1 min-h-0">
+                  <FramePreview template={frame} photos={previewPhotos(frame.slots.length, photos)} />
+                </span>
+                <span className="text-[1.15rem] leading-tight font-medium line-clamp-2">{frame.name}</span>
+                {on && (
+                  <span className="absolute top-3 right-3 w-10 h-10 rounded-full bg-accent text-accent-ink grid place-items-center">
+                    <Check className="w-6 h-6" strokeWidth={3} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
-      )}
-    </section>
+      </div>
+    </Screen>
   );
-};
+}

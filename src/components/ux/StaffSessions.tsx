@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Printer, Loader2 } from 'lucide-react';
+import { Loader2, Minus, Plus, Printer } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { PushButton, Screen } from '@/components/ui/kiosk';
 import { getLocalSessions, type SavedSession } from '@/lib/sessions';
 import { guestGalleryUrl } from '@/lib/routes';
 import { printPicture } from '@/lib/hardware/daemon-client';
@@ -40,9 +41,15 @@ interface StaffSessionsProps {
 /** What is done with the open session: a Reprint, or a price for one that was free. */
 type Step = null | 'reprint' | 'qris' | 'cash' | 'bypass' | 'printing' | 'price';
 
-const panelBtn = 'h-[64px] rounded text-[20px] font-semibold cursor-pointer flex items-center justify-center gap-3';
-const mainBtn = `${panelBtn} bg-accent hover:bg-accent-press text-white disabled:opacity-60`;
-const sideBtn = `${panelBtn} bg-stage-2 border border-stage-line hover:bg-stage-3`;
+const round = 'w-14 h-14 rounded-2xl bg-stage-3 grid place-items-center cursor-pointer disabled:opacity-40 disabled:cursor-default';
+
+function Code({ value }: { value: string }) {
+  return (
+    <div className="p-6 rounded-3xl bg-white">
+      <QRCodeSVG value={value} level="M" className="w-full h-auto aspect-square" />
+    </div>
+  );
+}
 
 /** Today's sessions on this booth, with the guest QR, Reprints and prices typed later. */
 export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: StaffSessionsProps) {
@@ -61,8 +68,8 @@ export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: S
 
   const typed = config.priceFrom === 'staff';
   const total = typed ? 0 : prints * config.extraPrintPrice;
-  /** What a User took for this session, at its start or later. */
-  const cash = (s: SavedSession) => late[s.id] ?? (s.payment.method === 'cash' ? s.payment.amount : 0);
+  /** What the guest paid for this session, at its start or later. */
+  const paidFor = (s: SavedSession) => late[s.id] ?? (s.payment.method === 'cash_bypass' ? 0 : s.payment.amount);
 
   const print = async (s: SavedSession, copies: number) => {
     setStep('printing');
@@ -114,111 +121,99 @@ export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: S
     return <StaffPrice action="save" pin={config.pin} staff={staff} reloadStaff={reloadStaff} onPaid={paid} onCancel={() => setStep(null)} />;
   }
 
-  return (
-    <div className="fixed inset-0 z-[100] bg-stage text-stage-ink font-display flex flex-col select-none">
-      <div className="flex items-center gap-4 p-6 border-b border-stage-line">
-        <button type="button" onClick={open ? close : onBack} aria-label="Back" className="w-12 h-12 rounded border border-stage-line flex items-center justify-center cursor-pointer hover:bg-stage-2">
-          <ArrowLeft className="w-6 h-6" />
-        </button>
-        <h2 className="text-[28px] font-semibold">{open ? time(open.createdAt) : 'Today'}</h2>
-        {!open && <span className="text-stage-muted text-[18px]">{sessions.length}</span>}
+  const panel = open && (
+    <div className="h-full grid gap-10 landscape:grid-rows-1 landscape:grid-cols-[minmax(0,1fr)_24rem] portrait:grid-rows-[minmax(0,1fr)_auto]">
+      <div className="min-h-0 grid place-items-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={open.compositeUrl} alt="" className="max-w-full max-h-full min-h-0 bg-stage-3" />
       </div>
-
-      {open ? (
-        <div className="flex-1 overflow-y-auto p-6 flex flex-col md:flex-row gap-8 items-center md:items-start justify-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={open.compositeUrl} alt="" className="max-h-[70vh] w-auto rounded border border-stage-line bg-stage-3" />
-          <div className="w-full max-w-sm grid gap-4">
-            {step === 'qris' ? (
-              <>
-                <div className="bg-white p-5 rounded mx-auto">
-                  <QRCodeSVG value={`QRIS|${pairing.boothId}|${open.id}|${total}`} size={220} level="M" />
-                </div>
-                <p className="text-center text-[24px] font-semibold tabular-nums">{rupiah(total)}</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void logTransaction(makeReprint(pairing, { sessionId: open.id, prints, amount: total }));
-                    void print(open, prints);
-                  }}
-                  className={mainBtn}
-                >
-                  Paid
-                </button>
-                <button type="button" onClick={() => setStep('reprint')} className={sideBtn}>
-                  Cancel
-                </button>
-              </>
-            ) : step === 'reprint' ? (
-              <>
-                <div className="flex items-center gap-4 text-[20px]">
-                  <span className="mr-auto">Prints</span>
-                  <button type="button" aria-label="One less" disabled={prints <= 1} onClick={() => setPrints(prints - 1)} className="w-12 h-12 rounded border border-stage-line text-[24px] cursor-pointer hover:bg-stage-2 disabled:opacity-40">
-                    −
-                  </button>
-                  <span className="w-8 text-center text-[22px] font-medium tabular-nums">{prints}</span>
-                  <button type="button" aria-label="One more" disabled={prints >= MAX_REPRINTS} onClick={() => setPrints(prints + 1)} className="w-12 h-12 rounded border border-stage-line text-[24px] cursor-pointer hover:bg-stage-2 disabled:opacity-40">
-                    +
-                  </button>
-                </div>
-                {(typed || total > 0) && (
-                  <button type="button" onClick={() => setStep(typed ? 'cash' : 'qris')} className={mainBtn}>
-                    {typed ? 'Enter price' : `QRIS · ${rupiah(total)}`}
-                  </button>
-                )}
-                <button type="button" onClick={() => setStep('bypass')} className={sideBtn}>
-                  Free, staff PIN
-                </button>
-                <button type="button" onClick={() => setStep(null)} className={`${panelBtn} bg-transparent text-stage-muted`}>
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="bg-white p-5 rounded mx-auto">
-                  <QRCodeSVG value={galleryUrl(open)} size={220} level="M" />
-                </div>
-                <button type="button" onClick={() => reprint(open)} disabled={step === 'printing'} className={mainBtn}>
-                  {step === 'printing' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Printer className="w-5 h-5" />}
-                  {open.id in failed ? 'Print again, free' : 'Reprint'}
-                </button>
-                {cash(open) > 0 ? (
-                  <p className="text-center text-[20px] tabular-nums">{rupiah(cash(open))}</p>
-                ) : (
-                  wasFree(open) && (
-                    <button type="button" onClick={() => setStep('price')} disabled={step === 'printing'} className={sideBtn}>
-                      Enter price
-                    </button>
-                  )
-                )}
-                {msg && <p className="text-center text-stage-muted text-[16px]">{msg}</p>}
-              </>
-            )}
-          </div>
-        </div>
-      ) : sessions.length === 0 ? (
-        <p className="m-auto text-stage-muted text-[20px]">No sessions yet</p>
-      ) : (
-        <ul className="flex-1 overflow-y-auto p-6 grid grid-cols-2 md:grid-cols-4 gap-4 content-start">
-          {sessions.map((s) => (
-            <li key={s.id}>
-              <button type="button" onClick={() => setOpen(s)} className="w-full rounded border border-stage-line bg-stage-2 overflow-hidden cursor-pointer hover:border-stage-muted text-left">
-                {s.compositeUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={s.compositeUrl} alt="" className="w-full aspect-[2/3] object-cover bg-stage-3" />
-                ) : (
-                  <div className="w-full aspect-[2/3] bg-stage-3" />
-                )}
-                <div className="px-3 py-2 text-[16px] text-stage-muted flex flex-wrap justify-between gap-x-2">
-                  {time(s.createdAt)}
-                  {cash(s) > 0 && <span className="tabular-nums">{rupiah(cash(s))}</span>}
-                  {s.id in failed && <span className="text-stage-ink font-medium">Not printed</span>}
-                </div>
+      <div className="self-center w-full portrait:max-w-[24rem] justify-self-center grid gap-4">
+        {step === 'qris' ? (
+          <>
+            <Code value={`QRIS|${pairing.boothId}|${open.id}|${total}`} />
+            <p className="poster text-center text-[2.75rem] tabular-nums">{rupiah(total)}</p>
+            <PushButton
+              tone="main"
+              onClick={() => {
+                void logTransaction(makeReprint(pairing, { sessionId: open.id, prints, amount: total }));
+                void print(open, prints);
+              }}
+            >
+              Paid
+            </PushButton>
+            <PushButton onClick={() => setStep('reprint')}>Cancel</PushButton>
+          </>
+        ) : step === 'reprint' ? (
+          <>
+            <div className="mb-2 flex items-center gap-4 text-[1.6rem] font-semibold">
+              <span className="mr-auto">Prints</span>
+              <button type="button" aria-label="One less" disabled={prints <= 1} onClick={() => setPrints(prints - 1)} className={round}>
+                <Minus className="w-7 h-7" />
               </button>
-            </li>
+              <span className="poster w-12 text-center text-[2.25rem] tabular-nums">{prints}</span>
+              <button type="button" aria-label="One more" disabled={prints >= MAX_REPRINTS} onClick={() => setPrints(prints + 1)} className={round}>
+                <Plus className="w-7 h-7" />
+              </button>
+            </div>
+            {(typed || total > 0) && (
+              <PushButton tone="main" onClick={() => setStep(typed ? 'cash' : 'qris')}>
+                {typed ? 'Enter price' : `QRIS · ${rupiah(total)}`}
+              </PushButton>
+            )}
+            <PushButton onClick={() => setStep('bypass')}>Free, staff PIN</PushButton>
+            <PushButton onClick={() => setStep(null)}>Cancel</PushButton>
+          </>
+        ) : (
+          <>
+            <Code value={galleryUrl(open)} />
+            <PushButton tone="main" onClick={() => reprint(open)} disabled={step === 'printing'}>
+              {step === 'printing' ? <Loader2 className="w-7 h-7 animate-spin" /> : <Printer className="w-7 h-7" />}
+              {open.id in failed ? 'Print again, free' : 'Reprint'}
+            </PushButton>
+            {paidFor(open) > 0 ? (
+              <p className="poster text-center text-[2.25rem] tabular-nums">{rupiah(paidFor(open))}</p>
+            ) : (
+              wasFree(open) && (
+                <PushButton onClick={() => setStep('price')} disabled={step === 'printing'}>
+                  Enter price
+                </PushButton>
+              )
+            )}
+            {msg && (
+              <p role="status" className="text-center text-[1.4rem]">
+                {msg}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="absolute inset-0 z-[100]">
+      <Screen title={open ? time(open.createdAt) : 'Today'} tools={!open && sessions.length > 0 && <span className="text-[1.75rem] text-stage-muted tabular-nums">{sessions.length}</span>} back={<PushButton onClick={open ? close : onBack}>Back</PushButton>}>
+        {panel ??
+          (sessions.length === 0 ? (
+            <p className="h-full grid place-items-center text-[1.75rem] text-stage-muted">No sessions yet</p>
+          ) : (
+            <ul className="h-full overflow-y-auto grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-5 content-start">
+              {sessions.map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => setOpen(s)} className="w-full p-3 rounded-3xl bg-stage-2 cursor-pointer text-left">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {s.compositeUrl ? <img src={s.compositeUrl} alt="" className="w-full h-[17rem] object-contain" /> : <span className="block w-full h-[17rem] rounded-2xl bg-stage-3" />}
+                    <span className="px-1 pt-3 pb-1 text-[1.3rem] font-semibold flex flex-wrap justify-between gap-x-3 tabular-nums">
+                      {time(s.createdAt)}
+                      {paidFor(s) > 0 && <span className="font-normal">{rupiah(paidFor(s))}</span>}
+                      {s.id in failed && <span className="px-2 rounded-lg bg-negative text-white">Not printed</span>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           ))}
-        </ul>
-      )}
+      </Screen>
     </div>
   );
 }

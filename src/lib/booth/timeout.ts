@@ -1,50 +1,25 @@
 // What a session gets when its clock runs out: every pick the guest
 // didn't make falls back to the first frame, shots in order, Original filter.
+import type { SlotAdjustment } from '../../types/photobooth.ts';
 
-export interface DefaultSlotAdjustment {
-  slotId: string;
-  photoIndex: number;
-  zoom?: number;
-  panX?: number;
-  panY?: number;
-  filter: string;
-}
+type Shots = (string | null | undefined)[];
 
 /** Indexes of the shots that were actually taken, in capture order. */
-export function takenShots(photos: (string | null | undefined)[]): number[] {
-  const out: number[] = [];
-  photos.forEach((p, i) => {
-    if (p) out.push(i);
-  });
-  return out;
-}
+export const takenShots = (photos: Shots): number[] => photos.flatMap((p, i) => (p ? [i] : []));
 
 /**
  * Keeps every slot the guest set to a real shot; any slot left unset or
  * pointing at an empty shot gets the next shot in order.
  */
-export function fillSlotDefaults<T extends DefaultSlotAdjustment>(
-  slotIds: string[],
-  photos: (string | null | undefined)[],
-  current: Record<string, T | undefined> = {}
-): Record<string, DefaultSlotAdjustment> {
+export function fillSlotDefaults(slotIds: string[], photos: Shots, current: Record<string, SlotAdjustment | undefined> = {}): Record<string, SlotAdjustment> {
   const taken = takenShots(photos);
-  const out: Record<string, DefaultSlotAdjustment> = {};
-  slotIds.forEach((slotId, idx) => {
-    const adj = current[slotId];
-    const fallback = taken.length ? taken[idx % taken.length] : 0;
-    const valid = adj && photos[adj.photoIndex];
-    out[slotId] = {
-      zoom: 1,
-      panX: 0,
-      panY: 0,
-      ...(adj || {}),
-      slotId,
-      photoIndex: valid ? adj.photoIndex : fallback,
-      filter: adj?.filter || 'none',
-    };
-  });
-  return out;
+  return Object.fromEntries(
+    slotIds.map((slotId, i) => {
+      const adj = current[slotId];
+      const photoIndex = adj && photos[adj.photoIndex] ? adj.photoIndex : taken.length ? taken[i % taken.length] : 0;
+      return [slotId, { filter: 'none', ...adj, slotId, photoIndex }];
+    })
+  );
 }
 
 /** No answer on the consent screen means no consent. */

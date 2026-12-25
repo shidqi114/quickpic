@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { KeyRound, Pencil, Plus, Trash2, Unlink } from 'lucide-react';
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { useFeedback } from '@/components/dashboard/Feedback';
@@ -20,7 +21,6 @@ import { useDashT } from '@/lib/dashStrings';
 import { dashboardHref } from '@/lib/routes';
 
 const REFRESH = 60_000;
-const cell = 'px-3 sm:px-4 py-3 text-[15px]';
 /** Columns that give way on small screens. */
 const fromSm = 'hidden sm:table-cell whitespace-nowrap';
 const fromMd = 'hidden md:table-cell whitespace-nowrap';
@@ -39,7 +39,8 @@ export default function PhotoboxPage() {
   const booths = useLoad(useCallback(() => listBooths(ownerId), [ownerId]));
   const [now, setNow] = useState(() => Date.now());
   const [query, setQuery] = useState('');
-  const [name, setName] = useState<string | null>(null);
+  /** The name of a new photobox while it is typed. Home opens the page with the form ready. */
+  const [name, setName] = useState<string | null>(useSearchParams().has('add') ? '' : null);
   const [busy, setBusy] = useState(false);
   const [pairing, setPairing] = useState<BoothRow | null>(null);
   useEvery(REFRESH, () => {
@@ -108,12 +109,12 @@ export default function PhotoboxPage() {
       <Ready of={{ ...booths, busy: false }}>
         {(list) => {
           const rows = list.filter((b) => `${b.name} ${b.location ?? ''}`.toLowerCase().includes(search));
-          if (!rows.length) return <p className={`mt-6 ${ui.note}`}>{t(list.length ? 'common.noMatch' : 'photobox.none')}</p>;
+          if (!rows.length) return <p className={ui.note}>{t(list.length ? 'common.noMatch' : 'photobox.none')}</p>;
           return (
-            <div className="mt-6 border border-paper-line rounded overflow-x-auto">
-              <table className="w-full text-left">
+            <div className={`${ui.card} overflow-x-auto`}>
+              <table className="w-full text-[15px]">
                 <thead>
-                  <tr className="border-b border-paper-line text-[14px] text-muted">
+                  <tr>
                     {(
                       [
                         ['photobox.colName', ''],
@@ -122,14 +123,14 @@ export default function PhotoboxPage() {
                         ['photobox.colStatus', fromSm],
                       ] as const
                     ).map(([key, width]) => (
-                      <th key={key} scope="col" className={`${cell} ${width} font-normal`}>
+                      <th key={key} scope="col" className={`${ui.th} ${width}`}>
                         {t(key)}
                       </th>
                     ))}
                     <th />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-paper-line">
+                <tbody>
                   {rows.map((b) => (
                     <Row key={b.id} booth={b} now={now} onPair={() => setPairing(b)} onUnpair={() => void unpair(b)} onDelete={() => void remove(b)} />
                   ))}
@@ -179,8 +180,8 @@ function Row({ booth, now, onPair, onUnpair, onDelete }: { booth: BoothRow; now:
     </>
   );
   return (
-    <tr>
-      <td className={cell}>
+    <tr className={ui.row}>
+      <td className={ui.td}>
         <DashLink href={edit} className="text-[16px] font-medium hover:underline underline-offset-4 break-words">
           {booth.name}
         </DashLink>
@@ -188,16 +189,16 @@ function Row({ booth, now, onPair, onUnpair, onDelete }: { booth: BoothRow; now:
         {booth.kind === 'local' && <p className="text-[14px] text-muted">{t('photobox.local')}</p>}
         <div className="sm:hidden mt-1">{state}</div>
       </td>
-      <td className={`${cell} ${fromMd} tabular-nums`}>
+      <td className={`${ui.td} ${fromMd} tabular-nums`}>
         {price.short(config)}
         {needsPayment(config.mode) && config.priceFrom === 'own' && config.pricingModel === 'bundle' && config.bundlePrints > 0 && config.bundlePrice > 0 && (
           <p className="text-[14px] text-muted">{t('photobox.bundle', { n: config.bundlePrints, price: rupiah(config.bundlePrice) })}</p>
         )}
       </td>
-      <td className={`${cell} ${fromMd} tabular-nums`}>{config.frameIds.length || t('photobox.allFrames')}</td>
-      <td className={`${cell} ${fromSm}`}>{state}</td>
-      <td className={cell}>
-        <div className="flex justify-end gap-2">
+      <td className={`${ui.td} ${fromMd} tabular-nums`}>{config.frameIds.length || t('photobox.allFrames')}</td>
+      <td className={`${ui.td} ${fromSm}`}>{state}</td>
+      <td className={ui.td}>
+        <div className="flex justify-end">
           <DashLink href={edit} aria-label={`${t('photobox.edit')} ${booth.name}`} title={t('photobox.edit')} className={ui.icon}>
             <Pencil className="w-4 h-4" />
           </DashLink>

@@ -201,6 +201,16 @@ service cloud.firestore {
       allow create: if request.resource.data.ownerId is string && device(request.resource.data.ownerId);
       allow read: if canOpen(resource.data.ownerId, 'income') || canOpen(resource.data.ownerId, 'analytics')
         || canOpen(resource.data.ownerId, 'excel') || canOpen(resource.data.ownerId, 'home');
+      // A price a User typed can be put right. What was typed first and who changed it stay on the record.
+      allow update: if runs(resource.data.ownerId) && resource.data.method == 'cash' && correction(request.resource.data);
+    }
+    function correction(sale) {
+      return sale.diff(resource.data).affectedKeys().hasOnly(['amount', 'extraAmount', 'corrected'])
+        && sale.amount is int && sale.amount >= 0 && sale.amount <= 10000000
+        && sale.extraAmount == (resource.data.sessions == 0 ? sale.amount : resource.data.extraAmount)
+        && sale.corrected.keys().hasOnly(['from', 'by', 'at'])
+        && sale.corrected.from == resource.data.get('corrected', {}).get('from', resource.data.amount)
+        && sale.corrected.by == request.auth.token.email;
     }
 
     match /bypassLog/{entryId} {

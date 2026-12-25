@@ -27,7 +27,7 @@ npm run test:rules
 ## Publish it
 
 - The website is deployed by Vercel on every push to `main`. The desktop app shows the website, so most changes reach the booths this way.
-- Changes in `electron/` or `hardware-daemon/` need a new desktop version: raise `version` in `package.json` and push a tag such as `v0.1.13`.
+- Changes in `electron/` or `hardware-daemon/` need a new desktop version: raise `version` in `package.json` and push a tag such as `v0.2.1`.
 - After changing `firestore.rules` or `firestore.indexes.json`, run `firebase deploy --only firestore`.
 
 `CLAUDE.md` describes how the code is laid out.

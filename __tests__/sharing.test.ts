@@ -27,7 +27,7 @@ test('look variables recolour the gallery theme', () => {
   const vars = lookVars({ ...DEFAULT_LOOK, background: '#000000', text: '#ffffff', accent: '#ffee00', font: 'mono' });
   assert.equal(vars['--color-paper'], '#000000');
   assert.equal(vars['--color-ink'], '#ffffff');
-  assert.equal(vars['--on-accent'], '#111111');
+  assert.equal(vars['--color-accent-ink'], '#111111');
   assert.match(vars.fontFamily, /mono/i);
 });
 

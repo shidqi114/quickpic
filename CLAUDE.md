@@ -22,7 +22,7 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
 | Layer | Technologies | Key Details |
 |---|---|---|
 | **Core Framework** | Next.js 16 (App Router), React 19, TypeScript | Turbopack compilation, strict Server & Client Components. |
-| **Styling & Icons** | Tailwind CSS v4, Lucide React | High-contrast dark theme kiosk aesthetic. |
+| **Styling & Icons** | Tailwind CSS v4, Lucide React | Blue, black and white, set in Bricolage Grotesque. Kiosk sizes are in `rem` and follow the screen; an Owner's own colours go through [`kioskColors.ts`](src/lib/booth/kioskColors.ts). |
 | **Database & Auth** | Firebase (Auth, Firestore) | Free plan: no Firebase Storage, 50k reads a day. Access is decided by `firestore.rules`. |
 | **Media CDN** | Cloudinary | Auto-optimized photo strip storage and instant public QR code URLs. |
 | **Hardware Bridge** | Local Python Daemon (`hardware-daemon/app.py`) | Runs on port 8000; provides REST endpoints for Canon EDSDK and DNP spooling. |
@@ -45,7 +45,7 @@ Every document carries the `ownerId` of the Owner it belongs to. Words such as O
 | `staff`, `staffPins` | Users as booths know them (hashed PIN); the PIN itself, for the Owner and admins. |
 | `booths`, `devices`, `pairingCodes` | Photoboxes and their settings, stamped per field; the paired computer; pairing codes. |
 | `frames`, `frameGroups`, `filters`, `vouchers`, `sharing`, `bioPages` | What the Owner sets up in the dashboard. |
-| `photo_sessions`, `transactions`, `bypassLog` | What booths write for each guest. |
+| `photo_sessions`, `transactions`, `bypassLog` | What booths write for each guest. The Owner and admins can correct a price a User typed; the first amount and who changed it stay on the sale. |
 
 `firestore.indexes.json` lists the indexes for reading records by time. Without them the dashboard reads all of an Owner's records instead.
 
@@ -81,6 +81,7 @@ flowchart TD
 - Dashboard changes reach a booth at once, but wait while a guest is in a session ([`useBoothSettings.ts`](src/lib/booth/useBoothSettings.ts)).
 - Pictures go to Cloudinary through `/api/upload`. The guest opens them at `/g/[id]`.
 - Tapping the corner of the start screen opens the staff PIN pad, then sessions and settings.
+- A session has one clock from the first shot to the QR. The screens before it, and the staff's, go back to the start after five minutes without a touch ([`useLeftAlone.ts`](src/lib/booth/useLeftAlone.ts)).
 
 ---
 
@@ -107,7 +108,7 @@ flowchart TD
     ├── components/
     │   ├── dashboard/         # Dashboard building blocks (ui.tsx, fields.tsx, DataTable, Feedback…)
     │   ├── ux/                # Kiosk screens
-    │   └── ui/                # Frame preview, stickers, start screen background
+    │   └── ui/                # Building blocks of the kiosk (kiosk.tsx) and guest pages (guest.tsx), frame preview, stickers
     └── lib/
         ├── cloud/             # Firestore or this browser, behind one store
         ├── booth/             # Kiosk logic, and the data booths and dashboard share

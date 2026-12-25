@@ -1,52 +1,29 @@
 'use client';
 
-import React, { use, useEffect, useState } from 'react';
+import { use, useEffect, useState } from 'react';
+import { BioView, GuestPage, useGuestLanguage } from '@/components/ui/guest';
+import type { BioPage } from '@/lib/bio';
 import { getBioPage } from '@/lib/bioRepo';
 import { getSharing } from '@/lib/booth/sharingRepo';
-import { shownLinks, type BioPage } from '@/lib/bio';
-import { DEFAULT_LOOK, lookVars, type SharingLook } from '@/lib/sharing';
+import type { SharingLook } from '@/lib/sharing';
 
-/** Public Link-in-Bio page, in the owner's Sharing colours. */
+const NONE = { en: 'This page does not exist', id: 'Halaman ini tidak ada' };
+
+/** Public Link-in-Bio page, in the Owner's Sharing colours. */
 export default function BioPageView({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
+  const none = NONE[useGuestLanguage()];
   const [page, setPage] = useState<BioPage | null | undefined>(undefined);
   const [look, setLook] = useState<SharingLook | null>(null);
 
   useEffect(() => {
     void (async () => {
-      const p = await getBioPage(slug);
-      setPage(p);
-      if (p) setLook(await getSharing(p.ownerId));
+      const found = await getBioPage(slug);
+      if (found) setLook(await getSharing(found.ownerId));
+      setPage(found);
     })();
   }, [slug]);
 
-  if (page === undefined) return <main className="min-h-screen bg-paper" />;
-  if (!page) {
-    return (
-      <main className="min-h-screen bg-paper text-ink font-display grid place-items-center px-5">
-        <p className="text-[18px]">This page does not exist.</p>
-      </main>
-    );
-  }
-  const theme = lookVars(look ?? { ownerId: page.ownerId, ...DEFAULT_LOOK });
-  return (
-    <main className="min-h-screen bg-paper text-ink font-display" style={theme as React.CSSProperties}>
-      <div className="max-w-md mx-auto px-5 py-12 grid gap-8 justify-items-center text-center">
-        {look?.logoUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={look.logoUrl} alt="" className="h-20 w-auto max-w-[70%] object-contain" />
-        )}
-        {page.title && <h1 className="text-[28px] font-semibold tracking-[-0.02em]">{page.title}</h1>}
-        <ul className="grid gap-3 w-full">
-          {shownLinks(page.links, look).map((l, i) => (
-            <li key={i}>
-              <a href={l.url} target="_blank" rel="noreferrer" className="h-14 rounded bg-accent hover:bg-accent-press text-[17px] font-medium grid place-items-center" style={{ color: 'var(--on-accent)' }}>
-                {l.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </main>
-  );
+  if (page === undefined) return <GuestPage>{null}</GuestPage>;
+  return <BioView look={look} page={page ?? { title: none, links: [] }} />;
 }

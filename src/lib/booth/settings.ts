@@ -7,7 +7,6 @@ import { isColor } from '../color.ts';
 
 export interface BoothConfig {
   pin: string;
-  shotMax: number;
   shotCount: number;
   countdownSeconds: number;
   sessionSeconds: number;
@@ -58,7 +57,6 @@ export interface BoothConfig {
   /** photo_first: shoot, then pick a frame. frame_first: pick, then shoot. unlimited: shoot up to unlimitedMax, then pick. */
   flow: 'photo_first' | 'frame_first' | 'unlimited';
   unlimitedMax: number;
-  orientation: 'landscape' | 'portrait';
   /** Ask the guest for a name and WhatsApp before paying. */
   customerForm: boolean;
   language: 'en' | 'id';
@@ -81,11 +79,10 @@ export interface BoothConfig {
 export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   /** Empty until the Owner sets one; the pad stays shut without a PIN or a User. */
   pin: '',
-  shotMax: 6,
   shotCount: 4,
   countdownSeconds: 5,
   sessionSeconds: 180,
-  reviewSeconds: 3,
+  reviewSeconds: 8,
   cameraDeviceId: '',
   preferDslr: true,
   mirror: true,
@@ -119,13 +116,12 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   categoryPrices: {},
   flow: 'photo_first',
   unlimitedMax: 20,
-  orientation: 'landscape',
   customerForm: false,
   language: 'en',
   accentColor: '',
   backdropColor: '',
   inkColor: '',
-  welcomeStyle: 'soft',
+  welcomeStyle: 'strip',
   welcomeLiveCamera: true,
   hideLogo: false,
   hideStartButton: false,
@@ -139,6 +135,7 @@ export type BoothField = keyof BoothConfig;
 /** The settings that make up a price list. */
 export const PRICE_FIELDS = ['pricingModel', 'price', 'bundle2Price', 'bundle3Price', 'categoryPrices', 'extraPrintPrice'] as const satisfies readonly BoothField[];
 export const MAX_PRICE = 10_000_000;
+export const MAX_SHOTS = 12;
 
 export interface Stamped {
   v: unknown;
@@ -214,8 +211,7 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
       if (Array.isArray(s.v)) (c as unknown as Record<string, unknown>)[key] = s.v.filter((x) => typeof x === 'string');
     } else if (typeof s.v === typeof def) (c as unknown as Record<string, unknown>)[key] = s.v;
   }
-  c.shotMax = clampInt(c.shotMax, 1, 12, DEFAULT_BOOTH_CONFIG.shotMax);
-  c.shotCount = clampInt(c.shotCount, 1, c.shotMax, Math.min(DEFAULT_BOOTH_CONFIG.shotCount, c.shotMax));
+  c.shotCount = clampInt(c.shotCount, 1, MAX_SHOTS, DEFAULT_BOOTH_CONFIG.shotCount);
   c.countdownSeconds = clampInt(c.countdownSeconds, 1, 15, DEFAULT_BOOTH_CONFIG.countdownSeconds);
   c.sessionSeconds = clampInt(c.sessionSeconds, 30, 900, DEFAULT_BOOTH_CONFIG.sessionSeconds);
   c.reviewSeconds = clampInt(c.reviewSeconds, 0, 15, DEFAULT_BOOTH_CONFIG.reviewSeconds);
@@ -234,7 +230,6 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.unlimitedMax = clampInt(c.unlimitedMax, 2, 50, DEFAULT_BOOTH_CONFIG.unlimitedMax);
   if (c.pricingModel !== 'category') c.pricingModel = 'bundle';
   if (!['photo_first', 'frame_first', 'unlimited'].includes(c.flow)) c.flow = 'photo_first';
-  if (c.orientation !== 'portrait') c.orientation = 'landscape';
   if (c.language !== 'id') c.language = 'en';
   for (const k of ['accentColor', 'backdropColor', 'inkColor'] as const) if (!isColor(c[k])) c[k] = '';
   if (c.mode !== 'regular') c.mode = 'event';

@@ -7,7 +7,7 @@ import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { SearchField } from '@/components/dashboard/fields';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { Ready, Refresh, ui } from '@/components/dashboard/ui';
+import { Count, Ready, Refresh, Segments, ui } from '@/components/dashboard/ui';
 import { useRoleLabel, useTeam } from '@/components/dashboard/useTeam';
 import { ADMIN, searchUsers, type TeamUser } from '@/lib/dashboard/team';
 import { removeUser } from '@/lib/dashboard/teamRepo';
@@ -48,29 +48,29 @@ export default function UsersPage() {
           const current = roles.some((r) => r.id === tab) ? tab : ADMIN;
           const rows = found.filter((u) => u.role === current);
           return (
-            <>
-              <div className="flex gap-6 mt-4 border-b border-paper-line overflow-x-auto">
-                {roles.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    aria-pressed={current === r.id}
-                    onClick={() => setTab(r.id)}
-                    className={`h-11 inline-flex items-center gap-2 text-[16px] whitespace-nowrap cursor-pointer border-b-2 ${current === r.id ? 'border-accent font-medium' : 'border-transparent text-muted hover:text-ink'}`}
-                  >
-                    {roleLabel(r)}
-                    <span className="min-w-6 h-6 px-2 rounded-full bg-paper-surface text-[13px] grid place-items-center tabular-nums">{found.filter((u) => u.role === r.id).length}</span>
-                  </button>
-                ))}
-              </div>
+            <div className="grid grid-cols-1 gap-5">
+              <Segments
+                label={t('users.role')}
+                value={current}
+                options={roles.map((r) => ({
+                  id: r.id,
+                  label: (
+                    <>
+                      {roleLabel(r)}
+                      <Count>{found.filter((u) => u.role === r.id).length}</Count>
+                    </>
+                  ),
+                }))}
+                onChange={setTab}
+              />
               {rows.length === 0 ? (
-                <p className={`mt-6 ${ui.note}`}>{t(query.trim() ? 'common.noMatch' : 'users.none')}</p>
+                <p className={ui.note}>{t(query.trim() ? 'common.noMatch' : 'users.none')}</p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className={`${ui.card} overflow-x-auto`}>
                   <table className="w-full text-[16px]">
                     <thead>
                       <tr>
-                        <th scope="col" className={`${ui.th} pl-0`}>
+                        <th scope="col" className={ui.th}>
                           {t('staff.userId')}
                         </th>
                         {manages && (
@@ -92,7 +92,7 @@ export default function UsersPage() {
                   </table>
                 </div>
               )}
-            </>
+            </div>
           );
         }}
       </Ready>
@@ -107,7 +107,7 @@ function Row({ user, manages, onDelete }: { user: TeamUser; manages: boolean; on
   const pin = user.pin ? (
     <span className="inline-flex items-center gap-1 tabular-nums whitespace-nowrap">
       <span className="w-16">{open ? user.pin : '••••••'}</span>
-      <button type="button" onClick={() => setOpen(!open)} aria-label={t(open ? 'staff.hide' : 'staff.show')} title={t(open ? 'staff.hide' : 'staff.show')} className="w-10 h-10 rounded grid place-items-center text-muted hover:text-ink cursor-pointer">
+      <button type="button" onClick={() => setOpen(!open)} aria-label={t(open ? 'staff.hide' : 'staff.show')} title={t(open ? 'staff.hide' : 'staff.show')} className={`${ui.icon} text-muted`}>
         {open ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
       </button>
     </span>
@@ -115,8 +115,8 @@ function Row({ user, manages, onDelete }: { user: TeamUser; manages: boolean; on
   const page = (sub = '') => dashboardHref(`/users/${encodeURIComponent(user.userId)}${sub}?role=${user.role}`);
   return (
     <tr className={ui.row}>
-      <td className={`${ui.td} pl-0`}>
-        <p>{user.userId}</p>
+      <td className={ui.td}>
+        <p className="font-medium">{user.userId}</p>
         {user.email ? <p className="text-[14px] text-muted break-all">{user.email}</p> : <p className="text-[14px] text-negative">{t('users.emailNeeded')}</p>}
         {user.status === 'invited' && <p className="text-[14px] text-muted">{t('users.pending')}</p>}
         {/* On phones the other columns stand here, so the buttons stay in view. */}
@@ -125,8 +125,8 @@ function Row({ user, manages, onDelete }: { user: TeamUser; manages: boolean; on
       </td>
       {manages && <td className={`${ui.td} hidden sm:table-cell`}>{pin ?? '—'}</td>}
       <td className={`${ui.td} hidden sm:table-cell`}>{t(user.canBypass ? 'photobox.on' : 'photobox.off')}</td>
-      <td className={`${ui.td} max-sm:pr-0`}>
-        <div className="flex justify-end gap-2">
+      <td className={ui.td}>
+        <div className="flex justify-end">
           <DashLink href={page('/history')} aria-label={`${t('users.history')} ${user.userId}`} title={t('users.history')} className={ui.icon}>
             <History className="w-4 h-4" />
           </DashLink>

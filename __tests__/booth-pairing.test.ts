@@ -59,12 +59,12 @@ describe('local document store', () => {
     const seen: unknown[] = [];
     const stop = s.watch('booths/a', (d) => seen.push(d));
     await s.set('booths/a', { ownerId: 'o1', fields: { pin: { v: '1', at: 1 } } });
-    await s.set('booths/a', { fields: { shotMax: { v: 4, at: 2 } } }, { merge: true });
+    await s.set('booths/a', { fields: { shotCount: { v: 4, at: 2 } } }, { merge: true });
     await s.set('booths/b', { ownerId: 'o2' });
     await s.set('booths/a/sub/c', { ownerId: 'o1' });
     assert.deepEqual(await s.get('booths/a'), {
       ownerId: 'o1',
-      fields: { pin: { v: '1', at: 1 }, shotMax: { v: 4, at: 2 } },
+      fields: { pin: { v: '1', at: 1 }, shotCount: { v: 4, at: 2 } },
     });
     const mine = await s.list('booths', [['ownerId', 'o1']]);
     assert.deepEqual(mine.map((d) => d.id), ['a']);

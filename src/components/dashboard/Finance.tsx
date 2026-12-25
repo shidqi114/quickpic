@@ -37,6 +37,11 @@ async function read(ownerId: string, since: number) {
   return kept;
 }
 
+/** Takes over a corrected sale, so every money page shows it. */
+export function keepSale({ id, amount, extraAmount, corrected }: Transaction & { id: string }) {
+  if (kept) kept = { ...kept, sales: kept.sales.map((s) => (s.id === id ? { ...s, amount, extraAmount, corrected } : s)) };
+}
+
 export interface FinanceView {
   /** What the filter leaves, newest first. */
   sales: Sale[];
@@ -44,6 +49,8 @@ export interface FinanceView {
   boothName: (id: string) => string;
   /** The days as part of a file name. */
   period: string;
+  /** Shows the sales again once one was corrected. */
+  onCorrected: () => void;
 }
 
 interface FinancePageProps {
@@ -80,6 +87,9 @@ export function FinancePage({ title, events = false, actions, children }: Financ
     sessionStorage.setItem(FILTER_KEY, JSON.stringify(next));
   };
 
+  const { change: show } = loaded;
+  const onCorrected = useCallback(() => show((data) => kept ?? data), [show]);
+
   const view = useMemo<FinanceView | null>(() => {
     if (!loaded.data) return null;
     const byId = new Map(booths.list.map((b) => [b.id, b]));
@@ -89,8 +99,9 @@ export function FinancePage({ title, events = false, actions, children }: Financ
       days,
       boothName: (id) => byId.get(id)?.name ?? t('gallery.unknownBooth'),
       period: [days.from, days.to].filter(Boolean).join('_') || 'all',
+      onCorrected,
     };
-  }, [loaded.data, booths, filter, events, t]);
+  }, [loaded.data, booths, filter, events, t, onCorrected]);
 
   const refresh = () => {
     kept = null;
@@ -105,7 +116,7 @@ export function FinancePage({ title, events = false, actions, children }: Financ
           {view && actions?.(view)}
         </div>
       </PageHeader>
-      <div className="flex flex-wrap items-center gap-x-4 sm:gap-x-6 gap-y-3 py-5 border-b border-paper-line">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pb-7">
         <RangePicker value={filter} onChange={change} />
         {(events ? (['paid', 'bypass', 'events'] as const) : (['paid', 'bypass'] as const)).map((kind) => (
           <label key={kind} className="flex items-center gap-2 text-[15px] cursor-pointer">

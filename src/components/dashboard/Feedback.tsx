@@ -87,7 +87,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
           ref={bar}
           popover="manual"
           role={note.bad ? 'alert' : 'status'}
-          className={`top-4 bottom-auto inset-x-0 mx-auto max-w-[calc(100%-32px)] rounded px-4 py-3 text-[16px] text-white ${note.bad ? 'bg-negative' : 'bg-ink'}`}
+          className={`top-4 bottom-auto inset-x-0 mx-auto max-w-[calc(100%-32px)] rounded-xl px-5 py-3 text-[16px] font-medium text-white shadow-[0_10px_30px_rgb(0_0_0/0.25)] animate-pop-in ${note.bad ? 'bg-negative' : 'bg-ink'}`}
         >
           {note.text}
         </div>

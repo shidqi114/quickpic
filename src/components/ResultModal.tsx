@@ -1,45 +1,36 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
+import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { PhotoSession, WelcomeLanguage } from '@/types/photobooth';
-
-interface ResultModalProps {
-  session: PhotoSession;
-  /** Empty until the session has uploaded. */
-  guestUrl: string;
-  language?: WelcomeLanguage;
-  onReset: () => void;
-}
+import { QRCodeSVG } from 'qrcode.react';
+import { PhotoGrid, Print, PushButton, Screen, Tabs, TILE } from '@/components/ui/kiosk';
+import type { SavedSession } from '@/lib/sessions';
+import type { WelcomeLanguage } from '@/types/photobooth';
 
 type Tab = 'live' | 'gif' | 'frame' | 'photos';
 
 /** Then the screen returns to start on its own. */
 const DONE_SECONDS = 60;
 
-const COPY: Record<WelcomeLanguage, {
-  title: string;
-  waiting: string;
-  printFailed: string;
-  done: string;
-  tabs: Record<Tab, string>;
-  alt: string;
-}> = {
+const COPY: Record<WelcomeLanguage, { title: string; waiting: string; printing: string; printFailed: string; done: string; more: string; tabs: Record<Tab, string>; alt: string }> = {
   en: {
     title: 'Scan to get your photos',
     waiting: 'The QR appears once the booth is back online.',
+    printing: 'Your print is on its way.',
     printFailed: 'Your print didn’t come out. Please call staff.',
-    done: 'DONE',
-    tabs: { live: 'Live', gif: 'GIF', frame: 'Frame', photos: 'Photos' },
+    done: 'Done',
+    more: 'Next session',
+    tabs: { live: 'Live', gif: 'GIF', frame: 'Strip', photos: 'Photos' },
     alt: 'Your photo strip',
   },
   id: {
     title: 'Pindai untuk mendapat foto',
     waiting: 'QR muncul setelah booth kembali online.',
+    printing: 'Cetakan Anda segera keluar.',
     printFailed: 'Foto gagal dicetak. Silakan panggil staf.',
-    done: 'SELESAI',
-    tabs: { live: 'Live', gif: 'GIF', frame: 'Frame', photos: 'Foto' },
+    done: 'Selesai',
+    more: 'Sesi berikutnya',
+    tabs: { live: 'Live', gif: 'GIF', frame: 'Strip', photos: 'Foto' },
     alt: 'Strip foto Anda',
   },
 };
@@ -51,24 +42,32 @@ function GifLoop({ frames }: { frames: string[] }) {
     return () => clearInterval(t);
   }, [frames.length]);
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={frames[i % frames.length]} alt="" className="max-h-[78vh] w-auto object-contain" />
+    <PhotoGrid count={1}>
+      <span className={`${TILE} cursor-default`}>
+        <Print src={frames[i % frames.length]} />
+      </span>
+    </PhotoGrid>
   );
 }
 
+interface ResultModalProps {
+  session: SavedSession;
+  /** Empty until the session has uploaded. */
+  guestUrl: string;
+  language: WelcomeLanguage;
+  /** True when the guest paid for one more session. */
+  more: boolean;
+  onReset: () => void;
+}
+
 /** Loaded for one session at a time: a countdown that ran out must not close the next guest's screen. */
-export const ResultModal: React.FC<ResultModalProps> = ({ session, guestUrl, language = 'en', onReset }) => {
+export function ResultModal({ session, guestUrl, language, more, onReset }: ResultModalProps) {
   const copy = COPY[language];
   const [tab, setTab] = useState<Tab>('frame');
   const [left, setLeft] = useState(DONE_SECONDS);
 
   useEffect(() => {
-    confetti({
-      particleCount: 80,
-      spread: 70,
-      origin: { y: 0.6 },
-      colors: ['#1a4be0', '#ffffff', '#111111'],
-    });
+    void confetti({ particleCount: 140, spread: 100, startVelocity: 55, scalar: 1.6, origin: { y: 0.7 }, colors: ['#1a4be0', '#ffffff', '#111111'], disableForReducedMotion: true });
     const t = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
     return () => clearInterval(t);
   }, []);
@@ -79,84 +78,51 @@ export const ResultModal: React.FC<ResultModalProps> = ({ session, guestUrl, lan
 
   const shots = session.rawPhotos.filter(Boolean);
   const clips = (session.livePhotos || []).map((l) => l.videoUrl || l.gifUrl).filter(Boolean);
-  const tabs: Tab[] = [
-    ...(clips.length ? (['live'] as Tab[]) : []),
-    ...(shots.length > 1 ? (['gif'] as Tab[]) : []),
-    'frame',
-    ...(shots.length ? (['photos'] as Tab[]) : []),
-  ];
+  const tabs: Tab[] = ['frame', ...(shots.length ? (['photos'] as const) : []), ...(shots.length > 1 ? (['gif'] as const) : []), ...(clips.length ? (['live'] as const) : [])];
+  const failed = session.printStatus === 'failed';
 
   return (
-    <div className="fixed inset-0 z-50 bg-stage text-stage-ink font-display select-none overflow-y-auto">
-      <div className="min-h-screen grid lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
-        <div className="bg-stage-2 p-8 grid grid-rows-[auto_1fr] gap-6 min-h-[60vh]">
-          {tabs.length > 1 && (
-            <div className="flex gap-2 justify-center" role="tablist">
-              {tabs.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t}
-                  onClick={() => setTab(t)}
-                  className={`h-12 px-6 rounded text-[17px] cursor-pointer ${
-                    tab === t ? 'bg-stage-ink text-stage' : 'border border-stage-line text-stage-muted hover:text-stage-ink'
-                  }`}
-                >
-                  {copy.tabs[t]}
-                </button>
-              ))}
+    <Screen pop title={copy.title} tools={tabs.length > 1 && <Tabs value={tab} options={tabs.map((id): [Tab, string] => [id, copy.tabs[id]])} onChange={setTab} />}>
+      <div className="h-full grid gap-10 landscape:grid-rows-1 landscape:grid-cols-[minmax(0,1fr)_22.5rem] portrait:grid-rows-[minmax(0,1fr)_auto]">
+        <div className="min-h-0">
+          {tab === 'frame' && (
+            <div className="h-full p-3 grid place-items-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={session.compositeUrl} alt={copy.alt} className="max-w-full max-h-full min-h-0 -rotate-2 shadow-[0_1rem_2.5rem_rgb(0_0_0/0.4)] animate-pop-in" />
             </div>
           )}
-          <div className="flex items-center justify-center min-h-0">
-            {tab === 'frame' && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={session.compositeUrl} alt={copy.alt} className="max-h-[78vh] w-auto object-contain" />
-            )}
-            {tab === 'gif' && <GifLoop frames={shots} />}
-            {tab === 'live' && (
-              <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 w-full">
-                {clips.map((src, i) => (
-                  <video key={i} src={src} autoPlay loop muted playsInline className="w-full rounded bg-black" />
-                ))}
-              </div>
-            )}
-            {tab === 'photos' && (
-              <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 w-full">
-                {shots.map((src, i) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={i} src={src} alt="" className="w-full rounded object-cover" />
-                ))}
-              </div>
-            )}
-          </div>
+          {tab === 'gif' && <GifLoop frames={shots} />}
+          {tab === 'photos' && (
+            <PhotoGrid count={shots.length}>
+              {shots.map((src, i) => (
+                <span key={i} className={`${TILE} cursor-default`}>
+                  <Print src={src} index={i} />
+                </span>
+              ))}
+            </PhotoGrid>
+          )}
+          {tab === 'live' && (
+            <PhotoGrid count={clips.length}>
+              {clips.map((src, i) => (
+                <video key={i} src={src} autoPlay loop muted playsInline className={`${TILE} cursor-default object-cover bg-black border-[0.4rem] border-white`} />
+              ))}
+            </PhotoGrid>
+          )}
         </div>
 
-        <div className="p-8 md:p-10 flex flex-col justify-between gap-10 border-t lg:border-t-0 lg:border-l border-stage-line">
-          <div className="grid gap-5">
-            <h2 className="text-[clamp(36px,3.4vw,56px)] leading-none font-semibold tracking-[-0.03em]">{copy.title}</h2>
-            <div className="bg-white text-ink p-6 rounded grid justify-items-center gap-3 min-h-[268px] content-center">
-              {guestUrl ? (
-                <QRCodeSVG value={guestUrl} size={220} level="M" includeMargin={false} />
-              ) : (
-                <p className="text-[17px] text-center text-muted max-w-[260px]">{copy.waiting}</p>
-              )}
-            </div>
-            {session.printStatus === 'failed' && (
-              <p role="alert" className="text-[20px] font-medium border border-stage-line rounded px-5 py-4">{copy.printFailed}</p>
-            )}
+        <div className="grid gap-6 content-between portrait:grid-cols-[17rem_1fr] portrait:gap-x-8">
+          <div className="portrait:row-span-2 aspect-square p-7 rounded-[2rem] bg-white text-ink grid place-items-center">
+            {guestUrl ? <QRCodeSVG value={guestUrl} level="M" className="w-full h-full animate-pop-in" /> : <p className="text-[1.4rem] text-center text-muted">{copy.waiting}</p>}
           </div>
-
-          <button
-            type="button"
-            onClick={onReset}
-            className="h-16 rounded bg-accent hover:bg-accent-press text-white text-[19px] font-medium cursor-pointer active:translate-y-px flex items-center justify-center gap-3"
-          >
-            {copy.done}
-            <span className="tabular-nums opacity-70">{left}</span>
-          </button>
+          <p role={failed ? 'alert' : undefined} className={`self-start text-[1.5rem] leading-[1.25] font-medium ${failed ? 'px-5 py-4 rounded-2xl bg-white text-negative' : ''}`}>
+            {failed ? copy.printFailed : session.prints ? copy.printing : ''}
+          </p>
+          <PushButton tone="main" onClick={onReset} className="self-end">
+            {more ? copy.more : copy.done}
+            <span className="tabular-nums opacity-60">{left}</span>
+          </PushButton>
         </div>
       </div>
-    </div>
+    </Screen>
   );
-};
+}

@@ -5,13 +5,17 @@ export type FrameCategory = 'strip' | '4r' | 'a4' | 'square';
 /** Filter id from src/lib/booth/filters.ts or an owner filter. */
 export type PhotoFilter = string;
 
+/** A sticker on one photo. */
 export interface StickerItem {
   id: string;
-  emojiOrUrl: string;
-  x: number;          // Position (0-100% or px)
-  y: number;          // Position (0-100% or px)
-  scale: number;      // Scale multiplier (e.g. 1.0)
-  rotation: number;   // Rotation in degrees (0-360)
+  /** An emoji, or one of the labels in lib/booth/stickers.ts. */
+  content: string;
+  /** The middle, in percent of the photo. */
+  x: number;
+  y: number;
+  scale: number;
+  /** Degrees. */
+  rotation: number;
 }
 
 export interface FrameSlot {
@@ -20,7 +24,6 @@ export interface FrameSlot {
   y: number;
   width: number;      // Width percentage (0-100%)
   height: number;
-  rotation?: number;
   aspectRatio: number; // e.g. 4/3 or 1/1
 }
 
@@ -47,12 +50,10 @@ export interface StripFooter {
   date: string;
 }
 
+/** What a guest chose for one window of the frame. */
 export interface SlotAdjustment {
   slotId: string;
   photoIndex: number;
-  zoom?: number;       // 1.0 to 3.0 (default 1.0)
-  panX?: number;       // -100 to +100 px (default 0)
-  panY?: number;       // -100 to +100 px (default 0)
   filter: PhotoFilter;
   stickers?: StickerItem[];
 }

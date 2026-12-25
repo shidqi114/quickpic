@@ -12,6 +12,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-25',
+    title: { en: 'A new look for the photobox', id: 'Tampilan baru photobox' },
+    body: {
+      en: 'Every screen your guests see is new, and while they pose all their photos are in view at once, up to 12. Photoboxes without a chosen style now start with Photo strip. The price is one choice in the photobox settings: Free, General price, Own price or Typed by staff. If staff mistype a price, correct it on the Income page. A screen nobody touches for five minutes goes back to the start.',
+      id: 'Semua layar yang dilihat tamu kini baru, dan saat berpose semua fotonya terlihat sekaligus, sampai 12. Photobox yang belum dipilihkan gaya kini memakai Strip foto. Harga menjadi satu pilihan di pengaturan photobox: Gratis, Harga umum, Harga sendiri, atau Diketik staf. Jika staf salah ketik harga, perbaiki di halaman Pemasukan. Layar yang tidak disentuh selama lima menit kembali ke awal.',
+    },
+  },
+  {
+    date: '2026-12-25',
     title: { en: 'General price and cash', id: 'Harga umum dan tunai' },
     body: {
       en: 'Set one general price on the Photobox page and tick the photoboxes that use it. A photobox can also leave the price to staff: they type their PIN and what the guest paid, and Income counts it as cash. For a free session, staff can type a price later from Sessions. A reprint now costs the photobox’s extra print price for each print.',

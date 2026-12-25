@@ -9,14 +9,14 @@ import { ui } from './ui';
 export function PageHeader({ title, back, children }: { title: string; back?: string; children?: React.ReactNode }) {
   const { t } = useDashT();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-paper-line">
-      <div className="flex items-center gap-4 min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 pb-7">
+      <div className="flex items-center gap-2 min-w-0">
         {back !== undefined && (
-          <DashLink href={dashboardHref(back)} aria-label={t('photobox.back')} className={ui.icon}>
-            <ArrowLeft className="w-4 h-4" />
+          <DashLink href={dashboardHref(back)} aria-label={t('photobox.back')} className={`${ui.icon} -ml-2`}>
+            <ArrowLeft className="w-6 h-6" />
           </DashLink>
         )}
-        <h1 className="text-[clamp(26px,2.6vw,36px)] leading-none font-semibold tracking-[-0.02em] min-w-0 break-words">{title}</h1>
+        <h1 className="poster text-[clamp(38px,4vw,52px)] min-w-0 break-words">{title}</h1>
       </div>
       {children}
     </div>

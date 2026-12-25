@@ -14,17 +14,17 @@ describe('Session timeout defaults', () => {
       [0, 1, 0]
     );
     assert.equal(out.s1.filter, 'none');
-    assert.equal(out.s1.zoom, 1);
   });
 
   it('keeps picks the guest made and repairs ones pointing at empty shots', () => {
+    const stickers = [{ id: 'k1', content: 'BFF', x: 50, y: 50, scale: 1, rotation: 0 }];
     const out = fillSlotDefaults(['s1', 's2'], ['a', null, 'c'], {
-      s1: { slotId: 's1', photoIndex: 2, filter: 'bw', zoom: 1.5 },
+      s1: { slotId: 's1', photoIndex: 2, filter: 'bw', stickers },
       s2: { slotId: 's2', photoIndex: 1, filter: 'warm' },
     });
     assert.equal(out.s1.photoIndex, 2);
     assert.equal(out.s1.filter, 'bw');
-    assert.equal(out.s1.zoom, 1.5);
+    assert.equal(out.s1.stickers, stickers);
     assert.equal(out.s2.photoIndex, 2);
     assert.equal(out.s2.filter, 'warm');
   });

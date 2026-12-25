@@ -1,7 +1,7 @@
 // Records that grow with every guest: sessions, payments and Bypasses.
 import { localStore, ownerStore, type Where } from '@/lib/cloud';
 import type { BypassEntry } from '@/lib/booth/bypass';
-import type { Transaction } from '@/lib/booth/transaction';
+import { correctPrice, type Transaction } from '@/lib/booth/transaction';
 import { isExpired } from '@/lib/guestGallery';
 import { getLocalSessions, type SavedSession } from '@/lib/sessions';
 
@@ -93,6 +93,13 @@ export async function listUserSales(ownerId: string, userId: string): Promise<Ro
   const mine: Where[] = [...ownedBy(ownerId), ['staffId', userId]];
   const cloud = await ownerStore().list<Transaction>('transactions', mine);
   return merge(await localStore().list<Transaction>('transactions', mine), cloud).sort((a, b) => b.at - a.at);
+}
+
+/** Puts a price right that a User typed, and answers the sale as it is now. */
+export async function saveCorrection<T extends Row<Transaction>>(sale: T, amount: number, by: string): Promise<T> {
+  const change = correctPrice(sale, amount, by);
+  await ownerStore().set(`transactions/${sale.id}`, change, { merge: true });
+  return { ...sale, ...change };
 }
 
 export async function listBypassLog(ownerId: string, since = 0): Promise<Row<BypassEntry>[]> {

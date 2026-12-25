@@ -6,7 +6,7 @@ import { DataTable, ExcelButton, type Column } from '@/components/dashboard/Data
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { RangePicker } from '@/components/dashboard/RangePicker';
 import { Stats } from '@/components/dashboard/Stats';
-import { Ready, ui } from '@/components/dashboard/ui';
+import { Part, Ready, ui } from '@/components/dashboard/ui';
 import type { BypassEntry } from '@/lib/booth/bypass';
 import { rupiah } from '@/lib/booth/pricing';
 import { listBooths } from '@/lib/dashboard/boothRepo';
@@ -67,7 +67,7 @@ export default function BypassPage() {
       <PageHeader title={t('nav.bypass')}>
         <ExcelButton file={`bypass-${[from, to].filter(Boolean).join('_') || 'all'}`} sheet={t('nav.bypass')} columns={entryColumns} rows={shown} />
       </PageHeader>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 py-5 border-b border-paper-line">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-7">
         <RangePicker value={range} onChange={setRange} />
         <select value={boothId} onChange={(e) => setBoothId(e.target.value)} className={ui.tool} aria-label={t('gallery.booth')}>
           <option value="">{t('gallery.allBooths')}</option>
@@ -81,7 +81,7 @@ export default function BypassPage() {
       <Ready of={log}>
         {() =>
           shown.length === 0 ? (
-            <p className={`mt-6 ${ui.note}`}>{t('bypass.none')}</p>
+            <p className={ui.note}>{t('bypass.none')}</p>
           ) : (
             <>
               <Stats
@@ -90,9 +90,12 @@ export default function BypassPage() {
                   { label: t('bypass.totalAmount'), value: rupiah(shown.reduce((n, e) => n + e.amount, 0)) },
                 ]}
               />
-              <h2 className={`mt-8 ${ui.heading}`}>{t('bypass.byStaff')}</h2>
-              <DataTable className="mt-2 max-w-xl" columns={userColumns} rows={totalsByUser(shown)} rowKey={(u) => u.by} />
-              <DataTable className="mt-8" columns={entryColumns} rows={shown} rowKey={(e) => e.id} />
+              <Part title={t('bypass.byStaff')}>
+                <DataTable className="max-w-xl" columns={userColumns} rows={totalsByUser(shown)} rowKey={(u) => u.by} />
+              </Part>
+              <Part title={t('bypass.all')}>
+                <DataTable columns={entryColumns} rows={shown} rowKey={(e) => e.id} />
+              </Part>
             </>
           )
         }

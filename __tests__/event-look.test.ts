@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { framesFor, templateConfig, type EventLook } from '../src/lib/booth/eventLook.ts';
+import { changedTemplate, framesFor, templateConfig, type EventLook } from '../src/lib/booth/eventLook.ts';
 import { stampFields, toConfig } from '../src/lib/booth/settings.ts';
 
 const ev = {
@@ -53,6 +53,15 @@ test('taking the template off clears the look and keeps the mode', () => {
   assert.equal(c.eventTitle, '');
   assert.equal(c.backgroundUrl, '');
   assert.equal(c.mode, 'regular');
+});
+
+test('a changed template keeps the price chosen on the booth itself', () => {
+  const wedding = { id: 'ev-3', name: 'Wedding' };
+  const renamed = { ...wedding, name: 'Ana & Budi' };
+  assert.equal(changedTemplate({ mode: 'event' }, wedding, renamed).mode, 'event');
+  assert.equal(changedTemplate({ mode: 'regular' }, wedding, renamed).mode, undefined);
+  assert.equal(changedTemplate({ mode: 'regular' }, wedding, renamed).eventTitle, 'Ana & Budi');
+  assert.equal(changedTemplate({ mode: 'event' }, wedding, { ...renamed, operatingMode: 'regular' }).mode, 'regular');
 });
 
 test('framesFor keeps chosen frames, or all when none match', () => {

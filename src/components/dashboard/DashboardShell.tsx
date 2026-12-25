@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3,
@@ -67,7 +67,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return (
       <>
         <title>QuickPic</title>
-        {user === null ? <SignInForm onSignedIn={setUser} /> : <main className="min-h-screen" />}
+        {user === null ? <SignInForm onSignedIn={setUser} /> : <main className="min-h-dvh" />}
       </>
     );
   return (
@@ -103,6 +103,12 @@ function Shell({ user, signOut, children }: { user: UserProfile; signOut: () => 
     if (misplaced) router.replace(dashboardHref(first));
   }, [misplaced, first, router]);
 
+  // On a low screen the menu scrolls, and the page it is on stays in sight.
+  const current = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: 'nearest' });
+  }, [active, menu, items]);
+
   const title = <title>{active ? `${t(`nav.${active}`)} · QuickPic` : 'QuickPic'}</title>;
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -111,7 +117,7 @@ function Shell({ user, signOut, children }: { user: UserProfile; signOut: () => 
   if (!role || (role === 'custom' && !pages?.length)) {
     const waiting = role === 'custom' && roles.data === undefined;
     return (
-      <main className="min-h-screen grid place-items-center px-5">
+      <main className="min-h-dvh grid place-items-center px-5">
         {title}
         <div className="grid gap-4 max-w-sm justify-items-start">
           {!waiting ? <p className="text-[18px]">{t('auth.noAccess')}</p> : roles.error ? <LoadError of={roles} /> : <Loading />}
@@ -133,40 +139,41 @@ function Shell({ user, signOut, children }: { user: UserProfile; signOut: () => 
       {pathname === VENUE_SCREEN ? (
         page
       ) : (
-        <div className="min-h-screen md:h-screen md:overflow-hidden md:grid md:grid-cols-[200px_1fr] lg:grid-cols-[232px_1fr]">
-          <header className="md:hidden sticky top-0 z-20 h-14 px-5 flex items-center justify-between bg-paper border-b border-paper-line">
-            <p className="text-[20px] font-semibold tracking-[-0.01em]">QuickPic</p>
-            <button type="button" onClick={() => setMenu(true)} aria-label={t('common.menu')} aria-expanded={menu} className={`${ui.icon} -mr-1`}>
-              <Menu className="w-5 h-5" />
+        <div className="min-h-dvh md:h-dvh md:overflow-hidden md:grid md:grid-cols-[var(--menu)_1fr] [--menu:200px] lg:[--menu:232px]">
+          <header className="md:hidden sticky top-0 z-20 h-14 px-5 flex items-center justify-between bg-accent text-white">
+            <Brand />
+            <button type="button" onClick={() => setMenu(true)} aria-label={t('common.menu')} aria-expanded={menu} className={`${onBlue} -mr-2`}>
+              <Menu className="w-6 h-6" />
             </button>
           </header>
           <aside
             onKeyDown={(e) => {
               if (e.key === 'Escape') setMenu(false);
             }}
-            className={`${menu ? 'fixed inset-0 z-30 flex' : 'hidden'} md:static md:z-auto md:flex flex-col md:h-screen min-h-0 bg-paper md:border-r border-paper-line`}
+            className={`${menu ? 'fixed inset-0 z-30 flex' : 'hidden'} md:static md:z-auto md:flex flex-col md:h-dvh min-h-0 bg-accent text-white [scrollbar-color:rgb(255_255_255/0.4)_transparent]`}
           >
-            <div className="h-14 md:h-auto px-5 md:px-6 md:pt-7 md:pb-6 shrink-0 flex items-center justify-between">
-              <p className="text-[20px] font-semibold tracking-[-0.01em]">QuickPic</p>
-              <button type="button" onClick={() => setMenu(false)} aria-label={t('common.close')} className={`${ui.icon} -mr-1 md:hidden`}>
-                <X className="w-5 h-5" />
+            <div className="h-14 md:h-auto px-5 md:px-6 md:pt-5 md:pb-4 shrink-0 flex items-center justify-between">
+              <Brand />
+              <button type="button" onClick={() => setMenu(false)} aria-label={t('common.close')} className={`${onBlue} -mr-2 md:hidden`}>
+                <X className="w-6 h-6" />
               </button>
             </div>
-            <nav className="flex flex-col gap-1 px-3 overflow-y-auto min-h-0 overscroll-contain flex-1">
+            <nav className="flex flex-col px-3 overflow-y-auto min-h-0 overscroll-contain flex-1">
               {items.map(({ key, path, group }, i) => {
                 const Icon = ICONS[key];
                 const on = key === active;
-                const heading = group !== items[i - 1]?.group && (group === 'finance' || group === 'ops' || group === 'setup');
+                const starts = i > 0 && group !== items[i - 1].group;
                 return (
                   <React.Fragment key={key}>
-                    {heading && <p className="px-3 pt-5 pb-1 text-[13px] uppercase tracking-wide text-muted">{t(`nav.group.${group}`)}</p>}
+                    {starts && <p className="px-3 pt-3 pb-1 text-[13px] leading-4 text-white/80">{group === 'finance' || group === 'ops' || group === 'setup' ? t(`nav.group.${group}`) : null}</p>}
                     <DashLink
                       href={dashboardHref(path)}
+                      ref={on ? current : undefined}
                       aria-current={on ? 'page' : undefined}
                       onClick={() => setMenu(false)}
-                      className={`h-11 px-3 shrink-0 rounded inline-flex items-center gap-3 text-[16px] whitespace-nowrap ${on ? 'bg-ink text-paper' : 'text-ink hover:bg-paper-surface'}`}
+                      className={`h-11 md:h-9 px-3 shrink-0 rounded-xl flex items-center gap-3 text-[17px] md:text-[15px] font-medium whitespace-nowrap ${on ? 'bg-white text-ink' : 'hover:bg-white/15'}`}
                     >
-                      <Icon className="w-[18px] h-[18px] shrink-0" />
+                      <Icon className={`w-[18px] h-[18px] shrink-0 ${on ? 'text-accent' : ''}`} />
                       {t(`nav.${key}`)}
                     </DashLink>
                   </React.Fragment>
@@ -175,8 +182,8 @@ function Shell({ user, signOut, children }: { user: UserProfile; signOut: () => 
             </nav>
             <Account email={user.email} signOut={signOut} />
           </aside>
-          <main className="min-w-0 md:h-screen md:overflow-y-auto md:overscroll-contain">
-            <div className="max-w-7xl mx-auto px-5 md:px-6 lg:px-10 py-8">{page}</div>
+          <main className="min-w-0 md:h-dvh md:overflow-y-auto md:overscroll-contain">
+            <div className="max-w-7xl mx-auto px-5 md:px-6 lg:px-10 pt-7 pb-28">{page}</div>
           </main>
         </div>
       )}
@@ -184,35 +191,34 @@ function Shell({ user, signOut, children }: { user: UserProfile; signOut: () => 
   );
 }
 
+/** Icon buttons on the blue menu. */
+const onBlue = 'w-10 h-10 shrink-0 rounded-xl grid place-items-center cursor-pointer hover:bg-white/15';
+
+const Brand = () => <p className="poster text-[30px]">QuickPic</p>;
+
 function Account({ email, signOut }: { email: string; signOut: () => void }) {
   const { t, lang } = useDashT();
   return (
-    <div className="grid gap-3 px-6 py-6 shrink-0 border-t border-paper-line">
-      <p className="text-[14px] text-muted truncate" title={email}>
+    <div className="shrink-0 px-6 pt-3 pb-4 grid gap-1.5">
+      <p className="text-[13px] text-white/80 truncate" title={email}>
         {email}
       </p>
-      <div className="flex items-center gap-3">
-        <div className="flex rounded border border-paper-control overflow-hidden text-[14px]">
+      <div className="flex items-center justify-between">
+        <div className="p-0.5 rounded-lg bg-white/15 flex text-[13px] font-medium">
           {(['en', 'id'] as const).map((l) => (
             <button
               key={l}
               type="button"
               onClick={() => setOperatorLang(l)}
               aria-pressed={lang === l}
-              className={`h-9 w-11 uppercase cursor-pointer ${lang === l ? 'bg-ink text-paper' : 'hover:bg-paper-surface'}`}
+              className={`h-8 w-10 rounded-md uppercase cursor-pointer ${lang === l ? 'bg-white text-ink' : 'hover:bg-white/15'}`}
             >
               {l}
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={signOut}
-          aria-label={t('auth.signOut')}
-          title={t('auth.signOut')}
-          className="ml-auto w-9 h-9 rounded border border-paper-control grid place-items-center cursor-pointer hover:bg-paper-surface"
-        >
-          <LogOut className="w-4 h-4" />
+        <button type="button" onClick={signOut} aria-label={t('auth.signOut')} title={t('auth.signOut')} className={`${onBlue} -mr-2`}>
+          <LogOut className="w-[18px] h-[18px]" />
         </button>
       </div>
     </div>

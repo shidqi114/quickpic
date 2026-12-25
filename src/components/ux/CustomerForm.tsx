@@ -1,24 +1,49 @@
 'use client';
 
 import { useState } from 'react';
+import { PushButton, Screen } from '@/components/ui/kiosk';
 import { validateCustomer, type Customer } from '@/lib/booth/transaction';
 import type { WelcomeLanguage } from '@/types/photobooth';
+import { KeyPad, LetterKeys } from './KeyPad';
 
 const COPY: Record<WelcomeLanguage, { title: string; name: string; wa: string; waBad: string; next: string; back: string }> = {
-  en: { title: 'Your details', name: 'Name (optional)', wa: 'WhatsApp number', waBad: 'Enter a valid number', next: 'Continue', back: 'Back' },
+  en: { title: 'Your details', name: 'Name (optional)', wa: 'WhatsApp number', waBad: 'Enter a valid number', next: 'Next', back: 'Back' },
   id: { title: 'Data Anda', name: 'Nama (opsional)', wa: 'Nomor WhatsApp', waBad: 'Masukkan nomor yang valid', next: 'Lanjut', back: 'Kembali' },
 };
 
 /** Shown before payment when the booth collects customer details. */
-export function CustomerForm({ language, onSubmit, onBack }: { language: WelcomeLanguage; onSubmit: (c: Customer) => void; onBack: () => void }) {
+export function CustomerForm({ language, typed, onSubmit, onBack }: {
+  language: WelcomeLanguage;
+  /** What this guest typed before, when they come back from the payment. */
+  typed: Customer | null;
+  onSubmit: (c: Customer) => void;
+  onBack: () => void;
+}) {
   const copy = COPY[language];
-  const [name, setName] = useState('');
-  const [wa, setWa] = useState('');
+  const [at, setAt] = useState<'wa' | 'name'>('wa');
+  const [name, setName] = useState(typed?.name ?? '');
+  const [wa, setNumber] = useState(typed?.whatsapp ?? '');
   const [bad, setBad] = useState(false);
-  const field = 'h-[64px] px-4 rounded border border-stage-line bg-stage-2 text-stage-ink text-[24px] w-full';
+  const setWa = (value: string) => {
+    setNumber(value);
+    setBad(false);
+  };
+  const field = (id: typeof at, label: string, value: string, onChange: (v: string) => void) => (
+    <label className="grid gap-3 text-[1.4rem] font-medium">
+      {label}
+      <input
+        autoFocus={id === 'wa'}
+        value={value}
+        inputMode="none"
+        autoComplete="off"
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => setAt(id)}
+        className={`w-full h-20 px-6 rounded-2xl bg-white text-ink text-[2rem] font-semibold outline-0 ${at === id ? 'outline-[0.3rem] outline-accent' : ''}`}
+      />
+    </label>
+  );
   return (
     <form
-      className="fixed inset-0 z-50 bg-stage text-stage-ink font-display grid place-items-center px-6"
       onSubmit={(e) => {
         e.preventDefault();
         const r = validateCustomer(name, wa);
@@ -26,36 +51,31 @@ export function CustomerForm({ language, onSubmit, onBack }: { language: Welcome
         else setBad(true);
       }}
     >
-      <div className="grid gap-5 w-full max-w-[560px]">
-        <h1 className="text-[clamp(32px,3.4vw,56px)] font-semibold tracking-[-0.03em]">{copy.title}</h1>
-        <label className="grid gap-2 text-[18px] text-stage-muted">
-          {copy.name}
-          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" className={field} />
-        </label>
-        <label className="grid gap-2 text-[18px] text-stage-muted">
-          {copy.wa}
-          <input
-            autoFocus
-            value={wa}
-            inputMode="tel"
-            autoComplete="off"
-            onChange={(e) => {
-              setWa(e.target.value);
-              setBad(false);
-            }}
-            className={`${field} ${bad ? 'border-negative' : ''}`}
-          />
-          {bad && <span className="text-[16px] text-negative">{copy.waBad}</span>}
-        </label>
-        <div className="flex gap-3 justify-end pt-2">
-          <button type="button" onClick={onBack} className="h-[64px] px-8 rounded border border-stage-line text-[20px] font-medium cursor-pointer hover:bg-stage-2">
-            {copy.back}
-          </button>
-          <button type="submit" className="h-[64px] px-10 rounded bg-accent hover:bg-accent-press text-white text-[20px] font-medium cursor-pointer">
+      <Screen
+        title={copy.title}
+        back={<PushButton onClick={onBack}>{copy.back}</PushButton>}
+        next={
+          <PushButton type="submit" tone="main">
             {copy.next}
-          </button>
+          </PushButton>
+        }
+      >
+        <div className="h-full grid gap-10 landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] portrait:content-center items-center">
+          <div className="grid gap-7">
+            {field('wa', copy.wa, wa, setWa)}
+            {bad && (
+              <p role="alert" className="-mt-3 text-[1.4rem]">
+                {copy.waBad}
+              </p>
+            )}
+            {field('name', copy.name, name, setName)}
+          </div>
+          {/* A tap on a key must not take the cursor out of the field. */}
+          <div className="grid justify-items-center" onPointerDown={(e) => e.preventDefault()}>
+            {at === 'wa' ? <KeyPad left="+" onPress={(k) => setWa(k === 'del' ? wa.slice(0, -1) : wa + k)} /> : <LetterKeys value={name} onChange={setName} caps="words" />}
+          </div>
         </div>
-      </div>
+      </Screen>
     </form>
   );
 }

@@ -42,8 +42,10 @@ export function todayStats(sessions: SessionLike[], booths: BoothLike[], now: nu
   };
 }
 
+export type LocationStat = TodayStats & { location: string };
+
 /** Today's numbers per location, none when no booth has one. Booths without a location come last, under ''. */
-export function locationStats(sessions: SessionLike[], booths: BoothLike[], now: number): Array<TodayStats & { location: string }> {
+export function locationStats(sessions: SessionLike[], booths: BoothLike[], now: number): LocationStat[] {
   const places = boothLocations(booths);
   if (!places.length) return [];
   const place = locationByBooth(booths);

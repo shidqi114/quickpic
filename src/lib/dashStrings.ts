@@ -82,7 +82,6 @@ const TEXT = {
   'home.income': ['Income today', 'Pemasukan hari ini'],
   'home.attention': ['Needs attention', 'Perlu dicek'],
   'home.first': ['Add your first photobox', 'Tambah photobox pertama'],
-  'home.none': ['No sessions yet.', 'Belum ada sesi.'],
 
   // Gallery
   'gallery.date': ['Date', 'Tanggal'],
@@ -132,7 +131,6 @@ const TEXT = {
   'photobox.colPrice': ['Price', 'Harga'],
   'photobox.colFrames': ['Frames', 'Frame'],
   'photobox.colStatus': ['Status', 'Status'],
-  'photobox.event': ['Event', 'Event'],
   'photobox.allFrames': ['All', 'Semua'],
   'photobox.bundle': ['{n} prints {price}', '{n} cetak {price}'],
   'photobox.edit': ['Edit', 'Ubah'],
@@ -142,8 +140,6 @@ const TEXT = {
   'photobox.sales': ['Sales', 'Penjualan'],
   'photobox.look': ['Look', 'Tampilan'],
   'photobox.device': ['Device', 'Perangkat'],
-  'photobox.cancelChanges': ['Cancel', 'Batal'],
-  'photobox.saveChanges': ['Save changes', 'Simpan perubahan'],
   'photobox.fromEvent': ['Look comes from {name}.', 'Tampilan dari {name}.'],
   'photobox.only': ['Only selected', 'Hanya yang dipilih'],
   'photobox.every': ['All', 'Semua'],
@@ -156,11 +152,8 @@ const TEXT = {
   'photobox.background': ['Background', 'Latar'],
   'photobox.camera': ['Camera', 'Kamera'],
   'photobox.printer': ['Printer', 'Printer'],
-  'photobox.timers': ['Timers', 'Waktu'],
+  'photobox.session': ['Session', 'Sesi'],
   'photobox.style': ['Style', 'Gaya'],
-  'photobox.orientation': ['Orientation', 'Orientasi'],
-  'photobox.landscape': ['Landscape', 'Lanskap'],
-  'photobox.portrait': ['Portrait', 'Potret'],
   'photobox.flow': ['Flow', 'Alur'],
   'photobox.frameFirst': ['Frame first', 'Frame dulu'],
   'photobox.photoFirst': ['Photo first', 'Foto dulu'],
@@ -231,6 +224,7 @@ const TEXT = {
   'booth.modelBundle': ['Session bundles', 'Bundle sesi'],
   'booth.modelCategory': ['Frame categories', 'Kategori frame'],
   'booth.zeroOff': ['0 turns an option off.', '0 berarti tidak ada.'],
+  'price.free': ['Free', 'Gratis'],
   'price.general': ['General price', 'Harga umum'],
   'price.own': ['Own price', 'Harga sendiri'],
   'price.staff': ['Typed by staff', 'Diketik staf'],
@@ -239,6 +233,7 @@ const TEXT = {
 
   // Templates
   'event.title': ['Templates', 'Template'],
+  'event.manage': ['Manage', 'Kelola'],
   'event.add': ['New template', 'Template baru'],
   'event.none': ['No templates yet.', 'Belum ada template.'],
   'event.name': ['Name', 'Nama'],
@@ -346,14 +341,13 @@ const TEXT = {
   'fin.extraIncome': ['Extra print income', 'Pemasukan cetak tambahan'],
   'fin.average': ['Average per transaction', 'Rata-rata per transaksi'],
   'fin.transactions': ['Transactions', 'Transaksi'],
-  'fin.breakdown': ['Income by location', 'Pemasukan per lokasi'],
+  'fin.breakdown': ['Income by photobox', 'Pemasukan per photobox'],
   'fin.trend': ['Daily trend', 'Tren harian'],
   'fin.chart': ['Chart', 'Grafik'],
   'fin.table': ['Table', 'Tabel'],
   'fin.day': ['Day', 'Hari'],
   'fin.none': ['No transactions in this range.', 'Belum ada transaksi pada rentang ini.'],
   'fin.download': ['Download Excel', 'Unduh Excel'],
-  'fin.raw': ['Raw transactions', 'Data transaksi mentah'],
   'fin.id': ['ID', 'ID'],
   'fin.date': ['Date', 'Tanggal'],
   'fin.location': ['Location', 'Lokasi'],
@@ -371,6 +365,8 @@ const TEXT = {
   'fin.voucherM': ['Voucher', 'Voucher'],
   'fin.bypassM': ['Bypass', 'Bypass'],
   'fin.reprint': ['reprint', 'cetak ulang'],
+  'fin.correct': ['Correct price', 'Perbaiki harga'],
+  'fin.typed': ['First typed', 'Diketik awal'],
   'fin.trendMonth': ['Monthly trend', 'Tren bulanan'],
   'fin.month': ['Month', 'Bulan'],
 
@@ -390,6 +386,7 @@ const TEXT = {
   'bypass.from': ['From', 'Dari'],
   'bypass.to': ['To', 'Sampai'],
   'bypass.count': ['Sessions', 'Sesi'],
+  'bypass.all': ['All bypasses', 'Semua bypass'],
 
   // Sharing
   'sharing.gallery': ['Guest gallery', 'Galeri tamu'],
@@ -405,11 +402,8 @@ const TEXT = {
   'sharing.consentText': ['Question on the photobox before the result', 'Pertanyaan di photobox sebelum hasil'],
   'sharing.consentDefault': ['May we feature your photo on our Instagram and on the venue screen?', 'Boleh kami tampilkan foto Anda di Instagram kami dan di layar venue?'],
   'sharing.reset': ['Default look', 'Tampilan bawaan'],
-  'sharing.save': ['Save strip', 'Simpan strip'],
-  'sharing.share': ['Share link', 'Bagikan tautan'],
   'sharing.askReview': ['Ask for a Google Maps review', 'Minta ulasan Google Maps'],
   'sharing.reviewUrl': ['Google Maps review link', 'Tautan ulasan Google Maps'],
-  'sharing.review': ['Review us on Google Maps', 'Beri ulasan di Google Maps'],
 
   // Link-in-Bio
   'bio.address': ['Page address', 'Alamat halaman'],

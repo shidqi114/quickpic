@@ -1,0 +1,41 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { secondsLeft } from './sessionClock';
+
+/** How long a screen without a session clock waits for a touch. A guest may need this long to pay on their phone. */
+export const WAIT_SECONDS = 300;
+/** The end of the wait is shown, so nobody is surprised. */
+const SHOWN_SECONDS = 30;
+
+/** Calls `onLeft` when nobody touches the booth. Answers the seconds left once they are few. */
+export function useLeftAlone(watching: boolean, onLeft: () => void): number | null {
+  const [left, setLeft] = useState(WAIT_SECONDS);
+  const leave = useRef(onLeft);
+  useEffect(() => {
+    leave.current = onLeft;
+  });
+  useEffect(() => {
+    if (!watching) return;
+    let touched = Date.now();
+    const look = () => {
+      const now = secondsLeft(touched, WAIT_SECONDS);
+      setLeft(now);
+      if (now === 0) leave.current();
+    };
+    const touch = () => {
+      touched = Date.now();
+      look();
+    };
+    const id = setInterval(look, 1000);
+    window.addEventListener('pointerdown', touch, true);
+    window.addEventListener('keydown', touch, true);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('pointerdown', touch, true);
+      window.removeEventListener('keydown', touch, true);
+      setLeft(WAIT_SECONDS);
+    };
+  }, [watching]);
+  return watching && left <= SHOWN_SECONDS ? left : null;
+}

@@ -7,7 +7,7 @@ import { ExcelButton, type Column } from '@/components/dashboard/DataTable';
 import { Field, NumberField, SearchField, SelectField } from '@/components/dashboard/fields';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { Dialog, Ready, ui, useMore } from '@/components/dashboard/ui';
+import { Count, Dialog, Ready, Segments, ui, useMore } from '@/components/dashboard/ui';
 import { mergeFrames } from '@/lib/booth/customFrames';
 import { listFrames } from '@/lib/booth/frameRepo';
 import { rupiah } from '@/lib/booth/pricing';
@@ -109,18 +109,21 @@ export default function VouchersPage() {
       <Ready of={data}>
         {() => (
           <>
-            <div className="flex flex-wrap items-center gap-2 py-5">
-              {STATUSES.map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={tab === k}
-                  onClick={() => setTab(k)}
-                  className={`h-10 px-4 rounded text-[15px] cursor-pointer ${tab === k ? 'bg-ink text-paper font-medium' : 'border border-paper-control hover:bg-paper-surface'}`}
-                >
-                  {t(`voucher.s.${k}`)} <span className="tabular-nums opacity-70">{byStatus(k).length}</span>
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-3 pb-5">
+              <Segments
+                label={t('photobox.colStatus')}
+                value={tab}
+                options={STATUSES.map((id) => ({
+                  id,
+                  label: (
+                    <>
+                      {t(`voucher.s.${id}`)}
+                      <Count>{byStatus(id).length}</Count>
+                    </>
+                  ),
+                }))}
+                onChange={setTab}
+              />
               <SearchField size="tool" className="md:ml-auto" value={query} onChange={setQuery} />
               {places.length > 1 && (
                 <select value={place} onChange={(e) => setPlace(e.target.value)} aria-label={t('photobox.location')} className={ui.tool}>
@@ -137,9 +140,9 @@ export default function VouchersPage() {
             {shown.length === 0 ? (
               <p className={ui.note}>{t(all.length ? 'common.noMatch' : 'voucher.none')}</p>
             ) : (
-              <ul className="border-y border-paper-line divide-y divide-paper-line">
+              <ul className={`${ui.card} divide-y divide-paper-line`}>
                 {shown.map((v) => (
-                  <li key={v.code} className="py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <li key={v.code} className="pl-4 pr-2 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="flex-1 min-w-[200px]">
                       <p className="text-[16px] font-medium break-all">{v.code}</p>
                       <p className="text-[15px] text-muted">{[...new Set([discountText(v, t), v.description, frameName(v), placeOf(v)])].filter(Boolean).join(' · ')}</p>
@@ -148,8 +151,8 @@ export default function VouchersPage() {
                       <p>{v.maxUses ? `${v.usageCount}/${v.maxUses}` : t('voucher.used', { n: v.usageCount })}</p>
                       {v.validUntil && <p className="text-[14px] text-muted">{new Date(`${v.validUntil}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}</p>}
                     </div>
-                    <div className="flex gap-2">
-                      <button type="button" onClick={() => void save([{ ...v, isActive: !v.isActive }], false)} className={ui.ghost}>
+                    <div className="flex items-center">
+                      <button type="button" onClick={() => void save([{ ...v, isActive: !v.isActive }], false)} className={`${ui.ghost} mr-1`}>
                         {t(v.isActive ? 'voucher.turnOff' : 'voucher.turnOn')}
                       </button>
                       <button type="button" onClick={() => setForm(v)} aria-label={`${t('common.edit')} ${v.code}`} title={t('common.edit')} className={ui.icon}>

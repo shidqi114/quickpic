@@ -30,6 +30,65 @@
   --color-stage-2: #1b1b1b;
   --color-stage-3: #262626;
   --color-stage-line: #2e2e2e;
+  --color-accent-ink: #ffffff;
+
+  --animate-pop-in: pop-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+  --animate-tick: tick 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+  --animate-beacon: beacon 2.4s ease-out infinite;
+  --animate-print: print-out 9s linear forwards;
+  --animate-strip: strip-by 10s cubic-bezier(0.3, 1.2, 0.5, 1);
+
+  @keyframes pop-in {
+    from { opacity: 0; scale: 0.6; }
+  }
+  @keyframes tick {
+    from { opacity: 0; scale: 1.6; }
+  }
+  @keyframes beacon {
+    from { opacity: 0.55; scale: 1; }
+    70%, to { opacity: 0; scale: 1.45; }
+  }
+  /* The strip on the start screen: drops in, fills, drops out. */
+  @keyframes strip-by {
+    0% { translate: 0 -120vh; }
+    7%, 93% { translate: 0 0; }
+    100% { translate: 0 120vh; }
+  }
+  /* Out of the slot in small jerks, like paper pulled by rollers. */
+  @keyframes print-out {
+    0% { translate: 0 -100%; }
+    12%, 16% { translate: 0 -82%; }
+    30%, 34% { translate: 0 -62%; }
+    50%, 54% { translate: 0 -40%; }
+    72%, 76% { translate: 0 -18%; }
+    100% { translate: 0 0; }
+  }
+}
+
+/* Big, narrow and heavy: titles, countdowns and prices on the booth. */
+@utility poster {
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.95;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/* A booth button sinks when pressed, like one on a real machine. */
+@utility push {
+  border-radius: 1.25rem;
+  margin-bottom: 0.4rem;
+  box-shadow: 0 0.4rem 0 var(--edge);
+  cursor: pointer;
+  transition: translate 80ms ease-out, box-shadow 80ms ease-out;
+  &:active:not(:disabled) {
+    translate: 0 0.3rem;
+    box-shadow: 0 0.1rem 0 var(--edge);
+  }
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
 }
 
 @layer base {
@@ -44,6 +103,36 @@
   /* `clip` keeps sticky headers in place, where `hidden` would make the body scroll on its own. */
   body {
     overflow-x: clip;
+  }
+
+  /* Booth screens are sized in rem, and there a rem follows the screen: the same picture on a small, a 4K or an upright screen. */
+  html:has(main.kiosk) {
+    font-size: clamp(12px, 2.2vmin, 60px);
+  }
+
+  /* The screens in full colour: the same parts, on the accent. lib/booth/kioskColors.ts sets the --pop colours. */
+  .kiosk .pop {
+    --color-stage: var(--pop);
+    --color-stage-ink: var(--pop-ink);
+    --color-accent: var(--pop-button);
+    --color-accent-ink: var(--pop-button-ink);
+    --color-accent-press: var(--pop-button-press);
+  }
+
+  .kiosk,
+  .kiosk .pop {
+    --color-stage-2: color-mix(in srgb, var(--color-stage-ink) 5%, var(--color-stage));
+    --color-stage-3: color-mix(in srgb, var(--color-stage-ink) 11%, var(--color-stage));
+    --color-stage-line: color-mix(in srgb, var(--color-stage-ink) 18%, var(--color-stage));
+    --color-stage-muted: color-mix(in srgb, var(--color-stage-ink) 66%, var(--color-stage));
+  }
+
+  .kiosk {
+    scrollbar-color: var(--color-stage-line) transparent;
+  }
+
+  .kiosk img {
+    -webkit-user-drag: none;
   }
 
   /* The page behind an open dialog stays where it is. */
@@ -77,22 +166,9 @@
   animation: pin-shake 0.4s ease-in-out;
 }
 
-/* Processing line loader */
-@keyframes line-run {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(250%); }
-}
-
-.animate-line {
-  animation: line-run 1.2s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .animate-shake { animation: none; }
-  .animate-line { animation-duration: 3s; }
-}
-
-/* A per-screen background from the dashboard shows through the screen's own stage colour. */
-main[data-look='bg'] .bg-stage {
-  background-color: transparent;
+  .kiosk * {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

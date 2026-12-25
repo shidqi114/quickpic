@@ -32,6 +32,12 @@ export function templateConfig(event: EventLook | undefined): Partial<BoothConfi
   };
 }
 
+/** What a booth takes over once its template is changed. A price chosen on the booth itself stays, so it never turns free by surprise. */
+export function changedTemplate(booth: Pick<BoothConfig, 'mode'>, before: EventLook | undefined, after: EventLook): Partial<BoothConfig> {
+  const { mode, ...look } = templateConfig(after);
+  return booth.mode === templateConfig(before).mode ? { ...look, mode } : look;
+}
+
 /** Frames a guest may pick. Unknown ids are ignored; if none match, all frames stay. */
 export function framesFor<T extends { id: string }>(frames: T[], ids: string[]): T[] {
   if (!ids.length) return frames;

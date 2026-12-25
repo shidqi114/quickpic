@@ -3,7 +3,8 @@ const path = require('path');
 const fs = require('fs');
 const { spawn, execSync } = require('child_process');
 const crypto = require('crypto');
-const { parseAppUrl, trustedOrigins, isTrustedUrl, escapeHtml } = require('./policy');
+const { parseAppUrl, trustedOrigins, isTrustedUrl } = require('./policy');
+const { renderSetupPage } = require('./setup-page');
 
 // Prevent multiple instances
 const gotTheLock = app.requestSingleInstanceLock();
@@ -11,6 +12,8 @@ if (!gotTheLock) {
   app.quit();
   process.exit(0);
 }
+
+const DEFAULT_PRODUCTION_URL = 'https://quickpic-olive.vercel.app';
 
 let mainWindow = null;
 let daemonProcess = null;
@@ -287,179 +290,6 @@ async function startHardwareDaemon() {
   }
 }
 
-// Render connection setup page if no URL is set or site cannot be reached
-function renderSetupPage(errorText = null) {
-  const savedUrl = escapeHtml(getSavedAppUrl() || 'https://quickpic-olive.vercel.app');
-  const errorMessage = errorText ? escapeHtml(errorText) : null;
-  return `
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-      <meta charset="UTF-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>QuickPic Photobooth Setup</title>
-      <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-          background: #09090b;
-          color: #f4f4f5;
-          min-height: 100vh;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 24px;
-        }
-        .card {
-          background: #18181b;
-          border: 1px solid #27272a;
-          border-radius: 20px;
-          padding: 40px;
-          max-width: 520px;
-          width: 100%;
-          box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
-          text-align: center;
-        }
-        .logo {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 64px;
-          height: 64px;
-          background: linear-gradient(135deg, #ec4899, #8b5cf6);
-          border-radius: 16px;
-          margin-bottom: 24px;
-          box-shadow: 0 10px 25px -5px rgba(236,72,153,0.5);
-        }
-        .logo svg {
-          width: 32px;
-          height: 32px;
-          color: white;
-        }
-        h1 {
-          font-size: 24px;
-          font-weight: 800;
-          letter-spacing: -0.5px;
-          margin-bottom: 8px;
-        }
-        p {
-          color: #a1a1aa;
-          font-size: 14px;
-          line-height: 1.5;
-          margin-bottom: 24px;
-        }
-        .input-group {
-          margin-bottom: 20px;
-          text-align: left;
-        }
-        label {
-          display: block;
-          font-size: 12px;
-          font-weight: 600;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          color: #d4d4d8;
-          margin-bottom: 8px;
-        }
-        input {
-          width: 100%;
-          padding: 14px 16px;
-          background: #09090b;
-          border: 1px solid #3f3f46;
-          border-radius: 12px;
-          color: #fafafa;
-          font-size: 15px;
-          outline: none;
-          transition: border-color 0.2s;
-        }
-        input:focus {
-          border-color: #ec4899;
-        }
-        .error {
-          background: rgba(244,63,94,0.1);
-          border: 1px solid rgba(244,63,94,0.3);
-          color: #fb7185;
-          border-radius: 10px;
-          padding: 10px 14px;
-          font-size: 13px;
-          margin-bottom: 18px;
-          text-align: left;
-        }
-        button {
-          width: 100%;
-          padding: 14px;
-          background: linear-gradient(135deg, #ec4899, #db2777);
-          color: white;
-          border: none;
-          border-radius: 12px;
-          font-size: 15px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: opacity 0.2s, transform 0.1s;
-        }
-        button:hover { opacity: 0.95; }
-        button:active { transform: scale(0.99); }
-        .hint {
-          font-size: 12px;
-          color: #71717a;
-          margin-top: 16px;
-        }
-      </style>
-    </head>
-    <body>
-      <div class="card">
-        <div class="logo">
-          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-        </div>
-        <h1>QuickPic Photobooth</h1>
-        <p>Connect this desktop kiosk to your QuickPic production site to start capturing photos.</p>
-        
-        ${errorMessage ? `<div class="error">${errorMessage}</div>` : ''}
-
-        <div class="input-group">
-          <label>QuickPic Vercel / Web URL</label>
-          <input id="urlInput" type="text" placeholder="https://quickpic-olive.vercel.app" value="${savedUrl}" />
-        </div>
-
-        <button id="connectBtn" onclick="handleConnect()">Launch Photobooth</button>
-
-        <p class="hint">The Canon DSLR and printer service starts with the app on port 8000.</p>
-      </div>
-
-      <script>
-        async function handleConnect() {
-          const input = document.getElementById('urlInput');
-          const btn = document.getElementById('connectBtn');
-          const rawUrl = input.value.trim();
-          if (!rawUrl) {
-            alert('Please enter your QuickPic Vercel or website URL.');
-            return;
-          }
-          btn.innerText = 'Connecting...';
-          btn.disabled = true;
-          if (window.electronAPI && window.electronAPI.saveAppUrl) {
-            const saved = await window.electronAPI.saveAppUrl(rawUrl);
-            if (!saved) {
-              btn.innerText = 'Launch Photobooth';
-              btn.disabled = false;
-              alert('Use an https address.');
-            }
-          }
-        }
-        // A kiosk that lost its connection keeps trying.
-        if (${errorMessage ? 'true' : 'false'} && window.electronAPI && window.electronAPI.retryLoad) setInterval(() => window.electronAPI.retryLoad(), 15000);
-        document.getElementById('urlInput').addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') handleConnect();
-        });
-      </script>
-    </body>
-    </html>
-  `;
-}
-
 // The kiosk lives at /booth; a bare origin (dev server or saved URL) opens it there.
 function boothUrl(url) {
   try {
@@ -471,10 +301,11 @@ function boothUrl(url) {
   }
 }
 
-function showSetup(errorText) {
+function showSetup(problem) {
   if (!mainWindow) return;
   setupPageShown = true;
-  mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderSetupPage(errorText))}`);
+  const page = renderSetupPage({ url: getSavedAppUrl() || DEFAULT_PRODUCTION_URL, problem });
+  mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
 }
 
 async function loadPhotobooth() {
@@ -489,8 +320,7 @@ async function loadPhotobooth() {
     return;
   }
 
-  // 2. Default to production Vercel URL
-  const DEFAULT_PRODUCTION_URL = 'https://quickpic-olive.vercel.app';
+  // 2. The website
   const targetUrl = boothUrl(parseAppUrl(process.env.APP_URL || '') || getSavedAppUrl() || DEFAULT_PRODUCTION_URL);
   currentOrigins = trustedOrigins(targetUrl, app.isPackaged);
   setupPageShown = false;
@@ -498,7 +328,7 @@ async function loadPhotobooth() {
   console.log(`[Electron] Loading photobooth at ${targetUrl}`);
   mainWindow.loadURL(targetUrl).catch((err) => {
     console.warn(`[Electron] Failed to load ${targetUrl}:`, err);
-    showSetup(`Could not connect to ${targetUrl}. Check the internet connection or the address.`);
+    showSetup(`Can’t reach ${new URL(targetUrl).host}. Check the internet connection.`);
   });
 }
 
@@ -524,7 +354,7 @@ function createWindow() {
     minimizable: !KIOSK,
     fullscreenable: true,
     title: 'QuickPic Photobooth',
-    backgroundColor: '#09090b',
+    backgroundColor: '#1a4be0',
     show: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

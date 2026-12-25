@@ -29,7 +29,7 @@ _Avoid_: free session, skip payment
 The price list an owner sets once. Every booth sells at it, unless it has a price of its own or leaves the price to a user.
 
 **Cash**:
-What a guest paid a user, typed on the booth after the user's PIN. It is income, unlike a Bypass.
+What a guest paid a user, typed on the booth after the user's PIN. It is income, unlike a Bypass. The owner can correct a mistyped amount; the first one stays on record.
 _Avoid_: manual price
 
 **Strip**:

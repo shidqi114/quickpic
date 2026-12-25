@@ -71,7 +71,7 @@ export function RolesDialog({ team, data: { roles, users }, onClose }: { team: L
               type="button"
               onClick={() => r.id !== draft.id && void leave(() => setDraft(named(r)))}
               aria-pressed={r.id === draft.id}
-              className={`h-10 px-3 rounded text-left text-[15px] cursor-pointer inline-flex items-center gap-2 min-w-0 ${r.id === draft.id ? 'bg-ink text-paper' : 'hover:bg-paper-surface'}`}
+              className={`h-10 px-3 rounded-xl text-left text-[15px] cursor-pointer inline-flex items-center gap-2 min-w-0 ${r.id === draft.id ? 'bg-ink text-paper' : 'hover:bg-paper-surface'}`}
             >
               <span className="truncate flex-1">{label(r) || t('roles.new')}</span>
               {r.id === ADMIN && <Lock className="w-3.5 h-3.5 shrink-0" />}
@@ -80,7 +80,7 @@ export function RolesDialog({ team, data: { roles, users }, onClose }: { team: L
           <button
             type="button"
             onClick={() => void leave(() => setDraft({ id: newRoleId(), createdAt: 0, ...EMPTY }))}
-            className="h-10 px-3 rounded text-left text-[15px] cursor-pointer inline-flex items-center gap-2 text-muted hover:text-ink hover:bg-paper-surface"
+            className="h-10 px-3 rounded-xl text-left text-[15px] cursor-pointer inline-flex items-center gap-2 text-muted hover:text-ink hover:bg-paper-surface"
           >
             <Plus className="w-4 h-4" /> {t('roles.new')}
           </button>
@@ -98,7 +98,7 @@ export function RolesDialog({ team, data: { roles, users }, onClose }: { team: L
             onChange={(name) => setDraft({ ...draft, name })}
           />
           <fieldset disabled={locked}>
-            <legend className="text-[14px] text-muted">{t('roles.pages')}</legend>
+            <legend className="text-[14px] font-medium text-muted">{t('roles.pages')}</legend>
             <div className="grid sm:grid-cols-2 gap-x-6">
               {NAV.map(({ key }) => (
                 <Check

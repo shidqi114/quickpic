@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { ImagePlus, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
-import { useDash, useUnsaved } from '@/components/dashboard/DashContext';
+import { useDash } from '@/components/dashboard/DashContext';
 import { Field } from '@/components/dashboard/fields';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { Ready, ui } from '@/components/dashboard/ui';
+import { SaveBar } from '@/components/dashboard/SaveBar';
+import { Part, Ready, ui } from '@/components/dashboard/ui';
 import { deleteFilter, listFilters, saveFilter } from '@/lib/booth/filterRepo';
 import { BUILT_IN_FILTERS, filterName, NEUTRAL_PARAMS, PARAM_RANGE, paramsCss, type FilterParam, type OwnerFilter } from '@/lib/booth/filters';
 import { grainStyle } from '@/lib/booth/grain';
@@ -17,6 +18,7 @@ import { useDashT } from '@/lib/dashStrings';
 
 const SAMPLE_KEY = 'quickpic_filter_sample';
 const PARAMS = Object.keys(PARAM_RANGE) as FilterParam[];
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-x-4 gap-y-6';
 
 export default function FiltersPage() {
   const { t, lang } = useDashT();
@@ -90,14 +92,14 @@ export default function FiltersPage() {
           <Ready of={filters}>
             {(list) =>
               list.length === 0 ? (
-                <p className={`mt-6 ${ui.note}`}>{t('filter.none')}</p>
+                <p className={ui.note}>{t('filter.none')}</p>
               ) : (
-                <ul className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4">
+                <ul className={grid}>
                   {list.map((f) => (
-                    <li key={f.id} className="grid gap-3 p-3 rounded border border-paper-line">
-                      <Sample src={sample} css={f.css} grain={f.grain} className="aspect-[4/3]" />
-                      <div className="flex items-center gap-2 min-w-0">
-                        <p className="flex-1 min-w-0 text-[16px] font-medium truncate">{f.name}</p>
+                    <li key={f.id} className="grid gap-2">
+                      <Sample src={sample} css={f.css} grain={f.grain} />
+                      <div className="flex items-center min-w-0">
+                        <p className="flex-1 min-w-0 px-1 text-[16px] font-medium truncate">{f.name}</p>
                         <button type="button" onClick={() => setEditing(f)} aria-label={`${t('common.edit')} ${f.name}`} title={t('common.edit')} className={ui.icon}>
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -111,27 +113,26 @@ export default function FiltersPage() {
               )
             }
           </Ready>
-          <section className="mt-10 grid gap-4">
-            <h2 className={ui.heading}>{t('frame.presets')}</h2>
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
+          <Part title={t('frame.presets')}>
+            <ul className={grid}>
               {BUILT_IN_FILTERS.map((f) => (
                 <li key={f.id} className="grid gap-2">
-                  <Sample src={sample} css={f.css} className="aspect-[4/3]" />
-                  <p className="text-[15px]">{filterName(f, lang)}</p>
+                  <Sample src={sample} css={f.css} />
+                  <p className="px-1 text-[16px] font-medium">{filterName(f, lang)}</p>
                 </li>
               ))}
             </ul>
-          </section>
+          </Part>
         </>
       )}
     </>
   );
 }
 
-function Sample({ src, css, grain, className }: { src: string; css: string; grain?: number; className: string }) {
+function Sample({ src, css, grain }: { src: string; css: string; grain?: number }) {
   const overlay = grainStyle(grain);
   return (
-    <div className={`relative overflow-hidden rounded-sm bg-paper-surface ${className}`}>
+    <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-paper-surface">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="" style={{ filter: css }} className="w-full h-full object-cover" />
       {overlay && <div className="absolute inset-0" style={overlay} />}
@@ -141,15 +142,16 @@ function Sample({ src, css, grain, className }: { src: string; css: string; grai
 
 function FilterBuilder({ initial, sample, onSave, onCancel }: { initial: OwnerFilter; sample: string; onSave: (filter: OwnerFilter) => Promise<boolean>; onCancel: () => void }) {
   const { t } = useDashT();
+  const form = useId();
   const [name, setName] = useState(initial.name);
   const [params, setParams] = useState(initial.params);
   const [saving, setSaving] = useState(false);
   const css = paramsCss(params);
-  useUnsaved(name !== initial.name || params !== initial.params);
 
   return (
     <form
-      className="grid items-start gap-6 md:gap-8 md:grid-cols-2 max-w-5xl py-6"
+      id={form}
+      className="grid items-start gap-6 md:gap-8 md:grid-cols-2"
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);
@@ -157,10 +159,10 @@ function FilterBuilder({ initial, sample, onSave, onCancel }: { initial: OwnerFi
       }}
     >
       {/* Stays in view while the sliders below it move. */}
-      <div className="sticky top-14 md:top-6 z-10 -mx-5 md:mx-0 px-5 md:px-0 py-2 md:py-0 bg-paper">
-        <Sample src={sample} css={css} grain={params.grain} className="aspect-[4/3]" />
+      <div className="sticky top-14 md:top-7 z-10 -mx-5 md:mx-0 px-5 md:px-0 py-2 md:py-0 bg-paper">
+        <Sample src={sample} css={css} grain={params.grain} />
       </div>
-      <div className="grid gap-5 content-start">
+      <div className={`grid gap-5 content-start ${ui.card} p-5 md:p-7`}>
         <Field autoFocus required pattern=".*\S.*" maxLength={40} label={t('filter.name')} value={name} onChange={setName} />
         {PARAMS.map((k) => (
           <label key={k} className={ui.label}>
@@ -178,18 +180,11 @@ function FilterBuilder({ initial, sample, onSave, onCancel }: { initial: OwnerFi
             />
           </label>
         ))}
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={saving} className={ui.primary}>
-            {t('common.save')}
-          </button>
-          <button type="button" onClick={onCancel} className={ui.second}>
-            {t('common.cancel')}
-          </button>
-          <button type="button" onClick={() => setParams(NEUTRAL_PARAMS)} className="h-11 px-3 ml-auto text-[15px] text-muted cursor-pointer hover:text-ink inline-flex items-center gap-2">
-            <RotateCcw className="w-4 h-4" /> {t('filter.reset')}
-          </button>
-        </div>
+        <button type="button" onClick={() => setParams(NEUTRAL_PARAMS)} className={`${ui.ghost} justify-self-start`}>
+          <RotateCcw className="w-4 h-4" /> {t('filter.reset')}
+        </button>
       </div>
+      <SaveBar stay form={form} dirty={name !== initial.name || params !== initial.params} busy={saving} onCancel={onCancel} />
     </form>
   );
 }

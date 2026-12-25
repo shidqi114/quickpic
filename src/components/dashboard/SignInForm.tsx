@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { createAccount, sendPasswordReset, signInWithEmail } from '@/lib/account';
+import { FramePreview } from '@/components/ui/FramePreview';
+import { FRAME_TEMPLATES } from '@/lib/constants';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
 import { authProblem } from '@/lib/problem';
 import type { UserProfile } from '@/types/photobooth';
@@ -42,16 +44,16 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => voi
   };
 
   return (
-    <main className="min-h-screen grid place-items-center px-5">
+    <main className="min-h-dvh grid max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">
+      <Prints />
       <form
-        className="w-full max-w-sm grid gap-4"
+        className="w-full max-w-sm mx-auto px-5 py-10 lg:self-center grid content-start gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <p className="text-[18px] font-semibold tracking-[-0.01em]">QuickPic</p>
-        <h1 className="text-[32px] leading-none font-semibold tracking-[-0.02em]">{t(signUp ? 'auth.signUpTitle' : 'auth.title')}</h1>
+        <h1 className="poster text-[48px] pb-2">{t(signUp ? 'auth.signUpTitle' : 'auth.title')}</h1>
         <label className={ui.label}>
           {t('auth.email')}
           <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className={`${ui.input} h-12`} />
@@ -95,5 +97,27 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => voi
         </div>
       </form>
     </main>
+  );
+}
+
+/** The blue side of the page: the name, and prints waiting for photos. */
+function Prints() {
+  const print = (id: string, place: string) => {
+    const template = FRAME_TEMPLATES.find((f) => f.id === id)!;
+    return (
+      <div className={`absolute shadow-[0_18px_44px_rgb(0_0_0/0.35)] ${place}`}>
+        <FramePreview template={template} width="100%" />
+      </div>
+    );
+  };
+  return (
+    <div className="relative overflow-hidden bg-accent text-white h-44 lg:h-auto px-5 py-6 lg:p-12">
+      <p className="poster text-[52px] lg:text-[clamp(90px,11vw,190px)]">QuickPic</p>
+      <div aria-hidden>
+        {print('tpl-strip-3-classic', 'w-16 right-24 top-9 -rotate-6 lg:w-[14vw] lg:right-auto lg:left-[8%] lg:top-[38%]')}
+        {print('tpl-4r-grid-2x2', 'max-lg:hidden w-[20vw] left-[37%] top-[46%] rotate-3')}
+        {print('tpl-strip-4-neon', 'w-16 right-5 top-5 rotate-6 lg:w-[12vw] lg:right-[6%] lg:top-[32%]')}
+      </div>
+    </div>
   );
 }

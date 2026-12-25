@@ -1,22 +1,24 @@
 'use client';
 
 import React, { useId, useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 import type { FilterDef } from '@/lib/booth/filters';
 import { frameCategories } from '@/lib/booth/frames';
 import { templateConfig } from '@/lib/booth/eventLook';
-import { followPrices, needsPayment, type Prices } from '@/lib/booth/pricing';
-import { isDaemonAddress, MAX_PRICE, PRICE_FIELDS, toConfig, type BoothConfig, type BoothField } from '@/lib/booth/settings';
+import { followPrices, needsPayment, priceChoice, type PriceChoice, type Prices } from '@/lib/booth/pricing';
+import { isDaemonAddress, MAX_PRICE, MAX_SHOTS, PRICE_FIELDS, toConfig, type BoothConfig, type BoothField } from '@/lib/booth/settings';
 import { WELCOME_STYLES } from '@/lib/booth/welcomeStyles';
 import { updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
 import { EXPOSURE_KEYS, exposureLabel, optionsFor } from '@/lib/hardware/exposure';
 import { dashboardHref } from '@/lib/routes';
 import type { FrameTemplate, OutletEvent } from '@/types/photobooth';
-import { DashLink, useUnsaved } from './DashContext';
+import { DashLink } from './DashContext';
 import { ColorField, Field, ImageField, NumberField, PickSome, SegmentField, SelectField } from './fields';
 import { useFeedback } from './Feedback';
 import { PriceFields, usePriceText } from './PriceFields';
 import { SaveBar } from './SaveBar';
+import { StartPreview } from './StartPreview';
 import { Check, Section, Segments, ui } from './ui';
 
 /** The settings that hold a value of type T. */
@@ -25,7 +27,7 @@ type KeyOf<T> = { [K in BoothField]: T extends BoothConfig[K] ? K : never }[Boot
 const SCREENS = ['welcome', 'payment', 'frame', 'camera', 'pick', 'editor', 'result'] as const;
 
 /** One photobox's whole setup. Only what was changed is saved, so a setting changed on the booth meanwhile stays. */
-export function BoothEditor({ booth, general, locations, templates, frames, filters, onSaved, children }: {
+export function BoothEditor({ booth, general, locations, templates, frames, filters, onSaved, onTemplates }: {
   booth: BoothRow;
   /** The Owner's general price. */
   general: Prices;
@@ -35,16 +37,15 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
   frames: FrameTemplate[];
   filters: FilterDef[];
   onSaved: (booth: BoothRow) => void;
-  /** The template list, shown under the name. */
-  children: React.ReactNode;
+  /** Opens the list of templates. */
+  onTemplates: () => void;
 }) {
   const { t, lang } = useDashT();
   const { act } = useFeedback();
   const prices = usePriceText();
   const form = useId();
   const [edits, setEdits] = useState<Partial<BoothConfig>>({});
-  const [name, setName] = useState(booth.name);
-  const [location, setLocation] = useState(booth.location ?? '');
+  const [place, setPlace] = useState<{ name?: string; location?: string }>({});
   const [screen, setScreen] = useState<(typeof SCREENS)[number]>('welcome');
   const [saving, setSaving] = useState(false);
 
@@ -54,8 +55,8 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
   const draft: BoothConfig = { ...saved, ...(picked === undefined ? {} : templateConfig(templates.find((e) => e.id === picked))), ...own };
   const template = templates.find((e) => e.id === draft.activeEventId);
   const changed = (Object.keys(draft) as BoothField[]).filter((k) => JSON.stringify(draft[k]) !== JSON.stringify(saved[k]));
+  const { name = booth.name, location = booth.location ?? '' } = place;
   const dirty = changed.length > 0 || name.trim() !== booth.name || location.trim() !== (booth.location ?? '');
-  useUnsaved(dirty);
 
   const set = <K extends BoothField>(key: K, value: BoothConfig[K]) => setEdits((e) => ({ ...e, [key]: value }));
 
@@ -66,13 +67,24 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
       return id === saved.activeEventId ? kept : { ...kept, activeEventId: id };
     });
 
+  /** Free, or how guests pay. A free photobox still sells reprints, so it keeps the price list it had. */
+  const pickPrice = (choice: PriceChoice) => {
+    set('mode', choice === 'free' ? 'event' : 'regular');
+    if (choice !== 'free') pickList(choice);
+  };
+
   /** The general price is copied in. Any other choice goes back to the prices saved here, so a look at the general one changes nothing. */
-  const pickPrice = (priceFrom: BoothConfig['priceFrom']) => {
+  const pickList = (priceFrom: BoothConfig['priceFrom']) => {
     if (priceFrom === draft.priceFrom) return;
     setEdits((e) => {
       const kept = Object.fromEntries(Object.entries(e).filter(([k]) => ![...PRICE_FIELDS, 'bundlePrice'].includes(k)));
       return { ...kept, ...(priceFrom === 'general' ? followPrices(general, saved) : { priceFrom }) };
     });
+  };
+
+  const reset = () => {
+    setEdits({});
+    setPlace({});
   };
 
   const save = async (e: React.FormEvent) => {
@@ -81,11 +93,16 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
     await act(async () => {
       const config = Object.fromEntries(changed.map((k) => [k, draft[k]]));
       onSaved(await updateBooth(booth, { name: name.trim(), location: location.trim(), config }));
-      setEdits({});
+      reset();
     }, t('common.saved'));
     setSaving(false);
   };
 
+  const priceLists: Array<[BoothConfig['priceFrom'], string]> = [
+    ['general', t('price.general')],
+    ['own', t('price.own')],
+    ['staff', t('price.staff')],
+  ];
   const number = (key: KeyOf<number>, label: DashKey, min: number, max: number) => <NumberField label={t(label)} value={draft[key]} min={min} max={max} onChange={(n) => set(key, n)} />;
   const text = (key: KeyOf<string>, label: DashKey) => <Field label={t(label)} value={draft[key]} onChange={(v) => set(key, v)} />;
   const check = (key: KeyOf<boolean>, label: DashKey) => (
@@ -95,7 +112,7 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
   );
   const image = (key: KeyOf<string>, label: DashKey, kind: 'logo' | 'background') => <ImageField label={t(label)} value={draft[key]} kind={kind} onChange={(v) => set(key, v)} />;
   const color = (key: KeyOf<string>, label: DashKey, standard: string) => <ColorField label={t(label)} value={draft[key]} standard={standard} onChange={(v) => set(key, v)} />;
-  const choice = <K extends 'orientation' | 'flow' | 'language'>(key: K, label: DashKey, options: Array<[BoothConfig[K], string]>) => (
+  const choice = <K extends 'flow' | 'language'>(key: K, label: DashKey, options: Array<[BoothConfig[K], string]>) => (
     <SegmentField label={t(label)} value={draft[key]} options={options} onChange={(v) => set(key, v)} />
   );
   // An emptied text is saved as '', because saving never removes a key.
@@ -105,48 +122,37 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
   });
 
   return (
-    <div>
-      <section className="py-6 border-b border-paper-line">
-        <div className={ui.fields}>
-          <Field form={form} required pattern=".*\S.*" maxLength={60} label={t('photobox.name')} value={name} onChange={setName} />
-          <Field form={form} maxLength={80} list={`${form}-locations`} label={t('photobox.location')} value={location} onChange={setLocation} />
+    <>
+      <form id={form} onSubmit={(e) => void save(e)} className="grid gap-4">
+        <section className={`${ui.card} p-5 md:p-7 ${ui.fields}`}>
+          <Field required pattern=".*\S.*" maxLength={60} label={t('photobox.name')} value={name} onChange={(v) => setPlace({ ...place, name: v })} />
+          <Field maxLength={80} list={`${form}-locations`} label={t('photobox.location')} value={location} onChange={(v) => setPlace({ ...place, location: v })} />
           <datalist id={`${form}-locations`}>
             {locations.map((l) => (
               <option key={l} value={l} />
             ))}
           </datalist>
-          <SelectField label={t('booth.event')} value={template?.id ?? ''} onChange={pickTemplate}>
-            <option value="">{t('booth.noEvent')}</option>
-            {templates.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-          </SelectField>
-        </div>
-      </section>
+          <div className={ui.label}>
+            <span className="flex items-center justify-between gap-2">
+              <label htmlFor={`${form}-template`}>{t('booth.event')}</label>
+              <button type="button" onClick={onTemplates} className="inline-flex items-center gap-1.5 text-ink cursor-pointer hover:text-accent">
+                <SlidersHorizontal className="w-4 h-4" /> {t('event.manage')}
+              </button>
+            </span>
+            <select id={`${form}-template`} value={template?.id ?? ''} onChange={(e) => pickTemplate(e.target.value)} className={`${ui.input} w-full`}>
+              <option value="">{t('booth.noEvent')}</option>
+              {templates.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
 
-      {/* Templates have forms of their own, so the photobox's form starts after them and the name above belongs to it by id. */}
-      <section className="py-6 border-b border-paper-line">{children}</section>
-
-      <form id={form} onSubmit={(e) => void save(e)}>
         <Section title={t('photobox.sales')}>
-          {!template && (
-            <SelectField label={t('booth.mode')} value={draft.mode} onChange={(v) => set('mode', v)}>
-              <option value="event">{t('booth.modeEvent')}</option>
-              <option value="regular">{t('booth.modeRegular')}</option>
-            </SelectField>
-          )}
-          <SegmentField
-            label={t(needsPayment(draft.mode) ? 'photobox.colPrice' : 'booth.reprint')}
-            value={draft.priceFrom}
-            options={[
-              ['general', t('price.general')],
-              ['own', t('price.own')],
-              ['staff', t('price.staff')],
-            ]}
-            onChange={pickPrice}
-          />
+          <SegmentField label={t('photobox.colPrice')} value={priceChoice(draft)} options={[['free', t('price.free')], ...priceLists]} onChange={pickPrice} />
+          {!needsPayment(draft.mode) && <SegmentField label={t('booth.reprint')} value={draft.priceFrom} options={priceLists} onChange={pickList} />}
           {draft.priceFrom === 'general' && (
             <p className="col-span-full text-[16px]">
               {prices.list(draft)}{' '}
@@ -167,27 +173,21 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
           <PickSome label={t('photobox.filters')} items={filters.filter((f) => f.id !== 'none')} value={draft.filterIds} onChange={(ids) => set('filterIds', ids)} />
         </Section>
 
-        <Section title={t('photobox.look')}>
+        <Section title={t('photobox.look')} aside={<StartPreview config={draft} size={400} />}>
           <div className={`${ui.label} col-span-full`}>
             {t('photobox.style')}
-            <div role="group" aria-label={t('photobox.style')} className="text-ink grid gap-3 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
+            <div role="group" aria-label={t('photobox.style')} className="flex flex-wrap gap-3">
               {WELCOME_STYLES.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-pressed={draft.welcomeStyle === s.id}
-                  onClick={() => set('welcomeStyle', s.id)}
-                  className={`h-24 rounded border px-4 pb-3 text-left grid content-end text-[16px] font-medium cursor-pointer ${draft.welcomeStyle === s.id ? 'border-accent outline outline-accent' : 'border-paper-control hover:bg-paper-surface'}`}
-                >
-                  {s.label[lang]}
-                </button>
+                <div key={s.id} className="relative group grid gap-1.5 text-[15px] text-ink">
+                  <span className={`block rounded-2xl border-[3px] p-[3px] ${draft.welcomeStyle === s.id ? 'border-accent' : 'border-transparent group-hover:border-paper-control'}`}>
+                    <StartPreview config={{ ...draft, welcomeStyle: s.id }} size={176} />
+                  </span>
+                  <span className="pl-1.5">{s.label[lang]}</span>
+                  <button type="button" aria-label={s.label[lang]} aria-pressed={draft.welcomeStyle === s.id} onClick={() => set('welcomeStyle', s.id)} className="absolute inset-0 rounded-2xl cursor-pointer" />
+                </div>
               ))}
             </div>
           </div>
-          {choice('orientation', 'photobox.orientation', [
-            ['landscape', t('photobox.landscape')],
-            ['portrait', t('photobox.portrait')],
-          ])}
           {choice('flow', 'photobox.flow', [
             ['frame_first', t('photobox.frameFirst')],
             ['photo_first', t('photobox.photoFirst')],
@@ -261,13 +261,8 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
             {number('printCopies', 'booth.copies', 1, 10)}
             <Field label={t('booth.daemon')} value={draft.daemonUrl} problem={!isDaemonAddress(draft.daemonUrl) && t('booth.badAddress')} onChange={(v) => set('daemonUrl', v.trim())} />
           </Group>
-          <Group title={t('photobox.timers')}>
-            {draft.flow !== 'unlimited' && (
-              <>
-                {number('shotMax', 'booth.shotMax', 1, 12)}
-                {number('shotCount', 'booth.shotCount', 1, draft.shotMax || 12)}
-              </>
-            )}
+          <Group title={t('photobox.session')}>
+            {draft.flow !== 'unlimited' && number('shotCount', 'booth.shotCount', 1, MAX_SHOTS)}
             {number('countdownSeconds', 'booth.countdown', 1, 15)}
             {number('reviewSeconds', 'booth.review', 0, 15)}
             {number('sessionSeconds', 'booth.sessionTimer', 30, 900)}
@@ -276,16 +271,15 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
           </Group>
         </Section>
       </form>
-
-      <SaveBar form={form} back="/photobox" disabled={!dirty || saving} />
-    </div>
+      <SaveBar form={form} dirty={dirty} busy={saving} onCancel={reset} />
+    </>
   );
 }
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="col-span-full grid gap-3 pt-2">
-      <h3 className="text-[16px] font-semibold">{title}</h3>
+    <div className="col-span-full grid gap-4 pt-5 border-t border-paper-line">
+      <h3 className="text-[18px] font-semibold">{title}</h3>
       <div className={ui.fields}>{children}</div>
     </div>
   );

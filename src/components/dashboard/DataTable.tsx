@@ -12,6 +12,8 @@ import { ui, useMore } from './ui';
 export interface Column<T> extends SheetColumn<T> {
   /** Shown on the page instead of the plain value. */
   show?: (row: T) => React.ReactNode;
+  /** A second line under the value. In the file it has a column of its own. */
+  under?: (row: T) => string | undefined;
   fileOnly?: boolean;
 }
 
@@ -27,7 +29,7 @@ export function DataTable<T>({ columns, rows, rowKey, className = '' }: { column
   };
   return (
     <div className={className}>
-      <div className="overflow-x-auto">
+      <div className={`${ui.card} overflow-x-auto`}>
         <table className="w-full text-[15px] border-collapse">
           <thead>
             <tr>
@@ -42,8 +44,9 @@ export function DataTable<T>({ columns, rows, rowKey, className = '' }: { column
             {shown.map((row) => (
               <tr key={rowKey(row)} className={ui.row}>
                 {cols.map((c, i) => (
-                  <td key={c.header} className={`${ui.td} whitespace-nowrap ${side[i]}`}>
+                  <td key={c.header} className={`${ui.td} align-top whitespace-nowrap ${side[i]}`}>
                     {c.show ? c.show(row) : text(c, row)}
+                    {c.under?.(row) && <p className="text-[14px] text-muted">{c.under(row)}</p>}
                   </td>
                 ))}
               </tr>

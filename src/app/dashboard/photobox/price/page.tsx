@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useId, useState } from 'react';
-import { useDash, useUnsaved } from '@/components/dashboard/DashContext';
+import { useDash } from '@/components/dashboard/DashContext';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { PriceFields, usePriceText } from '@/components/dashboard/PriceFields';
@@ -56,7 +56,11 @@ function PriceForm({ prices, booths, categories, onSaved }: Setup & { onSaved: (
   const draft: Prices = { ...prices, ...edits };
   const ticked = (b: BoothRow) => ticks[b.id] ?? follows(b);
   const dirty = JSON.stringify(draft) !== JSON.stringify(prices) || booths.some((b) => ticked(b) !== follows(b));
-  useUnsaved(dirty);
+
+  const reset = () => {
+    setEdits({});
+    setTicks({});
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,22 +68,21 @@ function PriceForm({ prices, booths, categories, onSaved }: Setup & { onSaved: (
     await act(async () => {
       const followers = booths.filter(ticked).map((b) => b.id);
       onSaved({ prices: draft, booths: await saveGeneralPrices(ownerId, draft, booths, followers) });
-      setEdits({});
-      setTicks({});
+      reset();
     }, t('common.saved'));
     setSaving(false);
   };
 
   return (
-    <div>
-      <form id={form} onSubmit={(e) => void save(e)}>
+    <>
+      <form id={form} onSubmit={(e) => void save(e)} className="grid lg:grid-cols-[3fr_2fr] items-start gap-4">
         <Section title={t('photobox.colPrice')}>
           <PriceFields value={draft} categories={categories} onChange={(change) => setEdits((e) => ({ ...e, ...change }))} />
         </Section>
         {booths.length > 0 && (
-          <section className="py-6 max-w-2xl">
+          <section className={`${ui.card} p-5 md:p-7 grid gap-4`}>
             <h2 className={ui.heading}>{t('fin.booths')}</h2>
-            <ul className="mt-3 divide-y divide-paper-line border-y border-paper-line">
+            <ul className="divide-y divide-paper-line">
               {booths.length > 1 && (
                 <li>
                   <Check label={t('fin.allBooths')} checked={booths.every(ticked)} onChange={(on) => setTicks(Object.fromEntries(booths.map((b) => [b.id, on])))} />
@@ -95,7 +98,7 @@ function PriceForm({ prices, booths, categories, onSaved }: Setup & { onSaved: (
           </section>
         )}
       </form>
-      <SaveBar form={form} back="/photobox" disabled={!dirty || saving} />
-    </div>
+      <SaveBar form={form} dirty={dirty} busy={saving} onCancel={reset} />
+    </>
   );
 }

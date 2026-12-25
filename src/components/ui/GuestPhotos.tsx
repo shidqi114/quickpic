@@ -1,0 +1,119 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { Download, Share2 } from 'lucide-react';
+import { slideAt, type Slide } from '@/lib/guestGallery';
+import { profileUrl } from '@/lib/sharing';
+import type { WelcomeLanguage } from '@/types/photobooth';
+import { guestButton, guestDate, GuestHeader, GuestPage, type Look } from './guest';
+
+const COPY: Record<WelcomeLanguage, { save: string; saveAll: string; saving: string; share: string; copied: string; keptUntil: (day: string) => string; review: string }> = {
+  en: { save: 'Save', saveAll: 'Save all', saving: 'Saving…', share: 'Share', copied: 'Link copied', keptUntil: (d) => `Kept until ${d}.`, review: 'Review us on Google Maps' },
+  id: { save: 'Simpan', saveAll: 'Simpan semua', saving: 'Menyimpan…', share: 'Bagikan', copied: 'Tautan disalin', keptUntil: (d) => `Disimpan sampai ${d}.`, review: 'Beri ulasan di Google Maps' },
+};
+
+interface GuestPhotosProps {
+  look: Look | null;
+  language: WelcomeLanguage;
+  boothName?: string;
+  takenAt: number;
+  /** 0 when the photos stay. */
+  keptUntil: number;
+  slides: Slide[];
+  saving?: boolean;
+  copied?: boolean;
+  /** Saves the slides at these places. */
+  onSave: (which: number[]) => void;
+  onShare: () => void;
+}
+
+/** A guest's strip and photos, one at a time. The dashboard shows it too, as the preview of an Owner's look. */
+export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, slides, saving, copied, onSave, onShare }: GuestPhotosProps) {
+  const copy = COPY[language];
+  const track = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const total = slides.length;
+  const profiles = (['instagram', 'tiktok'] as const).flatMap((site) => {
+    const href = profileUrl(site, look?.[site]);
+    return href ? [{ href, name: site === 'instagram' ? 'Instagram' : 'TikTok' }] : [];
+  });
+  const media = (slide: Slide, className: string, eager: boolean) =>
+    slide.kind === 'video' ? (
+      <video src={slide.url} autoPlay={eager} loop muted playsInline className={className} />
+    ) : (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={slide.url} alt="" loading={eager ? 'eager' : 'lazy'} className={className} />
+    );
+
+  return (
+    <GuestPage look={look} className="max-w-md py-5 flex flex-col gap-4 select-none">
+      <GuestHeader look={look} boothName={boothName} when={guestDate(takenAt, language)} />
+
+      <div className="relative flex-1 min-h-[calc(var(--phone,100dvh)*0.52)]">
+        <div
+          ref={track}
+          onScroll={(e) => setIndex(slideAt(e.currentTarget.scrollLeft, e.currentTarget.clientWidth, total))}
+          className="absolute inset-0 flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory [scrollbar-width:none]"
+        >
+          {slides.map((slide, i) => (
+            <div key={slide.url} className="w-full h-full shrink-0 snap-center px-8 pt-4 pb-11 grid grid-rows-1 grid-cols-1 place-items-center">
+              {/* The strip comes with its own paper; a pose gets a white edge. */}
+              {media(slide, `max-w-full max-h-full min-h-0 shadow-[0_12px_32px_rgb(0_0_0/0.35)] ${i % 2 ? 'rotate-[1.2deg]' : '-rotate-[1.5deg]'} ${i ? 'p-2.5 bg-white' : 'animate-pop-in'}`, i < 2)}
+            </div>
+          ))}
+        </div>
+        {total > 1 && (
+          <span className="absolute bottom-0 left-1/2 -translate-x-1/2 px-3 h-7 rounded-full bg-ink text-paper text-[14px] leading-7 font-semibold tabular-nums">
+            {index + 1}/{total}
+          </span>
+        )}
+      </div>
+
+      {total > 1 && (
+        <div className="flex gap-2.5 overflow-x-auto px-5 py-2 [scrollbar-width:none]">
+          {slides.map((slide, i) => (
+            <button
+              key={slide.url}
+              type="button"
+              onClick={() => track.current?.scrollTo({ left: i * track.current.clientWidth, behavior: 'smooth' })}
+              aria-label={`${i + 1}/${total}`}
+              aria-current={i === index}
+              className={`shrink-0 w-14 h-[68px] p-1 bg-white shadow-[0_2px_8px_rgb(0_0_0/0.3)] cursor-pointer transition-[rotate,scale,opacity] ${i % 2 ? 'rotate-2' : '-rotate-2'} ${i === index ? 'scale-110' : 'opacity-60'}`}
+            >
+              {media(slide, 'w-full h-full object-cover', false)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="px-5 grid gap-3">
+        <button type="button" onClick={() => onSave([index])} disabled={saving || total === 0} className={guestButton.main}>
+          <Download className="w-5 h-5" /> {saving ? copy.saving : copy.save}
+        </button>
+        <div className="grid grid-flow-col auto-cols-fr gap-3">
+          {total > 1 && (
+            <button type="button" onClick={() => onSave(slides.map((_, i) => i))} disabled={saving} className={guestButton.plain}>
+              {copy.saveAll} ({total})
+            </button>
+          )}
+          <button type="button" onClick={onShare} className={guestButton.plain}>
+            <Share2 className="w-4 h-4" /> {copied ? copy.copied : copy.share}
+          </button>
+        </div>
+        {look?.askReview && look.reviewUrl && (
+          <a href={look.reviewUrl} target="_blank" rel="noreferrer" className={guestButton.plain}>
+            {copy.review}
+          </a>
+        )}
+        <p className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-[14px] text-muted">
+          {profiles.map((p) => (
+            <a key={p.name} href={p.href} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-4">
+              {p.name}
+            </a>
+          ))}
+          {keptUntil > 0 && <span>{copy.keptUntil(guestDate(keptUntil, language))}</span>}
+        </p>
+      </div>
+    </GuestPage>
+  );
+}

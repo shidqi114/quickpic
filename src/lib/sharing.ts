@@ -1,6 +1,6 @@
 // The owner's look for the guest gallery (/g/[id]) and the booth's consent text.
 // Pure module: unit tests import it directly.
-import { inkOn, isColor } from './color.ts';
+import { inkOn, isColor, mix, pressColor, seenOn } from './color.ts';
 
 export type GalleryFont = 'display' | 'sans' | 'serif' | 'mono';
 export const GALLERY_FONTS: GalleryFont[] = ['display', 'sans', 'serif', 'mono'];
@@ -29,10 +29,11 @@ export interface SharingLook {
   askReview?: boolean;
 }
 
+/** QuickPic blue, like the photobox's last screen. */
 export const DEFAULT_LOOK: Omit<SharingLook, 'ownerId'> = {
-  background: '#ffffff',
-  text: '#111111',
-  accent: '#1a4be0',
+  background: '#1a4be0',
+  text: '#ffffff',
+  accent: '#ffffff',
   font: 'display',
 };
 
@@ -70,17 +71,19 @@ export function toSharingLook(raw: Record<string, unknown> | null | undefined): 
 
 /** CSS variables that re-colour the gallery's paper theme. */
 export function lookVars(look: Omit<SharingLook, 'ownerId'>): Record<string, string> {
-  const mix = (pct: number) => `color-mix(in srgb, ${look.text} ${pct}%, ${look.background})`;
+  const tint = (share: number) => mix(look.background, look.text, share);
+  const accent = seenOn(look.background, look.accent, look.text);
   return {
     '--color-paper': look.background,
     '--color-ink': look.text,
-    '--color-muted': mix(62),
-    '--color-paper-surface': mix(6),
-    '--color-paper-line': mix(12),
-    '--color-paper-control': mix(24),
-    '--color-accent': look.accent,
-    '--color-accent-press': `color-mix(in srgb, ${look.accent} 82%, #000)`,
-    '--on-accent': inkOn(look.accent),
+    '--color-muted': tint(0.7),
+    '--color-paper-surface': tint(0.06),
+    '--color-paper-line': tint(0.12),
+    '--color-paper-control': tint(0.24),
+    '--color-accent': accent,
+    // A button in the colour of the text takes its edge from the page.
+    '--color-accent-press': accent.toLowerCase() === look.text.toLowerCase() ? mix(accent, look.background, 0.35) : pressColor(accent),
+    '--color-accent-ink': inkOn(accent),
     fontFamily: FONT_STACK[look.font],
   };
 }

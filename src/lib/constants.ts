@@ -1,7 +1,8 @@
 import type { FrameTemplate } from '@/types/photobooth';
 
-/** Stands in for a guest's photo in the dashboard's previews. */
+/** They stand in for a guest's photo and strip in the dashboard's previews. */
 export const SAMPLE_PHOTO = '/sample-photo.svg';
+export const SAMPLE_STRIP = '/sample-strip.svg';
 
 export const FRAME_TEMPLATES: FrameTemplate[] = [
   // 1. Strip Category (2x6 inches)

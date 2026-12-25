@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { Banknote } from 'lucide-react';
+import { PushButton, Screen } from '@/components/ui/kiosk';
 import { rupiah } from '@/lib/booth/pricing';
 import { MAX_PRICE } from '@/lib/booth/settings';
 import type { StaffMember } from '@/lib/booth/staff';
@@ -51,24 +53,15 @@ function PricePad({ language = 'en', action, who, onPaid, onSkip, onCancel }: Om
   useDigitKeys(press);
   return (
     <PadScreen title={copy.price} onClose={onCancel}>
-      <p role="status" className="text-[clamp(40px,5vw,72px)] leading-none font-semibold tracking-[-0.03em] tabular-nums">
+      <p role="status" className="poster text-[4.5rem] tabular-nums">
         {rupiah(price)}
       </p>
       <KeyPad left="000" onPress={press} />
-      <div className="w-[312px] grid gap-3">
-        <button
-          type="button"
-          disabled={price < MIN_PRICE}
-          onClick={() => onPaid(price, who)}
-          className="h-16 rounded bg-accent hover:bg-accent-press text-white text-[20px] font-medium cursor-pointer active:translate-y-px disabled:opacity-40 disabled:cursor-default"
-        >
+      <div className="flex gap-4">
+        {onSkip && (!who || who.canBypass) && <PushButton onClick={() => onSkip(price, who)}>{copy.skip}</PushButton>}
+        <PushButton tone="main" disabled={price < MIN_PRICE} onClick={() => onPaid(price, who)} className="min-w-[12rem]">
           {copy[action]}
-        </button>
-        {onSkip && (!who || who.canBypass) && (
-          <button type="button" onClick={() => onSkip(price, who)} className="h-11 text-[16px] text-stage-muted underline underline-offset-4 cursor-pointer hover:text-stage-ink">
-            {copy.skip}
-          </button>
-        )}
+        </PushButton>
       </div>
     </PadScreen>
   );
@@ -79,18 +72,21 @@ export function PayStaff({ language = 'en', onBack, ...pad }: Omit<StaffPricePro
   const copy = COPY[language];
   const [typing, setTyping] = useState(false);
   if (typing) return <StaffPrice {...pad} language={language} action="start" onCancel={() => setTyping(false)} />;
-  const button = 'h-16 px-8 rounded border border-stage-line bg-stage-2 hover:bg-stage-3 text-[20px] font-medium cursor-pointer';
   return (
-    <div className="fixed inset-0 z-50 bg-stage text-stage-ink font-display flex flex-col items-center justify-center gap-10 px-6 text-center select-none">
-      <h2 className="max-w-[16ch] text-[clamp(32px,3.4vw,56px)] leading-[1.05] font-semibold tracking-[-0.03em]">{copy.pay}</h2>
-      <div className="flex gap-3">
-        <button type="button" onClick={onBack} className={button}>
-          {copy.back}
-        </button>
-        <button type="button" onClick={() => setTyping(true)} className={button}>
+    <Screen
+      pop
+      title=""
+      back={<PushButton onClick={onBack}>{copy.back}</PushButton>}
+      next={
+        <PushButton tone="main" onClick={() => setTyping(true)}>
           {copy.pin}
-        </button>
+        </PushButton>
+      }
+    >
+      <div className="h-full flex flex-col items-center justify-center gap-8 text-center">
+        <Banknote className="w-36 h-36 -rotate-6 animate-pop-in" strokeWidth={1.25} />
+        <h1 className="poster text-[6.5rem] portrait:text-[5rem] max-w-[13ch]">{copy.pay}</h1>
       </div>
-    </div>
+    </Screen>
   );
 }

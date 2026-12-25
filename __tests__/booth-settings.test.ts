@@ -12,11 +12,11 @@ import {
 
 describe('booth settings sync', () => {
   it('keeps the newer value of each field', () => {
-    const local = { pin: { v: '2222', at: 5 }, shotMax: { v: 4, at: 1 } };
-    const remote = { pin: { v: '3333', at: 3 }, shotMax: { v: 8, at: 9 }, price: { v: 10, at: 2 } };
+    const local = { pin: { v: '2222', at: 5 }, shotCount: { v: 4, at: 1 } };
+    const remote = { pin: { v: '3333', at: 3 }, shotCount: { v: 8, at: 9 }, price: { v: 10, at: 2 } };
     assert.deepEqual(mergeFields(local, remote), {
       pin: { v: '2222', at: 5 },
-      shotMax: { v: 8, at: 9 },
+      shotCount: { v: 8, at: 9 },
       price: { v: 10, at: 2 },
     });
   });
@@ -26,11 +26,10 @@ describe('booth settings sync', () => {
     assert.deepEqual(pendingFields(local, { pin: { v: '1', at: 1 } }), { shotCount: { v: 3, at: 10 } });
   });
 
-  it('fills defaults and clamps shots to the maximum', () => {
+  it('fills defaults and keeps shots between 1 and 12', () => {
     assert.deepEqual(toConfig({}), DEFAULT_BOOTH_CONFIG);
-    const c = toConfig({ shotMax: { v: 3, at: 1 }, shotCount: { v: 6, at: 1 } });
-    assert.equal(c.shotMax, 3);
-    assert.equal(c.shotCount, 3);
+    const shots = (v: number) => toConfig(stampFields({ shotCount: v })).shotCount;
+    assert.deepEqual([0, 8, 40].map(shots), [1, 8, 12]);
   });
 
   it('follows the general price, unless a price was saved before there was one', () => {
@@ -63,9 +62,9 @@ describe('booth settings sync', () => {
 
   it('a dashboard edit wins over a booth whose clock runs ahead', () => {
     const now = 1_000_000;
-    const onBooth = { price: { v: 30000, at: now + 5000 }, shotMax: { v: 4, at: 1 } };
-    const edit = stampFields({ price: 40000, shotMax: 6 }, onBooth, now);
-    assert.deepEqual(edit, { price: { v: 40000, at: now + 5001 }, shotMax: { v: 6, at: now } });
+    const onBooth = { price: { v: 30000, at: now + 5000 }, shotCount: { v: 4, at: 1 } };
+    const edit = stampFields({ price: 40000, shotCount: 6 }, onBooth, now);
+    assert.deepEqual(edit, { price: { v: 40000, at: now + 5001 }, shotCount: { v: 6, at: now } });
     assert.equal(mergeFields(onBooth, edit).price?.v, 40000);
   });
 

@@ -215,6 +215,44 @@ describe('prices', () => {
   });
 });
 
+describe('correcting a typed price', () => {
+  const typed = { ownerId: 'ownerA', method: 'cash', amount: 350000, extraAmount: 0, sessions: 1, staffId: 'bob' };
+  const right = (by: string, change = {}) => ({ amount: 35000, extraAmount: 0, corrected: { from: 350000, by: `${by}@x.test`, at: 1 }, ...change });
+  const save = (db: ReturnType<typeof owner>, change: object, id = 'cash') => setDoc(doc(db, `transactions/${id}`), change, { merge: true });
+  beforeEach(() =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'transactions/cash'), typed);
+      await setDoc(doc(ctx.firestore(), 'transactions/reprint'), { ...typed, sessions: 0, extraAmount: 350000 });
+      await setDoc(doc(ctx.firestore(), 'transactions/qris'), { ...typed, method: 'qris' });
+    })
+  );
+
+  it('lets the Owner and admins do it, more than once', async () => {
+    await ok(save(owner('ownerA'), right('ownerA')));
+    await ok(save(person('adminA'), right('adminA', { amount: 40000 })));
+    await ok(save(owner('ownerA'), right('ownerA', { extraAmount: 35000 }), 'reprint'));
+  });
+  it('refuses everyone else', async () => {
+    for (const [db, by] of [[person('staffA'), 'staffA'], [owner('ownerB'), 'ownerB'], [device('devA'), 'devA'], [nobody(), '']] as const) await no(save(db, right(by)));
+  });
+  it('keeps what was typed and who changed it', async () => {
+    const db = owner('ownerA');
+    await no(save(db, right('ownerA', { corrected: { from: 35000, by: 'ownerA@x.test', at: 1 } })));
+    await no(save(db, right('adminA')));
+    await no(save(db, { amount: 35000 }));
+    await ok(save(db, right('ownerA')));
+    await no(save(db, right('ownerA', { amount: 1, corrected: { from: 35000, by: 'ownerA@x.test', at: 2 } })));
+  });
+  it('refuses other sales, other fields and impossible amounts', async () => {
+    const db = owner('ownerA');
+    await no(save(db, right('ownerA'), 'qris'));
+    await no(save(db, right('ownerA', { staffId: 'eve' })));
+    for (const amount of [-1, 10_000_001, 1.5, '35000']) await no(save(db, right('ownerA', { amount })));
+    await no(save(db, right('ownerA', { extraAmount: 1 })));
+    await no(deleteDoc(doc(db, 'transactions/cash')));
+  });
+});
+
 describe('old collections (M1, M4)', () => {
   it('refuses legacy outlets, events and telemetry', async () => {
     await no(setDoc(doc(owner('ownerA'), 'outlets/x'), { a: 1 }));

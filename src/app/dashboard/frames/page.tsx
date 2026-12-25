@@ -6,7 +6,7 @@ import { useDash } from '@/components/dashboard/DashContext';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { FrameBuilder } from '@/components/dashboard/FrameBuilder';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { Ready, ui } from '@/components/dashboard/ui';
+import { Count, Part, Ready, Segments, ui } from '@/components/dashboard/ui';
 import { FramePreview } from '@/components/ui/FramePreview';
 import { byOrder, frameIsLive, groupNames, liveCounts, moveFrame, regroup, type OwnerFrame } from '@/lib/booth/customFrames';
 import { deleteFrame, listFrames, listGroups, saveFrame, saveGroups } from '@/lib/booth/frameRepo';
@@ -25,7 +25,7 @@ interface Library {
   groups: string[];
 }
 
-const grid = 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4';
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-x-4 gap-y-6';
 const titleFromFile = (name: string) => name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ').trim();
 
 export default function FramesPage() {
@@ -144,22 +144,18 @@ export default function FramesPage() {
     );
   }
 
-  const chip = (value: string | null, label: string) => {
-    const count = liveCounts(value === null ? frames : frames.filter((f) => f.group === value), today);
-    return (
-      <button
-        key={value}
-        type="button"
-        onClick={() => setGroup(value)}
-        aria-pressed={group === value}
-        className={`h-10 px-4 rounded text-[15px] cursor-pointer ${group === value ? 'bg-ink text-paper font-medium' : 'border border-paper-control hover:bg-paper-surface'}`}
-      >
-        {label}{' '}
-        <span className="tabular-nums opacity-70">
-          {count.live}/{count.total}
-        </span>
-      </button>
-    );
+  /** A category, with how many of its frames guests can pick today. */
+  const segment = (id: string, name: string) => {
+    const { live, total } = liveCounts(id ? frames.filter((f) => f.group === id) : frames, today);
+    return {
+      id,
+      label: (
+        <>
+          {name}
+          <Count>{live === total ? total : `${live}/${total}`}</Count>
+        </>
+      ),
+    };
   };
 
   return (
@@ -189,9 +185,8 @@ export default function FramesPage() {
           const shown = group === null ? frames : frames.filter((f) => f.group === group);
           return (
             <>
-              <div className="flex flex-wrap items-center gap-2 py-5">
-                {chip(null, t('frame.all'))}
-                {groups.map((g) => (naming?.from === g ? null : chip(g, g)))}
+              <div className="flex flex-wrap items-center gap-2 pb-5">
+                <Segments label={t('frame.category')} value={group ?? ''} options={[segment('', t('frame.all')), ...groups.map((g) => segment(g, g))]} onChange={(id) => setGroup(id || null)} />
                 {naming ? (
                   <form
                     className="flex items-center gap-2"
@@ -254,14 +249,13 @@ export default function FramesPage() {
               )}
 
               {group === null && (
-                <section className="mt-10 grid gap-4">
-                  <h2 className={ui.heading}>{t('frame.presets')}</h2>
+                <Part title={t('frame.presets')}>
                   <ul className={grid}>
                     {FRAME_TEMPLATES.map((f) => (
                       <FrameCard key={f.id} frame={f} />
                     ))}
                   </ul>
-                </section>
+                </Part>
               )}
             </>
           );
@@ -274,15 +268,21 @@ export default function FramesPage() {
 function FrameCard({ frame, details = [], dim = false, className = '', children, ...rest }: { frame: FrameTemplate; details?: Array<string | false | undefined>; dim?: boolean } & React.ComponentProps<'li'>) {
   const { t } = useDashT();
   return (
-    <li {...rest} className={`relative grid gap-3 p-4 rounded border border-paper-line ${dim ? 'bg-paper-surface' : ''} ${className}`}>
-      <div className="grid place-items-center h-[220px]">
-        <FramePreview template={frame} width={frame.category === 'strip' ? '72px' : '140px'} />
+    <li {...rest} className={`grid gap-3 content-start ${className}`}>
+      <div className="h-[260px] rounded-2xl bg-paper-surface grid place-items-center">
+        <div className={`shadow-[0_6px_18px_rgb(0_0_0/0.18)] ${dim ? 'opacity-40' : ''}`}>
+          <FramePreview template={frame} width={frame.category === 'strip' ? '74px' : '146px'} />
+        </div>
       </div>
-      <div className="min-w-0">
-        <p className="text-[16px] font-medium truncate">{frame.name}</p>
-        <p className="text-[14px] text-muted break-words">{[t('frame.slotCount', { n: frame.slots.length }), ...details].filter(Boolean).join(' · ')}</p>
+      <div className="flex items-start min-w-0">
+        <div className="flex-1 min-w-0 px-1">
+          <p className="text-[16px] font-medium truncate" title={frame.name}>
+            {frame.name}
+          </p>
+          <p className="text-[14px] text-muted break-words">{[t('frame.slotCount', { n: frame.slots.length }), ...details].filter(Boolean).join(' · ')}</p>
+        </div>
+        {children}
       </div>
-      {children && <div className="absolute top-3 right-3 grid gap-2">{children}</div>}
     </li>
   );
 }

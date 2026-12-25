@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Settings, Images, Download, LogOut, X, RefreshCw, Loader2 } from 'lucide-react';
+import { Download, Images, Loader2, LogOut, RefreshCw, Settings } from 'lucide-react';
 import { electron, type UpdateCheck } from '@/lib/booth/electron';
 import { NO_LOCK, afterMiss, lockedFor, readLock, writeLock } from '@/lib/booth/pinLock';
 import { checkPin, PIN_LENGTH, type StaffMember } from '@/lib/booth/staff';
 import { useDigitKeys } from '@/lib/booth/useDigitKeys';
+import { PushButton } from '@/components/ui/kiosk';
 import type { WelcomeLanguage } from '@/types/photobooth';
 import { KeyPad, PadScreen } from './KeyPad';
 
@@ -122,11 +123,12 @@ export function StaffPinPad({
 
   return (
     <PadScreen title={copy.title} onClose={onCancel}>
-      {wait > 0 && <p className="text-[16px] text-negative" role="alert">{copy.locked(wait)}</p>}
-      {!wait && note && <p className="text-[16px] text-negative" role="alert">{note}</p>}
-      <div key={wrong} className={`flex gap-4 ${wrong ? 'animate-shake' : ''}`} aria-label="PIN">
+      <p role="alert" className="min-h-8 -my-2 text-[1.4rem] text-center">
+        {wait > 0 ? copy.locked(wait) : note}
+      </p>
+      <div key={wrong} className={`flex gap-5 ${wrong ? 'animate-shake' : ''}`} aria-label="PIN">
         {Array.from({ length }, (_, i) => (
-          <span key={i} className={`w-4 h-4 rounded-full ${i < entry.length ? (wrong && entry.length === length ? 'bg-negative' : 'bg-stage-ink') : 'border border-stage-muted'}`} />
+          <span key={i} className={`w-7 h-7 rounded-full ${i < entry.length ? (wrong && entry.length === length ? 'bg-negative' : 'bg-stage-ink') : 'border-[0.2rem] border-stage-muted'}`} />
         ))}
       </div>
       <KeyPad onPress={press} />
@@ -175,44 +177,37 @@ export function StaffMenu({ boothName, syncing, offline, update: reported, onSyn
           ? `Install ${update.version ?? 'update'}`
           : 'Update check failed';
 
-  const item = 'w-full h-[64px] px-5 rounded bg-stage-2 hover:bg-stage-3 border border-stage-line text-[20px] font-medium flex items-center gap-4 cursor-pointer text-left disabled:opacity-60';
+  const item = 'w-full !justify-start';
 
   return (
-    <div className="fixed inset-0 z-[100] bg-stage/95 text-stage-ink font-display flex items-center justify-center p-6 select-none">
-      <div className="w-full max-w-md grid gap-3">
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-[28px] font-semibold">{boothName || 'Staff'}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-12 h-12 rounded border border-stage-line flex items-center justify-center cursor-pointer hover:bg-stage-2">
-            <X className="w-6 h-6" />
-          </button>
-        </div>
-        <button type="button" className={item} onClick={onSettings}>
-          <Settings className="w-6 h-6" /> Settings
-        </button>
-        <button type="button" className={item} onClick={onSessions}>
-          <Images className="w-6 h-6" /> Sessions
-        </button>
-        <button type="button" className={item} onClick={onSync} disabled={syncing}>
-          {syncing ? <Loader2 className="w-6 h-6 animate-spin" /> : <RefreshCw className="w-6 h-6" />}
+    <PadScreen title={boothName || 'Staff'} onClose={onClose}>
+      <div className="w-full max-w-[28rem] grid gap-3">
+        <PushButton className={item} onClick={onSettings}>
+          <Settings className="w-7 h-7" /> Settings
+        </PushButton>
+        <PushButton className={item} onClick={onSessions}>
+          <Images className="w-7 h-7" /> Sessions
+        </PushButton>
+        <PushButton className={item} onClick={onSync} disabled={syncing}>
+          {syncing ? <Loader2 className="w-7 h-7 animate-spin" /> : <RefreshCw className="w-7 h-7" />}
           Sync
-          {offline && <span className="ml-auto text-[15px] text-negative">Offline</span>}
-        </button>
+          {offline && <span className="ml-auto text-[1.25rem] px-3 py-1 rounded-lg bg-negative text-white">Offline</span>}
+        </PushButton>
         {bridge && (
           <>
-            <button
-              type="button"
+            <PushButton
               className={item}
               disabled={checking || update?.status === 'downloading'}
               onClick={() => (update?.status === 'ready' && bridge.installUpdate ? void bridge.installUpdate() : void checkUpdate())}
             >
-              {checking ? <Loader2 className="w-6 h-6 animate-spin" /> : <Download className="w-6 h-6" />} {updateLabel}
-            </button>
-            <button type="button" className={`${item} text-negative`} onClick={() => void bridge.quitApp()}>
-              <LogOut className="w-6 h-6" /> Exit
-            </button>
+              {checking ? <Loader2 className="w-7 h-7 animate-spin" /> : <Download className="w-7 h-7" />} {updateLabel}
+            </PushButton>
+            <PushButton className={item} onClick={() => void bridge.quitApp()}>
+              <LogOut className="w-7 h-7" /> Exit
+            </PushButton>
           </>
         )}
       </div>
-    </div>
+    </PadScreen>
   );
 }

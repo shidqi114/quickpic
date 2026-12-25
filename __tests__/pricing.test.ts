@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { boothPackages, followPrices, needsPayment, paymentTotal, pricesIn, startPrice, toPrices } from '../src/lib/booth/pricing.ts';
+import { boothPackages, followPrices, needsPayment, paymentTotal, priceChoice, pricesIn, startPrice, toPrices } from '../src/lib/booth/pricing.ts';
 import { DEFAULT_BOOTH_CONFIG, mergeFields, setField, stampFields, toConfig } from '../src/lib/booth/settings.ts';
 import { makeBypassEntry } from '../src/lib/booth/bypass.ts';
 
@@ -9,6 +9,11 @@ describe('booth pricing', () => {
     assert.equal(needsPayment('event'), false);
     assert.equal(needsPayment('regular'), true);
     assert.equal(toConfig({ mode: { v: 'weird', at: 1 } }).mode, 'event');
+  });
+
+  it('is one choice in the settings: free, or how guests pay', () => {
+    assert.equal(priceChoice({ mode: 'event', priceFrom: 'staff' }), 'free');
+    assert.equal(priceChoice({ mode: 'regular', priceFrom: 'staff' }), 'staff');
   });
 
   it('uses the booth price, and adds a bundle only when set', () => {
@@ -37,9 +42,10 @@ describe('booth pricing', () => {
       const c = { ...DEFAULT_BOOTH_CONFIG, ...change };
       return startPrice(c, boothPackages(c));
     };
-    assert.equal(shown({ mode: 'event' }), 0);
-    assert.equal(shown({ mode: 'event', priceFrom: 'staff' }), 0);
-    assert.equal(shown({ mode: 'regular', price: 40000, bundle2Price: 30000 }), 30000);
+    assert.deepEqual(shown({ mode: 'event' }), { amount: 0, from: false });
+    assert.deepEqual(shown({ mode: 'event', priceFrom: 'staff' }), { amount: 0, from: false });
+    assert.deepEqual(shown({ mode: 'regular', price: 40000, bundle2Price: 30000 }), { amount: 30000, from: true });
+    assert.deepEqual(shown({ mode: 'regular', price: 40000, bundle2Price: 0 }), { amount: 40000, from: false });
     assert.equal(shown({ mode: 'regular', priceFrom: 'staff' }), undefined);
   });
 

@@ -1,0 +1,144 @@
+'use client';
+
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { bestGrid } from '@/lib/booth/grid';
+
+/** What an Owner set for a screen in the dashboard: a title in place of the screen's own, and a picture behind it. */
+export const OwnLook = createContext<{ title?: string; background?: string }>({});
+
+export const behind = (picture?: string) => (picture ? { backgroundImage: `url(${JSON.stringify(picture)})` } : undefined);
+
+const TONES = {
+  main: 'bg-accent text-accent-ink [--edge:var(--color-accent-press)]',
+  plain: 'bg-stage-3 text-stage-ink [--edge:color-mix(in_srgb,var(--color-stage-2),black_12%)]',
+};
+
+/** A button that sinks when pressed. */
+export function PushButton({ tone = 'plain', className = '', ...button }: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: keyof typeof TONES }) {
+  return (
+    <button
+      type="button"
+      {...button}
+      className={`push h-16 px-8 text-[1.5rem] font-semibold inline-flex items-center justify-center gap-3 whitespace-nowrap ${TONES[tone]} ${className}`}
+    />
+  );
+}
+
+export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: Array<[T, React.ReactNode]>; onChange: (v: T) => void }) {
+  return (
+    <div role="tablist" className="max-w-full p-1.5 rounded-2xl bg-stage-2 flex gap-1 overflow-x-auto [scrollbar-width:none]">
+      {options.map(([v, label]) => (
+        <button
+          key={v}
+          type="button"
+          role="tab"
+          aria-selected={v === value}
+          onClick={() => onChange(v)}
+          className={`h-12 px-6 rounded-xl text-[1.25rem] font-semibold whitespace-nowrap flex items-center gap-2 cursor-pointer ${v === value ? 'bg-stage-ink text-stage' : 'text-stage-muted'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface ScreenProps {
+  title: string;
+  /** Beside the title, or under it on a narrow screen. */
+  tools?: React.ReactNode;
+  back?: React.ReactNode;
+  next?: React.ReactNode;
+  /** In full colour. */
+  pop?: boolean;
+  children: React.ReactNode;
+}
+
+/** Every guest screen: title top left, the session clock top right, back bottom left, on bottom right. */
+export function Screen({ title, tools, back, next, pop, children }: ScreenProps) {
+  const own = useContext(OwnLook);
+  return (
+    <section style={behind(own.background)} className={`absolute inset-0 p-8 flex flex-col gap-6 bg-stage bg-cover bg-center text-stage-ink ${pop ? 'pop' : ''}`}>
+      <header className="min-h-12 pr-32 flex flex-wrap items-center gap-x-8 gap-y-4">
+        <h1 className="poster text-[3.25rem]">{own.title || title}</h1>
+        {tools}
+      </header>
+      <div className="flex-1 min-h-0">{children}</div>
+      {(back || next) && (
+        <footer className="flex items-center justify-between gap-4">
+          <div className="flex gap-4">{back}</div>
+          <div className="flex gap-4">{next}</div>
+        </footer>
+      )}
+    </section>
+  );
+}
+
+/** Text as large as its box allows, up to `max` rem. */
+export function Fit({ max, className = '', children }: { max: number; className?: string; children: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const text = el?.firstElementChild as HTMLElement | null;
+    if (!el || !text) return;
+    const fit = () => {
+      for (let size = max; size > 1; size *= 0.94) {
+        text.style.fontSize = `${size}rem`;
+        if (text.scrollHeight <= el.clientHeight && text.scrollWidth <= el.clientWidth) return;
+      }
+    };
+    fit();
+    void document.fonts.ready.then(fit);
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [max, children]);
+  return (
+    <div ref={box} className={`min-h-0 min-w-0 grid ${className}`}>
+      <h1 className="poster min-w-0">{children}</h1>
+    </div>
+  );
+}
+
+const TILT = [-1.6, 1.1, -0.7, 1.7, -1.2, 0.8, 1.4];
+
+/** A photo as a small paper print, never quite straight. */
+export function Print({ src, index = 0, children }: { src: string; index?: number; children?: React.ReactNode }) {
+  return (
+    <span className="relative block w-full h-full p-[4%] bg-white shadow-[0_0.25rem_0.9rem_rgb(0_0_0/0.35)]" style={{ rotate: `${TILT[index % TILT.length]}deg` }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="w-full h-full object-cover" />
+      {children}
+    </span>
+  );
+}
+
+const GAP = 0.8;
+
+/** Equal pictures, all in sight at once and as large as the space allows. */
+export function PhotoGrid({ count, children }: { count: number; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState({ width: 0, height: 0, rem: 16 });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setRoom({ width: el.clientWidth, height: el.clientHeight, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) });
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const gap = GAP * room.rem;
+  const { columns, tile } = bestGrid(count, room.width, room.height, 4 / 3, gap);
+  const width = Math.floor(tile);
+  return (
+    <div ref={box} className="w-full h-full grid place-content-center overflow-hidden">
+      <div className="flex flex-wrap justify-center" style={{ gap, width: columns * width + (columns - 1) * gap + 1, ['--tile' as string]: `${width}px` }}>
+        {width > 0 && children}
+      </div>
+    </div>
+  );
+}
+
+/** One place in a PhotoGrid. */
+export const TILE = 'relative w-(--tile) aspect-[4/3] cursor-pointer';

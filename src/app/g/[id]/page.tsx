@@ -1,35 +1,18 @@
 'use client';
 
-import { trustedImageUrl } from '@/lib/safeUrl';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
-import { getPhotoSession, type SavedSession } from '@/lib/sessions';
-import { saveBlob } from '@/lib/download';
-import type { WelcomeLanguage } from '@/types/photobooth';
 import confetti from 'canvas-confetti';
+import { guestButton, guestDate, GuestHeader, GuestPage, useGuestLanguage } from '@/components/ui/guest';
+import { GuestPhotos } from '@/components/ui/GuestPhotos';
 import { getSharing } from '@/lib/booth/sharingRepo';
-import { lookVars, profileUrl, type SharingLook } from '@/lib/sharing';
-import { GUEST_DARK, guestSlides, isExpired, slideAt, type Slide } from '@/lib/guestGallery';
+import { saveBlob } from '@/lib/download';
+import { guestSlides, isExpired, type Slide } from '@/lib/guestGallery';
+import { trustedImageUrl } from '@/lib/safeUrl';
+import { getPhotoSession, type SavedSession } from '@/lib/sessions';
+import type { SharingLook } from '@/lib/sharing';
 
-const COPY: Record<WelcomeLanguage, {
-  loadingTitle: string;
-  loadingBody: string;
-  notFoundTitle: string;
-  notFoundBody: string;
-  retry: string;
-  retrying: string;
-  save: string;
-  saveAll: string;
-  saving: string;
-  copied: string;
-  share: string;
-  expiredTitle: string;
-  expiredOn: (d: string) => string;
-  keptUntil: (d: string) => string;
-  footer: string;
-  review: string;
-  locale: string;
-}> = {
+const COPY = {
   en: {
     loadingTitle: 'Finding your photos',
     loadingBody: 'This takes a few seconds.',
@@ -37,17 +20,8 @@ const COPY: Record<WelcomeLanguage, {
     notFoundBody: 'The booth may still be uploading them. Try again in a moment.',
     retry: 'Check again',
     retrying: 'Checking…',
-    save: 'Save',
-    saveAll: 'Save all',
-    saving: 'Saving…',
-    copied: 'Link copied',
-    share: 'Share',
     expiredTitle: 'These photos have expired',
-    expiredOn: (d) => `Removed on ${d}.`,
-    keptUntil: (d) => `Kept until ${d}.`,
-    footer: 'QuickPic',
-    review: 'Review us on Google Maps',
-    locale: 'en-GB',
+    expiredOn: (d: string) => `Removed on ${d}.`,
   },
   id: {
     loadingTitle: 'Mencari foto Anda',
@@ -56,22 +30,10 @@ const COPY: Record<WelcomeLanguage, {
     notFoundBody: 'Booth mungkin masih mengunggah foto. Coba lagi sebentar lagi.',
     retry: 'Periksa lagi',
     retrying: 'Memeriksa…',
-    save: 'Simpan',
-    saveAll: 'Simpan semua',
-    saving: 'Menyimpan…',
-    copied: 'Tautan disalin',
-    share: 'Bagikan',
     expiredTitle: 'Foto ini sudah kedaluwarsa',
-    expiredOn: (d) => `Dihapus pada ${d}.`,
-    keptUntil: (d) => `Disimpan sampai ${d}.`,
-    footer: 'QuickPic',
-    review: 'Beri ulasan di Google Maps',
-    locale: 'id-ID',
+    expiredOn: (d: string) => `Dihapus pada ${d}.`,
   },
 };
-
-const fmtDate = (at: number, locale: string) =>
-  new Date(at).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Fetches a slide into a File, for the share sheet or a download. */
 async function toFile(slide: Slide, sessionId: string): Promise<File> {
@@ -97,18 +59,6 @@ const stripOnly = (id: string, url: string): SavedSession => ({
   printStatus: 'not_requested',
 });
 
-const subscribeNever = () => () => {};
-
-function serverLanguage(): WelcomeLanguage {
-  return 'en';
-}
-
-function detectLanguage(): WelcomeLanguage {
-  const fromQuery = new URLSearchParams(window.location.search).get('lang');
-  if (fromQuery === 'id' || fromQuery === 'en') return fromQuery;
-  return navigator.language?.toLowerCase().startsWith('id') ? 'id' : 'en';
-}
-
 export default function GuestGalleryPage() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -119,10 +69,8 @@ export default function GuestGalleryPage() {
   const [look, setLook] = useState<SharingLook | null>(null);
   const ownerId = session?.ownerId;
   const boothName = session?.boothName;
-  const [index, setIndex] = useState(0);
   const [files, setFiles] = useState<File[] | null>(null);
   const [saving, setSaving] = useState(false);
-  const track = useRef<HTMLDivElement>(null);
   const slides = useMemo(() => (session ? guestSlides(session) : []), [session]);
 
   // Files are fetched ahead so the share sheet opens inside the tap (iOS needs that).
@@ -145,8 +93,8 @@ export default function GuestGalleryPage() {
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
-  const lang = useSyncExternalStore(subscribeNever, detectLanguage, serverLanguage);
-  const copy = COPY[lang];
+  const language = useGuestLanguage();
+  const copy = COPY[language];
 
   const load = useCallback(async () => {
     const direct = queryImg || trustedImageUrl(id);
@@ -196,27 +144,16 @@ export default function GuestGalleryPage() {
     }
   };
 
-  const goTo = (i: number) => {
-    const el = track.current;
-    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
-  };
-
   const handleShare = async () => {
-    const shareUrl = window.location.href;
-    if (navigator.share && session) {
-      try {
-        await navigator.share({ title: boothName || 'QuickPic', url: shareUrl });
-      } catch {
-        // Fallback to clipboard
-        navigator.clipboard.writeText(shareUrl);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      }
-    } else {
-      navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+    const url = window.location.href;
+    try {
+      if (navigator.share) return await navigator.share({ title: boothName || 'QuickPic', url });
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') return;
     }
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleManualRetry = () => {
@@ -226,163 +163,56 @@ export default function GuestGalleryPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-paper text-ink font-display flex flex-col items-center justify-center gap-2 p-6 select-none text-center" style={lookVars(GUEST_DARK)}>
-        <h1 className="text-[28px] font-semibold tracking-tight">{copy.loadingTitle}</h1>
-        <p className="text-[16px] text-muted">{copy.loadingBody}</p>
-      </main>
+      <GuestPage className="max-w-md p-6 grid content-center justify-items-center gap-8 text-center">
+        <span className="w-44 aspect-[3/4] p-3 pb-10 -rotate-3 bg-white shadow-[0_12px_32px_rgb(0_0_0/0.35)]">
+          <span className="block w-full h-full bg-neutral-300 animate-pulse" />
+        </span>
+        <div className="grid gap-2">
+          <h1 className="poster text-[40px]">{copy.loadingTitle}</h1>
+          <p className="text-[16px] text-muted">{copy.loadingBody}</p>
+        </div>
+      </GuestPage>
     );
   }
 
   if (!session) {
     return (
-      <main className="min-h-screen bg-paper text-ink font-display select-none" style={lookVars(GUEST_DARK)}>
-      <div className="min-h-screen flex flex-col justify-center gap-6 p-6 max-w-md mx-auto">
+      <GuestPage className="max-w-md p-6 grid content-center gap-8">
         <div className="grid gap-3">
-          <h1 className="text-[28px] leading-tight font-semibold tracking-tight">{copy.notFoundTitle}</h1>
-          <p className="text-[16px] text-muted leading-normal">{copy.notFoundBody}</p>
+          <h1 className="poster text-[40px]">{copy.notFoundTitle}</h1>
+          <p className="text-[17px] text-muted leading-normal">{copy.notFoundBody}</p>
         </div>
-        <div className="grid gap-3">
-          <button
-            type="button"
-            onClick={handleManualRetry}
-            disabled={retrying}
-            className="h-14 rounded bg-accent hover:bg-accent-press disabled:opacity-50 text-[18px] font-medium cursor-pointer"
-            style={{ color: 'var(--on-accent, #fff)' }}
-          >
-            {retrying ? copy.retrying : copy.retry}
-          </button>
-        </div>
-      </div>
-      </main>
+        <button type="button" onClick={handleManualRetry} disabled={retrying} className={guestButton.main}>
+          {retrying ? copy.retrying : copy.retry}
+        </button>
+      </GuestPage>
     );
   }
-
-  const theme = lookVars(look ?? GUEST_DARK);
-  const when = fmtDate(session.createdAt, copy.locale);
-  const meta = [boothName, when].filter(Boolean).join(' · ');
-
-  const header = (
-    <header className="grid gap-1">
-      {trustedImageUrl(look?.logoUrl, true) ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={trustedImageUrl(look?.logoUrl, true)} alt="" className="h-8 w-auto object-contain justify-self-start" />
-      ) : (
-        <span className="text-[18px] font-semibold tracking-tight">{copy.footer}</span>
-      )}
-      <p className="text-[15px] text-muted">{meta}</p>
-    </header>
-  );
 
   if (isExpired(session, Date.now())) {
     return (
-      <main className="min-h-screen bg-paper text-ink font-display select-none" style={theme}>
-        <div className="max-w-md mx-auto px-5 py-6 flex flex-col gap-10 min-h-screen">
-          {header}
-          <div className="grid gap-2 my-auto">
-            <h1 className="text-[26px] leading-tight font-semibold tracking-tight">{copy.expiredTitle}</h1>
-            <p className="text-[16px] text-muted">{copy.expiredOn(fmtDate(session.expiresAt, copy.locale))}</p>
-          </div>
+      <GuestPage look={look} className="max-w-md py-5 flex flex-col">
+        <GuestHeader look={look} boothName={boothName} when={guestDate(session.createdAt, language)} />
+        <div className="my-auto px-5 grid gap-3">
+          <h1 className="poster text-[40px]">{copy.expiredTitle}</h1>
+          <p className="text-[17px] text-muted">{copy.expiredOn(guestDate(session.expiresAt, language))}</p>
         </div>
-      </main>
+      </GuestPage>
     );
   }
 
-  const total = slides.length;
-  const all = slides.map((_, i) => i);
-
   return (
-    <main className="min-h-screen bg-paper text-ink font-display select-none" style={theme}>
-      <div className="max-w-md mx-auto py-6 flex flex-col gap-5 min-h-screen">
-        <div className="px-5">{header}</div>
-
-        <div className="relative">
-          <div
-            ref={track}
-            onScroll={(e) => setIndex(slideAt(e.currentTarget.scrollLeft, e.currentTarget.clientWidth, total))}
-            className="flex overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {slides.map((sl, i) => (
-              <div key={sl.url} className="w-full shrink-0 snap-center h-[58vh] px-5 flex items-center justify-center">
-                {sl.kind === 'video' ? (
-                  <video src={sl.url} autoPlay loop muted playsInline className="max-h-full max-w-full object-contain" />
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={sl.url} alt={sl.name} loading={i < 2 ? 'eager' : 'lazy'} className="max-h-full max-w-full object-contain" />
-                )}
-              </div>
-            ))}
-          </div>
-          {total > 1 && (
-            <span className="absolute top-2 right-7 px-2 h-7 leading-7 rounded bg-paper/80 text-[14px] tabular-nums">
-              {index + 1}/{total}
-            </span>
-          )}
-        </div>
-
-        {total > 1 && (
-          <div className="flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {slides.map((sl, i) => (
-              <button
-                key={sl.url}
-                type="button"
-                onClick={() => goTo(i)}
-                aria-label={`${i + 1}/${total}`}
-                className={`shrink-0 w-14 h-[72px] rounded overflow-hidden bg-paper-surface cursor-pointer outline-2 -outline-offset-2 ${i === index ? 'outline-accent' : 'outline-transparent'}`}
-              >
-                {sl.kind === 'video' ? (
-                  <video src={sl.url} muted playsInline className="w-full h-full object-cover" />
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={sl.url} alt="" loading="lazy" className="w-full h-full object-cover" />
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-auto px-5 grid gap-3">
-          <button
-            type="button"
-            onClick={() => saveSlides([index])}
-            disabled={saving || total === 0}
-            className="h-14 rounded bg-accent hover:bg-accent-press disabled:opacity-50 text-[18px] font-medium cursor-pointer"
-            style={{ color: 'var(--on-accent, #fff)' }}
-          >
-            {saving ? copy.saving : copy.save}
-          </button>
-          <div className="grid grid-cols-2 gap-3">
-            {total > 1 && (
-              <button
-                type="button"
-                onClick={() => saveSlides(all)}
-                disabled={saving}
-                className="h-12 rounded border border-paper-control text-[16px] font-medium cursor-pointer hover:bg-paper-surface disabled:opacity-50"
-              >
-                {copy.saveAll} ({total})
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleShare}
-              className={`h-12 rounded border border-paper-control text-[16px] font-medium cursor-pointer hover:bg-paper-surface ${total > 1 ? '' : 'col-span-2'}`}
-            >
-              {copied ? copy.copied : copy.share}
-            </button>
-          </div>
-          {look?.askReview && look.reviewUrl && (
-            <a href={look.reviewUrl} target="_blank" rel="noreferrer" className="h-12 rounded border border-paper-control text-[16px] font-medium grid place-items-center hover:bg-paper-surface">
-              {copy.review}
-            </a>
-          )}
-          {(profileUrl('instagram', look?.instagram) || profileUrl('tiktok', look?.tiktok)) && (
-            <p className="text-[14px] text-center flex justify-center gap-4">
-              {profileUrl('instagram', look?.instagram) && <a href={profileUrl('instagram', look?.instagram)!} target="_blank" rel="noreferrer" className="underline underline-offset-4">Instagram</a>}
-              {profileUrl('tiktok', look?.tiktok) && <a href={profileUrl('tiktok', look?.tiktok)!} target="_blank" rel="noreferrer" className="underline underline-offset-4">TikTok</a>}
-            </p>
-          )}
-          {session.expiresAt > 0 && <p className="text-[14px] text-muted text-center">{copy.keptUntil(fmtDate(session.expiresAt, copy.locale))}</p>}
-        </div>
-      </div>
-    </main>
+    <GuestPhotos
+      look={look}
+      language={language}
+      boothName={boothName}
+      takenAt={session.createdAt}
+      keptUntil={session.expiresAt}
+      slides={slides}
+      saving={saving}
+      copied={copied}
+      onSave={(which) => void saveSlides(which)}
+      onShare={() => void handleShare()}
+    />
   );
 }

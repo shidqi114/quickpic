@@ -56,7 +56,7 @@ export function usePriceText() {
   return {
     /** A few words for a list of photoboxes. */
     short: (c: BoothConfig) =>
-      !needsPayment(c.mode) ? t('photobox.event') : c.priceFrom === 'staff' ? t('price.staff') : c.pricingModel === 'category' ? t('booth.modelCategory') : rupiah(c.price),
+      !needsPayment(c.mode) ? t('price.free') : c.priceFrom === 'staff' ? t('price.staff') : c.pricingModel === 'category' ? t('booth.modelCategory') : rupiah(c.price),
     /** Everything it sells, on one line. */
     list: (c: BoothConfig) => {
       const sold = needsPayment(c.mode)

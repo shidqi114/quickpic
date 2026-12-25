@@ -68,10 +68,10 @@ export function SelectField<T extends string>({ label, value, onChange, children
   );
 }
 
-/** A labelled choice between a few buttons, on a row of its own. */
+/** A labelled choice between a few buttons, as wide as two fields. */
 export function SegmentField<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<[T, string]>; onChange: (value: T) => void }) {
   return (
-    <div className={`${ui.label} col-span-full`}>
+    <div className={`${ui.label} col-span-full lg:col-span-2`}>
       {label}
       <div className="text-ink">
         <Segments label={label} value={value} options={options.map(([id, text]) => ({ id, label: text }))} onChange={onChange} />
@@ -93,7 +93,7 @@ export function ColorField({ label, value, standard, onChange }: { label: string
           aria-label={label}
           value={isColor(value) ? value : standard}
           onChange={(e) => onChange(e.target.value)}
-          className="h-11 w-14 shrink-0 rounded border border-paper-control bg-paper p-1 cursor-pointer"
+          className="h-11 w-14 shrink-0 rounded-xl border border-paper-control bg-paper p-1.5 cursor-pointer"
         />
         <input
           aria-label={label}
@@ -133,13 +133,13 @@ export function ImageField({ label, value, kind, onChange }: { label: string; va
       <div className="flex items-center gap-2">
         {value && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt="" className={`h-11 shrink-0 rounded border border-paper-line bg-paper-surface ${kind === 'logo' ? 'w-11 object-contain' : 'w-16 object-cover'}`} />
+          <img src={value} alt="" className={`h-11 shrink-0 rounded-xl border border-paper-line bg-paper-surface ${kind === 'logo' ? 'w-11 object-contain' : 'w-16 object-cover'}`} />
         )}
-        <button type="button" disabled={busy} onClick={() => file.current?.click()} aria-label={`${t('event.upload')} ${label}`} className={`${ui.second} text-ink bg-paper`}>
+        <button type="button" disabled={busy} onClick={() => file.current?.click()} aria-label={`${t('event.upload')} ${label}`} className={`${ui.ghost} h-11`}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />} {t('event.upload')}
         </button>
         {value && (
-          <button type="button" onClick={() => onChange('')} aria-label={`${t('event.remove')} ${label}`} title={t('event.remove')} className={`${ui.icon} w-11 h-11 text-ink bg-paper`}>
+          <button type="button" onClick={() => onChange('')} aria-label={`${t('event.remove')} ${label}`} title={t('event.remove')} className={`${ui.icon} text-ink`}>
             <X className="w-4 h-4" />
           </button>
         )}
@@ -164,7 +164,7 @@ export function PickSome({ label, items, value, onChange }: { label: string; ite
   const { t } = useDashT();
   const some = value.length > 0;
   return (
-    <div className={`${ui.label} col-span-full gap-2`}>
+    <div className={`${ui.label} col-span-full lg:col-span-2`}>
       {label}
       <div className="text-ink grid gap-1">
         <Segments

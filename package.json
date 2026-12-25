@@ -104,6 +104,7 @@
     },
     "files": [
       "electron/**/*",
+      "public/fonts/bricolage-grotesque.woff2",
       "hardware-daemon/**/*",
       "!hardware-daemon/.build-venv/**",
       "!hardware-daemon/build/**",

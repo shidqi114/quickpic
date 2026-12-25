@@ -6,11 +6,12 @@ import { ChevronLeft, ChevronRight, Download, Link2, Loader2, MonitorPlay } from
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
-import { Dialog, Ready, Refresh, ui, useMore } from '@/components/dashboard/ui';
+import { Picture } from '@/components/dashboard/Picture';
+import { Check, Dialog, Ready, Refresh, ui, useMore } from '@/components/dashboard/ui';
 import { useCopy } from '@/components/dashboard/useCopy';
 import { toConfig } from '@/lib/booth/settings';
 import { listBooths, listTemplates } from '@/lib/dashboard/boothRepo';
-import { dayCounts, eventShareHref, filterSessions, groupByDay, monthGrid, sessionAssets, smallPicture, type Asset } from '@/lib/dashboard/gallery';
+import { dayCounts, eventShareHref, filterSessions, groupByDay, monthGrid, sessionAssets, type Asset } from '@/lib/dashboard/gallery';
 import { listSessions } from '@/lib/dashboard/records';
 import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
@@ -19,15 +20,6 @@ import { downloadUrl, saveBlob } from '@/lib/download';
 import { dashboardHref, guestGalleryUrl } from '@/lib/routes';
 import type { SavedSession } from '@/lib/sessions';
 import { zipStore } from '@/lib/zip';
-
-/** A strip or pose at list size. When the small copy can't be made, the full picture loads. */
-function Picture({ url, alt }: { url: string; alt: string }) {
-  const [full, setFull] = useState(false);
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={full ? url : smallPicture(url, 400)} onError={() => setFull(true)} alt={alt} loading="lazy" className="w-full aspect-[3/4] object-contain bg-paper-surface" />
-  );
-}
 
 export default function GalleryPage() {
   const { t, locale } = useDashT();
@@ -57,20 +49,7 @@ export default function GalleryPage() {
   return (
     <>
       <PageHeader title={t('nav.gallery')}>
-        <div className="flex flex-wrap items-center gap-2">
-          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className={ui.input} aria-label={t('gallery.date')} />
-          <select value={boothId} onChange={(e) => setBoothId(e.target.value)} className={ui.input} aria-label={t('gallery.booth')}>
-            <option value="">{t('gallery.allBooths')}</option>
-            {booths.data?.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-          <label className="flex items-center gap-2 text-[15px] h-11 px-1 cursor-pointer">
-            <input type="checkbox" checked={consentOnly} onChange={(e) => setConsentOnly(e.target.checked)} className="w-4 h-4 accent-accent" />
-            {t('gallery.consentOnly')}
-          </label>
+        <div className="flex items-center gap-2">
           <Refresh of={sessions} />
           <DashLink href={dashboardHref('/gallery/live')} className={ui.second}>
             <MonitorPlay className="w-4 h-4" /> {t('gallery.live')}
@@ -78,12 +57,24 @@ export default function GalleryPage() {
         </div>
       </PageHeader>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[320px_1fr] items-start">
-        <div className="grid gap-4">
-          {/* A new month is shown whenever a date is picked, here or in the field above. */}
+      <div className="grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-[300px_1fr] items-start">
+        <div className="grid gap-4 lg:sticky lg:top-7">
+          <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
+            <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className={`${ui.tool} lg:hidden`} aria-label={t('gallery.date')} />
+            <select value={boothId} onChange={(e) => setBoothId(e.target.value)} className={ui.tool} aria-label={t('gallery.booth')}>
+              <option value="">{t('gallery.allBooths')}</option>
+              {booths.data?.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {/* A new month is shown whenever a date is picked, here or in the field for phones. */}
           <Calendar key={day.slice(0, 7)} day={day} counts={counts} onPick={(d) => setDay(d === day ? '' : d)} />
-          {keepDays !== null && <p className="text-[14px] text-muted">{t('gallery.keep', { n: keepDays })}</p>}
+          <Check label={t('gallery.consentOnly')} checked={consentOnly} onChange={setConsentOnly} />
           <ShareEvent />
+          {keepDays !== null && <p className="text-[14px] text-muted">{t('gallery.keep', { n: keepDays })}</p>}
         </div>
         <div className="min-w-0">
           <Ready of={sessions}>
@@ -93,21 +84,22 @@ export default function GalleryPage() {
               ) : (
                 <div className="grid gap-8">
                   {groupByDay(shown).map((g) => (
-                    <section key={g.day} className="grid gap-3">
-                      <h2 className="text-[16px] font-semibold">
-                        {longDay(g.day)} <span className="font-normal text-muted">· {counts.get(g.day)}</span>
+                    <section key={g.day} className="grid gap-4">
+                      <h2 className={ui.heading}>
+                        {longDay(g.day)} <span className="ml-1 text-muted">{counts.get(g.day)}</span>
                       </h2>
-                      <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
+                      <div className="grid gap-x-4 gap-y-5 grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
                         {g.sessions.map((s) => (
                           <button
                             key={s.id}
                             type="button"
                             onClick={() => setOpenId(s.id)}
-                            className="text-left grid gap-2 rounded border border-paper-line p-2 cursor-pointer hover:bg-paper-surface"
+                            className="group text-left grid gap-2 content-start cursor-pointer"
                           >
-                            <Picture url={s.compositeUrl} alt="" />
-                            <span className="text-[14px]">
-                              {clock(s.createdAt)} <span className="text-muted">· {boothName(s)}</span>
+                            <Picture url={s.compositeUrl} className="w-full aspect-[3/4] p-3 rounded-2xl object-contain bg-paper-surface group-hover:bg-paper-line" />
+                            <span className="px-1 text-[14px] min-w-0">
+                              <span className="block font-medium tabular-nums">{clock(s.createdAt)}</span>
+                              <span className="block text-muted truncate">{boothName(s)}</span>
                             </span>
                           </button>
                         ))}
@@ -141,17 +133,16 @@ export default function GalleryPage() {
 function Calendar({ day, counts, onPick }: { day: string; counts: Map<string, number>; onPick: (day: string) => void }) {
   const { t, locale } = useDashT();
   const [month, setMonth] = useState((day || dayKey()).slice(0, 7));
-  const step = 'w-10 h-10 rounded grid place-items-center cursor-pointer hover:bg-paper-surface';
   // 1 January 2024 was a Monday.
   const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale, { weekday: 'short' }));
   return (
-    <div className="rounded border border-paper-line p-3 grid gap-2">
+    <div className={`hidden lg:grid gap-2 p-3 ${ui.card}`}>
       <div className="flex items-center justify-between">
-        <button type="button" onClick={() => setMonth(addDays(`${month}-01`, -1).slice(0, 7))} aria-label={t('gallery.prevMonth')} className={step}>
+        <button type="button" onClick={() => setMonth(addDays(`${month}-01`, -1).slice(0, 7))} aria-label={t('gallery.prevMonth')} className={ui.icon}>
           <ChevronLeft className="w-4 h-4" />
         </button>
         <p className="text-[15px] font-medium capitalize">{new Date(`${month}-01T12:00:00`).toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</p>
-        <button type="button" onClick={() => setMonth(addDays(`${month}-28`, 4).slice(0, 7))} aria-label={t('gallery.nextMonth')} className={step}>
+        <button type="button" onClick={() => setMonth(addDays(`${month}-28`, 4).slice(0, 7))} aria-label={t('gallery.nextMonth')} className={ui.icon}>
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
@@ -169,7 +160,7 @@ function Calendar({ day, counts, onPick }: { day: string; counts: Map<string, nu
                 type="button"
                 onClick={() => onPick(d)}
                 aria-pressed={day === d}
-                className={`h-11 rounded text-[14px] grid content-center cursor-pointer ${day === d ? 'bg-ink text-paper' : 'hover:bg-paper-surface'}`}
+                className={`h-10 rounded-lg text-[14px] leading-tight grid content-center cursor-pointer ${day === d ? 'bg-ink text-paper' : 'hover:bg-paper-surface'}`}
               >
                 <span>{Number(d.slice(8))}</span>
                 <span className={`text-[12px] leading-none tabular-nums ${!counts.has(d) ? 'invisible' : day === d ? 'text-paper' : 'text-accent'}`}>{counts.get(d) ?? 0}</span>
@@ -234,6 +225,7 @@ function SessionPanel({ session, title, when, newer, older, onOpen, onClose }: {
   const copy = useCopy();
   const [zipping, setZipping] = useState(false);
   const assets = sessionAssets(session);
+  const look = 'w-full aspect-[3/4] rounded-2xl object-contain bg-paper-surface';
 
   const downloadAll = async () => {
     setZipping(true);
@@ -246,7 +238,7 @@ function SessionPanel({ session, title, when, newer, older, onOpen, onClose }: {
 
   return (
     <Dialog shape="side" title={title} onClose={onClose}>
-      <p className="-mt-4 text-[15px] text-muted">
+      <p className="-mt-3 text-[15px] text-muted">
         {when} · {t('gallery.files', { n: assets.length })}
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -257,7 +249,7 @@ function SessionPanel({ session, title, when, newer, older, onOpen, onClose }: {
         <button type="button" onClick={() => void copy(guestGalleryUrl(session.id, session.compositeUrl))} className={ui.second}>
           <Link2 className="w-4 h-4" /> {t('gallery.copyLink')}
         </button>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex">
           <button type="button" onClick={() => newer && onOpen(newer)} disabled={!newer} aria-label={t('gallery.previous')} className={ui.icon}>
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -270,12 +262,12 @@ function SessionPanel({ session, title, when, newer, older, onOpen, onClose }: {
         {assets.map((a) => (
           <figure key={a.url} className="grid gap-2 min-w-0 content-start">
             {isVideo(a) ? (
-              <video src={a.url} muted loop playsInline controls className="w-full aspect-[3/4] object-contain bg-paper-surface" />
+              <video src={a.url} muted loop playsInline controls className={look} />
             ) : a.name.endsWith('.gif') ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={a.url} alt={a.name} loading="lazy" className="w-full aspect-[3/4] object-contain bg-paper-surface" />
+              <img src={a.url} alt={a.name} loading="lazy" className={look} />
             ) : (
-              <Picture url={a.url} alt={a.name} />
+              <Picture url={a.url} alt={a.name} className={look} />
             )}
             <figcaption className="flex items-center justify-between gap-2 text-[14px]">
               <span className="text-muted truncate">{a.name}</span>

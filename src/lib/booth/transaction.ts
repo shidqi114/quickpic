@@ -35,6 +35,8 @@ export interface Transaction {
   staffId?: string;
   /** A price typed after the session, which has a free record of its own. */
   late?: boolean;
+  /** A typed price that was put right: what the User typed first, and who changed it when. */
+  corrected?: { from: number; by: string; at: number };
   customer?: Customer;
   consent?: boolean;
 }
@@ -127,6 +129,14 @@ export const makeLatePrice = (pairing: TxInput['pairing'], sale: LaterSale, cash
   extraPrints: 0,
   extraAmount: 0,
   late: true,
+});
+
+/** Puts a typed price right. What the User typed first stays on the record. */
+export const correctPrice = (sale: Transaction, amount: number, by: string, at = Date.now()): Pick<Transaction, 'amount' | 'extraAmount' | 'corrected'> => ({
+  amount,
+  // All the money of a Reprint is for extra prints.
+  extraAmount: sale.sessions ? sale.extraAmount : amount,
+  corrected: { from: sale.corrected?.from ?? sale.amount, by, at },
 });
 
 /** A session is sold once and gets one price later at most, but can be reprinted any number of times. */

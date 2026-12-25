@@ -1,245 +1,237 @@
 'use client';
 
-import React from 'react';
-import { X } from 'lucide-react';
+import { useContext, useEffect, useState } from 'react';
+import { Camera, FlipHorizontal2, RotateCcw } from 'lucide-react';
 import { CameraViewfinder } from '@/components/CameraViewfinder';
-import { PhotoFilter } from '@/types/photobooth';
+import { behind, OwnLook, PhotoGrid, Print, PushButton, TILE } from '@/components/ui/kiosk';
 import type { WelcomeLanguage } from '@/types/photobooth';
 
-export interface CameraSessionPanelProps {
-  language?: WelcomeLanguage;
-  countdown: number | null;
-  /** The Canon is taking its photo: the viewfinder covers its frozen live view */
-  shutterFiring?: boolean;
-  isCapturing: boolean;
-  isReviewing: boolean;
-  reviewCountdown: number | null;
-  filter: PhotoFilter;
-  mirror: boolean;
-  playAudio: boolean;
-  /** Webcam chosen in the setup wizard */
-  cameraDeviceId?: string;
-  /** Operator selected the Canon DSLR as the capture source */
-  useDslr?: boolean;
-  hardwareDaemonUrl?: string;
-  capturedPhotos: (string | null)[];
-  totalShots: number;
-  currentShotIndex: number;
-  earliestEmptySlot: number;
-  filledCount: number;
-  allShotsCompleted: boolean;
-  onToggleAudio: () => void;
-  onToggleMirror: () => void;
-  onStart: () => void;
-  onTakeNext: () => void;
-  onTakeSlot: (idx: number) => void;
-  onRemovePhoto: (idx: number) => void;
-  onProceed: () => void;
-  onContinueReview: () => void;
-}
-
-const COPY: Record<WelcomeLanguage, {
-  pose: (n: number, total: number) => string;
-  mirrorOn: string;
-  mirrorOff: string;
-  poses: (filled: number, total: number) => string;
-  shooting: string;
-  empty: string;
-  clearPose: (n: number) => string;
-  takePose: (n: number) => string;
-  start: string;
-  next: string;
-  proceed: (n: number) => string;
-  reviewing: (s: number) => string;
-  reviewHint: string;
-  continueLabel: string;
-  lookAt: string;
-}> = {
+const COPY = {
   en: {
-    pose: (n, total) => `Pose ${n} of ${total}`,
-    mirrorOn: 'Mirror on',
-    mirrorOff: 'Mirror off',
-    poses: (filled, total) => `Your poses (${filled}/${total})`,
-    shooting: 'Shooting…',
-    empty: 'Empty',
-    clearPose: (n) => `Clear pose ${n} and retake`,
-    takePose: (n) => `Take pose ${n}`,
-    start: 'Start',
-    next: 'Take next pose',
-    proceed: (n) => `NEXT (${n})`,
-    reviewing: (s) => `Review your photos (${s}s)`,
-    reviewHint: 'Tap × on a pose to retake it, or continue.',
-    continueLabel: 'Continue',
-    lookAt: 'Look at the camera',
+    pose: (n: number, total: number) => `Pose ${n} of ${total}`,
+    taken: (n: number) => (n === 1 ? '1 photo' : `${n} photos`),
+    ready: 'Look at the camera',
+    smile: 'Smile!',
+    words: ['Nice!', 'Love it!', 'So cute!', 'Wow!', 'Perfect!'],
+    check: 'Happy with these?',
+    hint: 'Tap a photo to retake it.',
+    retake: 'Retake',
+    shoot: 'Take a photo',
+    mirror: 'Mirror',
+    next: 'Next',
   },
   id: {
-    pose: (n, total) => `Pose ${n} dari ${total}`,
-    mirrorOn: 'Cermin nyala',
-    mirrorOff: 'Cermin mati',
-    poses: (filled, total) => `Pose Anda (${filled}/${total})`,
-    shooting: 'Memotret…',
-    empty: 'Kosong',
-    clearPose: (n) => `Hapus pose ${n} dan foto ulang`,
-    takePose: (n) => `Foto pose ${n}`,
-    start: 'Mulai',
-    next: 'Foto pose berikutnya',
-    proceed: (n) => `LANJUT (${n})`,
-    reviewing: (s) => `Tinjau foto Anda (${s} dtk)`,
-    reviewHint: 'Ketuk × pada pose untuk memotret ulang, atau lanjut.',
-    continueLabel: 'Lanjut',
-    lookAt: 'Lihat ke kamera',
+    pose: (n: number, total: number) => `Pose ${n} dari ${total}`,
+    taken: (n: number) => `${n} foto`,
+    ready: 'Lihat ke kamera',
+    smile: 'Senyum!',
+    words: ['Keren!', 'Mantap!', 'Gemas!', 'Wow!', 'Cakep!'],
+    check: 'Sudah oke semua?',
+    hint: 'Ketuk foto untuk mengulangnya.',
+    retake: 'Ulangi',
+    shoot: 'Ambil foto',
+    mirror: 'Cermin',
+    next: 'Lanjut',
   },
-};
+} satisfies Record<WelcomeLanguage, unknown>;
 
-export const CameraSessionPanel: React.FC<CameraSessionPanelProps> = ({
-  language = 'en',
-  countdown,
-  shutterFiring = false,
-  isCapturing,
-  isReviewing,
-  reviewCountdown,
-  filter,
-  mirror,
-  playAudio,
-  cameraDeviceId,
-  useDslr,
-  hardwareDaemonUrl,
-  capturedPhotos,
-  totalShots,
-  currentShotIndex,
-  earliestEmptySlot,
-  filledCount,
-  allShotsCompleted,
-  onToggleAudio,
-  onToggleMirror,
-  onStart,
-  onTakeNext,
-  onTakeSlot,
-  onRemovePhoto,
-  onProceed,
-  onContinueReview,
-}) => {
-  const copy = COPY[language];
-  const currentPose = (earliestEmptySlot !== -1 ? earliestEmptySlot : currentShotIndex) + 1;
+/** How long a tapped photo offers its retake while the camera runs on. */
+const OFFER_MS = 4000;
+
+interface CameraSessionPanelProps {
+  language: WelcomeLanguage;
+  /** Seconds to the next photo, 0 while it is taken, null in between. */
+  countdown: number | null;
+  /** What the countdown starts from. */
+  countFrom: number;
+  /** The Canon is taking its photo: its live view stands still. */
+  shutterFiring: boolean;
+  /** True while photos are taken, also in between two. */
+  shooting: boolean;
+  /** Seconds until this screen goes on by itself, null when it doesn't. */
+  reviewLeft: number | null;
+  reviewSeconds: number;
+  mirror: boolean;
+  playAudio: boolean;
+  cameraDeviceId?: string;
+  useDslr: boolean;
+  daemonUrl: string;
+  /** One place for every photo of the session; null is still to be taken. */
+  photos: (string | null)[];
+  /** The guest takes as many as they like, one at a time. */
+  unlimited: boolean;
+  onToggleAudio: () => void;
+  onToggleMirror: () => void;
+  onShoot: () => void;
+  onRetake: (index: number) => void;
+  /** The guest is looking at a photo: don't go on by yourself. */
+  onStay: () => void;
+  onNext: () => void;
+}
+
+/** The camera, with every photo of the session beside it. Once all are taken, the photos get the whole screen. */
+export function CameraSessionPanel(p: CameraSessionPanelProps) {
+  const copy = COPY[p.language];
+  const own = useContext(OwnLook);
+  const [picked, setPicked] = useState<number | null>(null);
+
+  const next = p.photos.findIndex((photo) => !photo);
+  const taken = p.photos.filter(Boolean).length;
+  const done = !p.shooting && next === -1;
+  // Without a fixed number, only the next place is shown.
+  const places = p.unlimited && next !== -1 ? Math.max(next, p.photos.findLastIndex(Boolean)) + 1 : p.photos.length;
+  const counting = p.countdown !== null && p.countdown > 0;
+
+  useEffect(() => {
+    if (picked === null || done) return;
+    const id = setTimeout(() => setPicked(null), OFFER_MS);
+    return () => clearTimeout(id);
+  }, [picked, done]);
+
+  const title = done ? copy.check : own.title || (p.unlimited ? (taken ? copy.taken(taken) : copy.ready) : copy.pose((next === -1 ? p.photos.length - 1 : next) + 1, p.photos.length));
 
   return (
-    <section className="bg-stage text-stage-ink font-display select-none min-h-screen flex flex-col gap-6 p-6 md:p-10">
-      <header className="flex items-baseline justify-between gap-6">
-        <h1 className="text-[clamp(36px,3.2vw,64px)] leading-none font-semibold tracking-[-0.035em]">
-          {isCapturing ? copy.pose(currentPose, totalShots) : copy.lookAt}
-        </h1>
-        <button
-          type="button"
-          onClick={onToggleMirror}
-          className="h-11 px-4 rounded border border-stage-muted/50 text-[16px] cursor-pointer hover:bg-white/10"
-        >
-          {mirror ? copy.mirrorOn : copy.mirrorOff}
-        </button>
+    <section
+      style={behind(own.background)}
+      className={`absolute inset-0 p-8 grid gap-6 bg-stage bg-cover bg-center text-stage-ink ${
+        done
+          ? 'grid-rows-[auto_minmax(0,1fr)_auto]'
+          : `landscape:gap-x-8 landscape:grid-rows-[auto_minmax(0,1fr)_auto] portrait:grid-rows-[auto_minmax(0,6fr)_minmax(0,7fr)_auto] ${
+              places > 6 ? 'landscape:grid-cols-[minmax(0,1fr)_23rem]' : 'landscape:grid-cols-[minmax(0,1fr)_19rem]'
+            }`
+      }`}
+    >
+      <header className={`min-h-12 pr-32 flex flex-col justify-center gap-2 ${done ? '' : 'landscape:col-start-2'}`}>
+        <h1 className={`poster ${done ? 'text-[3.25rem]' : 'text-[2.6rem]'}`}>{title}</h1>
+        {done && <p className="text-[1.4rem] text-stage-muted">{copy.hint}</p>}
       </header>
 
-      <div className="flex-1 min-h-0 grid lg:grid-cols-[minmax(0,1fr)_auto] gap-8 items-start">
-        <div className="relative aspect-[3/2] w-full max-h-[70vh] bg-stage overflow-hidden">
-          <CameraViewfinder
-            language={language}
-            countdown={countdown}
-            shutterFiring={shutterFiring}
-            isCapturing={isCapturing}
-            filter={filter}
-            mirror={mirror}
-            playAudio={playAudio}
-            onToggleAudio={onToggleAudio}
-            preferredDeviceId={cameraDeviceId}
-            preferDslr={useDslr}
-            daemonUrl={hardwareDaemonUrl}
-          />
+      {/* Stays loaded while the photos are checked: starting a camera again takes seconds. */}
+      <div
+        className={
+          done
+            ? 'absolute w-8 h-6 overflow-hidden opacity-0 pointer-events-none'
+            : 'relative min-h-0 rounded-[2rem] overflow-hidden landscape:row-start-1 landscape:row-span-3 landscape:col-start-1 [--color-stage:#111] [--color-stage-ink:#fff] [--color-stage-muted:#a3a3a3]'
+        }
+      >
+        <CameraViewfinder
+          language={p.language}
+          countdown={p.countdown === 0 ? 0 : null}
+          shutterFiring={p.shutterFiring}
+          isCapturing={p.shooting}
+          filter="none"
+          mirror={p.mirror}
+          playAudio={p.playAudio}
+          onToggleAudio={p.onToggleAudio}
+          preferredDeviceId={p.cameraDeviceId}
+          preferDslr={p.useDslr}
+          daemonUrl={p.daemonUrl}
+        />
+        <button
+          type="button"
+          onClick={p.onToggleMirror}
+          aria-label={copy.mirror}
+          aria-pressed={p.mirror}
+          title={copy.mirror}
+          className="absolute top-[4.5rem] right-4 z-20 w-11 h-11 rounded bg-stage border border-stage-muted/50 text-white flex items-center justify-center cursor-pointer"
+        >
+          <FlipHorizontal2 className={`w-5 h-5 ${p.mirror ? '' : 'text-stage-muted'}`} />
+        </button>
+
+        {/* On top, where the camera is, and clear of faces. */}
+        <div className="absolute z-[45] top-6 inset-x-0 grid justify-items-center pointer-events-none text-white">
+          {counting && (p.shutterFiring ? <Shout>{copy.smile}</Shout> : <Countdown left={p.countdown!} from={p.countFrom} />)}
+          {p.shooting && p.countdown === null && taken > 0 && <Shout>{copy.words[(taken - 1) % copy.words.length]}</Shout>}
         </div>
 
-        <aside className="grid gap-4">
-          <p className="text-[16px] text-stage-muted tabular-nums">{copy.poses(filledCount, totalShots)}</p>
-          <div className="grid grid-cols-4 lg:grid-cols-2 gap-3 w-full lg:w-[clamp(200px,18vw,300px)]">
-            {Array.from({ length: totalShots }).map((_, idx) => {
-              const photo = capturedPhotos[idx];
-              const isNext = isCapturing && earliestEmptySlot === idx;
+        {!p.shooting && next !== -1 && (
+          <button
+            type="button"
+            onClick={p.onShoot}
+            aria-label={copy.shoot}
+            title={copy.shoot}
+            className="absolute z-20 bottom-6 left-1/2 -translate-x-1/2 w-36 h-36 rounded-full border-[0.45rem] border-white grid place-items-center cursor-pointer active:scale-95 transition-transform"
+          >
+            <span className="w-28 h-28 rounded-full bg-accent text-accent-ink grid place-items-center">
+              <Camera className="w-14 h-14" />
+            </span>
+          </button>
+        )}
+      </div>
+
+      <div className={`min-h-0 ${done ? '' : 'landscape:col-start-2'}`} onClick={() => setPicked(null)}>
+        <PhotoGrid count={places}>
+          {Array.from({ length: places }, (_, i) => {
+            const photo = p.photos[i];
+            if (!photo) {
+              const now = i === next && p.shooting;
               return (
-                <div
-                  key={idx}
-                  onClick={() => {
-                    if (!photo && !isCapturing) onTakeSlot(idx);
-                  }}
-                  className={`relative aspect-[3/4] rounded overflow-hidden border-2 bg-stage-2 ${
-                    isNext ? 'border-accent' : photo ? 'border-stage-line' : 'border-stage-line border-dashed cursor-pointer'
-                  }`}
-                >
-                  {photo ? (
-                    <>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={photo} alt={`Pose ${idx + 1}`} className="w-full h-full object-cover" />
-                      <span className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-stage text-[14px] tabular-nums">{idx + 1}</span>
+                <div key={i} className={`${TILE} cursor-default rounded-2xl poster text-[min(2.5rem,calc(var(--tile)/3))] grid place-items-center ${now ? 'bg-accent text-accent-ink' : 'bg-stage-2 text-stage-muted'}`}>
+                  {i + 1}
+                </div>
+              );
+            }
+            return (
+              <div
+                key={i}
+                className={`${TILE} animate-pop-in`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (done) p.onStay();
+                  setPicked(picked === i ? null : i);
+                }}
+              >
+                <Print src={photo} index={i}>
+                  {picked === i && (
+                    <span className="absolute inset-0 bg-black/55 grid place-items-center">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onRemovePhoto(idx);
+                          setPicked(null);
+                          p.onRetake(i);
                         }}
-                        aria-label={copy.clearPose(idx + 1)}
-                        title={copy.clearPose(idx + 1)}
-                        className="absolute top-2 right-2 w-9 h-9 rounded bg-stage text-white flex items-center justify-center cursor-pointer hover:bg-stage-3"
+                        className="max-w-[92%] h-12 px-4 rounded-xl bg-white text-ink text-[1.25rem] font-semibold flex items-center gap-2 cursor-pointer"
                       >
-                        <X className="w-4 h-4" />
+                        <RotateCcw className="w-6 h-6 shrink-0" />
+                        {copy.retake}
                       </button>
-                    </>
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-stage-muted">
-                      <span className="text-[24px] font-medium tabular-nums">{idx + 1}</span>
-                      <span className={`text-[14px] ${isNext ? 'text-stage-ink' : ''}`}>{isNext ? copy.shooting : copy.empty}</span>
-                    </div>
+                    </span>
                   )}
-                </div>
-              );
-            })}
-          </div>
-        </aside>
+                </Print>
+              </div>
+            );
+          })}
+        </PhotoGrid>
       </div>
 
-      <footer className="flex flex-wrap items-center justify-between gap-4 min-h-[72px]">
-        {isReviewing && reviewCountdown !== null ? (
-          <>
-            <div>
-              <p className="text-[20px] font-medium tabular-nums">{copy.reviewing(reviewCountdown)}</p>
-              <p className="text-[16px] text-stage-muted">{copy.reviewHint}</p>
-            </div>
-            <button
-              type="button"
-              onClick={onContinueReview}
-              className="h-[64px] px-8 rounded bg-accent hover:bg-accent-press text-white text-[20px] font-medium cursor-pointer"
-            >
-              {copy.continueLabel}
-            </button>
-          </>
-        ) : !isCapturing ? (
-          <>
-            <span />
-            {filledCount === 0 ? (
-              <button type="button" onClick={onStart} className="h-[64px] px-8 rounded bg-accent hover:bg-accent-press text-white text-[20px] font-medium cursor-pointer">
-                {copy.start}
-              </button>
-            ) : (
-              <div className="flex gap-3">
-                {!allShotsCompleted && (
-                  <button type="button" onClick={onTakeNext} className="h-[64px] px-8 rounded border border-stage-line text-[20px] font-medium cursor-pointer hover:bg-stage-2">
-                    {copy.next}
-                  </button>
-                )}
-                <button type="button" onClick={onProceed} className="h-[64px] px-8 rounded bg-accent hover:bg-accent-press text-white text-[20px] font-medium cursor-pointer">
-                  {copy.proceed(filledCount)}
-                </button>
-              </div>
-            )}
-          </>
-        ) : (
-          <span />
+      <footer className={`flex justify-end ${done ? '' : 'landscape:col-start-2'}`}>
+        {!p.shooting && taken > 0 && (
+          <PushButton tone="main" onClick={p.onNext} className={`relative overflow-hidden ${done ? 'min-w-[16rem]' : 'w-full'}`}>
+            {p.reviewLeft !== null && <span className="absolute inset-y-0 left-0 bg-accent-press transition-[width] duration-1000 ease-linear" style={{ width: `${(1 - (p.reviewLeft - 1) / p.reviewSeconds) * 100}%` }} />}
+            <span className="relative">{copy.next}</span>
+          </PushButton>
         )}
       </footer>
     </section>
   );
-};
+}
+
+/** A number in a ring that runs out with it. */
+function Countdown({ left, from }: { left: number; from: number }) {
+  return (
+    <div role="timer" className="relative w-40 h-40 rounded-full bg-accent text-accent-ink grid place-items-center shadow-[0_0.5rem_2rem_rgb(0_0_0/0.35)]">
+      <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" fill="none" stroke="currentColor" strokeWidth={6}>
+        <circle cx={50} cy={50} r={44} opacity={0.25} />
+        <circle cx={50} cy={50} r={44} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - (left - 1) / Math.max(1, from)} strokeLinecap="round" className="transition-[stroke-dashoffset] duration-1000 ease-linear" />
+      </svg>
+      <span key={left} className="poster text-[6rem] tabular-nums animate-tick">
+        {left}
+      </span>
+    </div>
+  );
+}
+
+function Shout({ children }: { children: React.ReactNode }) {
+  return <span className="poster text-[4rem] px-6 py-3 bg-accent text-accent-ink -rotate-3 animate-pop-in shadow-[0_0.5rem_2rem_rgb(0_0_0/0.35)]">{children}</span>;
+}

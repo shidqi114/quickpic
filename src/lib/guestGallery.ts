@@ -2,21 +2,12 @@
 // Pure module: unit tests import it directly.
 
 import { extOf, type GallerySession } from './dashboard/gallery.ts';
-import type { SharingLook } from './sharing.ts';
 
 export interface Slide {
   url: string;
   kind: 'image' | 'video';
   name: string;
 }
-
-/** The look when the owner has not set one: dark, QuickPic blue. */
-export const GUEST_DARK: Omit<SharingLook, 'ownerId'> = {
-  background: '#111111',
-  text: '#f5f5f5',
-  accent: '#1a4be0',
-  font: 'display',
-};
 
 /** Strip first, then each pose, then each boomerang (GIF, or its video when there is no GIF). */
 export function guestSlides(s: GallerySession): Slide[] {
