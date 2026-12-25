@@ -27,3 +27,9 @@ test('the release workflow uploads the update feeds', () => {
   const wf = readFileSync('.github/workflows/build-executables.yml', 'utf8');
   for (const file of ['dist/latest.yml', 'dist/latest-mac.yml', 'dist/*.zip', 'dist/*.blockmap']) assert.ok(wf.includes(file), file);
 });
+
+test('nothing is released unless both the Windows and the Mac build succeed', () => {
+  const wf = readFileSync('.github/workflows/build-executables.yml', 'utf8');
+  assert.match(wf, /publish-release:[\s\S]*?needs: \[build-windows, build-mac\]\n\s+runs-on/);
+  assert.doesNotMatch(wf, /continue-on-error|if: always\(\)|if-no-files-found: warn/);
+});

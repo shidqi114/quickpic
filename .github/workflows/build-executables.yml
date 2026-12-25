@@ -74,7 +74,6 @@ jobs:
   build-mac:
     name: Build macOS (.dmg)
     runs-on: macos-latest
-    continue-on-error: true
     steps:
       - name: Checkout Repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -108,15 +107,15 @@ jobs:
             dist/*.zip
             dist/*.blockmap
             dist/latest-mac.yml
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
 
   publish-release:
     permissions:
       contents: write
     name: Publish Public GitHub Release
+    # Both or nothing: installed apps look for their system's files in the newest release.
     needs: [build-windows, build-mac]
-    if: always() && !cancelled() && needs.build-windows.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -174,7 +173,7 @@ jobs:
 
             Official desktop application release for QuickPic Photobooth:
             - **Windows**: Download the `.exe` installer (NSIS setup) or portable `.exe` below.
-            - **macOS**: Download the `.dmg` installer below (if available).
+            - **macOS**: Download the `.dmg` installer below.
             - Installed apps (not the portable `.exe`) update themselves between sessions.
 
             ### Included Features
