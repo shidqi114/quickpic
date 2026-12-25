@@ -431,6 +431,12 @@ describe('forged records (H5)', () => {
     await no(getDoc(doc(device('devA'), 'transactions/t1')));
     await no(getDoc(doc(owner('ownerB'), 'transactions/t1')));
   });
+  it('shows them only to Roles with a page about them', async () => {
+    for (const page of ['income', 'analytics', 'excel']) await ok(ownedBy(await only(page), 'transactions'));
+    await no(ownedBy(await only('home', 'gallery', 'users', 'bypass'), 'transactions'));
+    await ok(ownedBy(await only('bypass'), 'bypassLog'));
+    await no(ownedBy(await only('home', 'income'), 'bypassLog'));
+  });
 });
 
 describe('prices', () => {

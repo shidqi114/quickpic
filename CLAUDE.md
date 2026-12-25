@@ -84,6 +84,7 @@ flowchart TD
 
 - The order of frame and camera depends on the photobox's flow setting ([`flow.ts`](src/lib/booth/flow.ts)).
 - Dashboard changes reach a booth at once, but wait while a guest is in a session ([`useBoothSettings.ts`](src/lib/booth/useBoothSettings.ts)).
+- Pairing also reads the booth's settings and frames. The start screen waits until the settings are known ([`SettingsWait.tsx`](src/components/ux/SettingsWait.tsx)): without them a session would be free.
 - Pictures go to Cloudinary through `/api/upload`, one file at a time and after the QR is on screen ([`useUploads.ts`](src/lib/booth/useUploads.ts)). The guest opens them at `/g/[id]`.
 - A voucher takes money off the sessions, not off extra prints. A guest can add up to 10 extra prints ([`purchase.ts`](src/lib/booth/purchase.ts)).
 - A kiosk's clock can be wrong. Use `timeNow()` from [`clock.ts`](src/lib/clock.ts) for every time that is stored or compared with a stored one.

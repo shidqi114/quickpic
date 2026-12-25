@@ -5,6 +5,7 @@ import { localStore, ownerStore, storeOf, type DocStore } from '@/lib/cloud';
 import { deviceFirebase } from '@/lib/cloud/device';
 import type { CameraExposure } from '@/lib/hardware/exposure';
 import { newBypassId, type BypassEntry } from './bypass';
+import { fetchFrames } from './frameRepo';
 import type { BoothHealth } from './health';
 import { createOutbox } from './outbox';
 import { isCodeExpired, isPairingCode, toBooth, type BoothDoc, type LocalPairing, type PairingCodeDoc } from './pairing';
@@ -61,6 +62,9 @@ export async function redeemCode(code: string): Promise<LocalPairing | RedeemErr
   await s.remove(`pairingCodes/${code}`).catch(() => {});
   const pairing: LocalPairing = { boothId, ownerId, outletId, pairedAt, source: s.kind };
   setLocalPairing(pairing);
+  // The first guest gets the right price and frames. What can't be read now comes while the booth runs.
+  const settings = getBooth(boothId, s.kind).then((booth) => replaceCachedFields(boothId, booth?.fields ?? {}));
+  await Promise.all([settings, fetchFrames(pairing)]).catch(() => {});
   return pairing;
 }
 

@@ -103,7 +103,7 @@ export default function UsersPage() {
 }
 
 /** Whoever opens one of these pages may read the sales that a User's history is made of. */
-const SALES = ['home', 'income', 'analytics', 'excel'] as const;
+const SALES = ['income', 'analytics', 'excel'] as const;
 
 /** One User. Nobody deletes the Owner or themselves, so those rows have no `onDelete`. */
 function Row({ user, manages, history, onDelete }: { user: TeamUser; manages: boolean; history: boolean; onDelete?: () => void }) {

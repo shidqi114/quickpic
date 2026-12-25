@@ -11,6 +11,7 @@ import { useDeletedSessions } from '@/lib/booth/deletedSessions';
 import { expiresAt } from '@/lib/booth/sessionAssets';
 import { useUploads } from '@/lib/booth/useUploads';
 import { StartScreen, startLook } from '@/components/ux/StartScreen';
+import { SettingsWait } from '@/components/ux/SettingsWait';
 import { CameraSessionPanel } from '@/components/ux/CameraSessionPanel';
 import { PhotoPickSlots } from '@/components/ux/PhotoPickSlots';
 import { FramePicker } from '@/components/ux/FramePicker';
@@ -775,7 +776,9 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   return (
     <Kiosk colors={boothConfig}>
       <OwnLook value={lookOf(currentStep)}>
-        {currentStep === 'WELCOME' && (
+        {currentStep === 'WELCOME' && !boothSettings.known && <SettingsWait />}
+
+        {currentStep === 'WELCOME' && boothSettings.known && (
           <StartScreen
             {...startLook(boothConfig, packages)}
             daemonUrl={operatorSettings.hardwareDaemonUrl}

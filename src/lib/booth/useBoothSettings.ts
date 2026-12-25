@@ -93,5 +93,7 @@ export function useBoothSettings(pairing: LocalPairing, booth: BoothDoc | null, 
   }, [sync, inSession]);
 
   const config = useMemo(() => toConfig(fields), [fields]);
-  return { config, fields, update, sync, syncing, lastSyncedAt, offline, hasHeld: !!held };
+  // Before that `config` holds the standard settings, in which a session is free.
+  const known = lastSyncedAt !== null || Object.keys(fields).length > 0;
+  return { config, known, fields, update, sync, syncing, lastSyncedAt, offline, hasHeld: !!held };
 }

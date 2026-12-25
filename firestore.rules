@@ -294,7 +294,8 @@ service cloud.firestore {
       allow create: if device(sent().ownerId)
         && text(sent().boothId, 100) && text(sent().method, 20) && sent().at is number && sent().get('customer', {}) is map
         && amount('amount') && amount('discount') && amount('extraAmount') && amount('sessions') && amount('prints') && amount('extraPrints');
-      allow read: if canOpen(resource.data.ownerId, ['income', 'analytics', 'excel', 'home']);
+      // The Home page shows income only to those who can open one of these.
+      allow read: if canOpen(resource.data.ownerId, ['income', 'analytics', 'excel']);
       // A price a User typed can be put right. What was typed first and who changed it stay on the record.
       allow update: if runs(resource.data.ownerId) && resource.data.method == 'cash' && correction(sent());
     }
@@ -310,7 +311,7 @@ service cloud.firestore {
     match /bypassLog/{entryId} {
       allow create: if device(sent().ownerId)
         && text(sent().boothId, 100) && text(sent().kind, 20) && sent().at is number && amount('amount');
-      allow read: if canOpen(resource.data.ownerId, ['bypass', 'home']);
+      allow read: if canOpen(resource.data.ownerId, ['bypass']);
     }
   }
 }

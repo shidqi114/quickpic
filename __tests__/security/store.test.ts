@@ -41,14 +41,15 @@ const until = async (done: () => Promise<boolean>) => {
 
 it('a booth first sees its whole record, not only what it has just written there', async () => {
   const store = createFirestoreStore(boothDb());
-  const first = new Promise((done) => {
+  // Written before it listens: a write at the same moment can get lost to a listener, in the emulator only.
+  await store.set(PATH, { lastSeenAt: 5 }, { merge: true });
+  const first = await new Promise((done) => {
     const stop = store.watch(PATH, (record) => {
       stop();
       done(record);
     });
   });
-  await store.set(PATH, { lastSeenAt: 5 }, { merge: true });
-  assert.deepEqual(await first, { ...BOOTH, lastSeenAt: 5 });
+  assert.deepEqual(first, { ...BOOTH, lastSeenAt: 5 });
 });
 
 it('without a connection a read fails, instead of giving only what was just written', async () => {

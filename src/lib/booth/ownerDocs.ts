@@ -21,6 +21,16 @@ export function ownerDocs<T>(col: string, parse: (d: Doc) => T | null) {
       return [];
     }
   };
+  const writeCache = (ownerId: string, items: T[]) => {
+    try {
+      localStorage.setItem(cacheKey(ownerId), JSON.stringify(items));
+    } catch {
+      // Storage is full: the next start needs the cloud.
+    }
+  };
+
+  /** Booth: reads the copy it starts with. */
+  const fetchCopy = async ({ ownerId, source }: LocalPairing) => writeCache(ownerId, await list(ownerId, source));
 
   /**
    * Booth: the documents as the cloud has them now. The cloud sends only what changes; reading whole
@@ -37,11 +47,7 @@ export function ownerDocs<T>(col: string, parse: (d: Doc) => T | null) {
       const keep = (docs: Doc[]) => {
         const items = parseAll(docs);
         setLatest(items);
-        try {
-          localStorage.setItem(cacheKey(ownerId), JSON.stringify(items));
-        } catch {
-          // Storage is full: the next start needs the cloud.
-        }
+        writeCache(ownerId, items);
       };
       const start = () => {
         stop = storeOf(source).watchList<DocData>(col, [['ownerId', ownerId]], keep, (err) => {
@@ -60,5 +66,5 @@ export function ownerDocs<T>(col: string, parse: (d: Doc) => T | null) {
     return shown;
   }
 
-  return { list, useDocs };
+  return { list, fetchCopy, useDocs };
 }

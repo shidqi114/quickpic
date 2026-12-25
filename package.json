@@ -14,7 +14,7 @@
     "electron:dist": "next build && electron-builder --publish never",
     "electron:dist:win": "powershell -NoProfile -ExecutionPolicy Bypass -File hardware-daemon/build-daemon.ps1 && next build && electron-builder --win --publish never",
     "electron:dist:mac": "bash hardware-daemon/build-daemon.sh && next build && electron-builder --mac --publish never",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-quickpic \"node --experimental-strip-types --test __tests__/security/*.ts\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-quickpic \"node --experimental-strip-types --test --test-timeout=60000 __tests__/security/*.ts\""
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

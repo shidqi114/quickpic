@@ -6,6 +6,7 @@ import { ownerDocs } from './ownerDocs';
 const docs = ownerDocs<OwnerFrame>('frames', toOwnerFrame);
 
 export const listFrames = docs.list;
+export const fetchFrames = docs.fetchCopy;
 /** Booth: the Owner's frames. */
 export const useOwnerFrames = docs.useDocs;
 
