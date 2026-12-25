@@ -9,6 +9,7 @@ import { guestGalleryUrl } from '@/lib/routes';
 import { printPicture } from '@/lib/hardware/daemon-client';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { rupiah } from '@/lib/booth/pricing';
+import { hasPhotos } from '@/lib/booth/sessionAssets';
 import { logBypass, logTransaction, type LocalPairing } from '@/lib/booth/repo';
 import { failedPrints, latePrices, printFailureText, recordLatePrice, recordPrint } from '@/lib/booth/sessionNotes';
 import type { BoothConfig } from '@/lib/booth/settings';
@@ -56,6 +57,7 @@ export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: S
   const sessions = useMemo(() => {
     const from = startOfToday();
     return Object.values(getLocalSessions())
+      .filter(hasPhotos)
       .filter((s) => s.createdAt >= from)
       .sort((a, b) => b.createdAt - a.createdAt);
   }, []);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Loader2, Maximize, Pause, Play } from 'lucide-react';
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { GuestLogo } from '@/components/ui/guest';
+import { hasPhotos } from '@/lib/booth/sessionAssets';
 import { getSharing } from '@/lib/booth/sharingRepo';
 import { smallPicture } from '@/lib/dashboard/gallery';
 import { watchSessions } from '@/lib/dashboard/records';
@@ -11,7 +12,7 @@ import { useEvery, useLoad, useWatch } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import { startOfDay } from '@/lib/day';
 import { dashboardHref } from '@/lib/routes';
-import type { SavedSession } from '@/lib/sessions';
+import type { AnySession } from '@/lib/sessions';
 import { DEFAULT_LOOK, lookVars } from '@/lib/sharing';
 
 const DAY = 24 * 60 * 60_000;
@@ -41,12 +42,12 @@ export default function VenueScreen() {
   const { ownerId } = useDash();
   const [now, setNow] = useState(() => Date.now());
   const since = startOfDay(now - DAY);
-  const sessions = useWatch<SavedSession[]>(useCallback((onData, onError) => watchSessions(ownerId, since, onData, onError), [ownerId, since]));
+  const sessions = useWatch<AnySession[]>(useCallback((onData, onError) => watchSessions(ownerId, since, onData, onError), [ownerId, since]));
   const look = useLoad(useCallback(() => getSharing(ownerId), [ownerId])).data;
   useEvery(60_000, () => setNow(Date.now()));
   useStayAwake();
 
-  const photos = useMemo(() => (sessions.data ?? []).filter((s) => s.consent?.granted && s.compositeUrl && s.createdAt >= now - DAY), [sessions.data, now]);
+  const photos = useMemo(() => (sessions.data ?? []).filter(hasPhotos).filter((s) => s.consent?.granted && s.compositeUrl && s.createdAt >= now - DAY), [sessions.data, now]);
   /** Counts on past the last photo, so each lap brings them in from the right again. */
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(true);

@@ -9,6 +9,7 @@ import { ResultModal } from '@/components/ResultModal';
 import { ProcessingScreen, ProcessingStage } from '@/components/ux/ProcessingScreen';
 import { dueUploads, enqueue, markDone, markFailed, parseQueue, QueuedUpload, UPLOAD_QUEUE_KEY } from '@/lib/booth/uploadQueue';
 import { deleteMedia, getMedia, putMedia } from '@/lib/booth/mediaStore';
+import { forgetIfDeleted, useDeletedSessions } from '@/lib/booth/deletedSessions';
 import { uploadSession } from '@/lib/booth/sessionUpload';
 import { StartScreen, startLook } from '@/components/ux/StartScreen';
 import { CameraSessionPanel } from '@/components/ux/CameraSessionPanel';
@@ -28,7 +29,7 @@ import { renderStrip } from '@/lib/compositor';
 import { frameAspect } from '@/lib/booth/printSize';
 import { DEFAULT_BOOTH_CONFIG } from '@/lib/booth/settings';
 import { photoboothAudio } from '@/lib/audio';
-import type { SavedSession } from '@/lib/sessions';
+import { isEmptied, type SavedSession } from '@/lib/sessions';
 import { dayKey } from '@/lib/day';
 import { livePhotoRecorder } from '@/lib/livephoto';
 import { recordPrint } from '@/lib/booth/sessionNotes';
@@ -723,6 +724,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     }
   };
 
+  useDeletedSessions(currentStep === 'WELCOME' || (currentStep === 'RESULT_QR' && !processing));
+
   // Retry queued uploads every 15 s and as soon as the network returns.
   const currentSessionIdRef = useRef<string | null>(null);
   const retentionRef = useRef(boothConfig.retentionDays);
@@ -736,12 +739,14 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       retryingRef.current = true;
       try {
         for (const item of dueUploads(read(), Date.now())) {
+          if (await forgetIfDeleted(item.sessionId)) continue;
           const session = await getMedia<SavedSession>(item.sessionId);
           if (!session) {
             write(markDone(read(), item.sessionId));
             continue;
           }
           const up = await uploadSession(session, session.boothId, retentionRef.current).catch(() => null);
+          if (isEmptied(item.sessionId)) continue;
           if (up?.stripUrl && currentSessionIdRef.current === item.sessionId) {
             setGuestUrl(withGuestParams(up.guestUrl, up.stripUrl));
           }

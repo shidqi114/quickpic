@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Download, Link2, Loader2, MonitorPlay } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Link2, Loader2, MonitorPlay, Trash2 } from 'lucide-react';
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
@@ -11,6 +11,7 @@ import { Check, Dialog, Ready, Refresh, ui, useMore } from '@/components/dashboa
 import { useCopy } from '@/components/dashboard/useCopy';
 import { toConfig } from '@/lib/booth/settings';
 import { listBooths, listTemplates } from '@/lib/dashboard/boothRepo';
+import { deletePhotos } from '@/lib/dashboard/deletePhotos';
 import { dayCounts, eventShareHref, filterSessions, groupByDay, monthGrid, sessionAssets, type Asset } from '@/lib/dashboard/gallery';
 import { listSessions } from '@/lib/dashboard/records';
 import { useLoad } from '@/lib/dashboard/useLoad';
@@ -124,6 +125,7 @@ export default function GalleryPage() {
           older={sessions.data[open + 1]?.id}
           onOpen={setOpenId}
           onClose={() => setOpenId(null)}
+          onDeleted={(id) => sessions.change((list) => list.filter((s) => s.id !== id))}
         />
       )}
     </>
@@ -211,7 +213,7 @@ async function fetchBytes(url: string) {
 }
 
 /** One session with every file it made. */
-function SessionPanel({ session, title, when, newer, older, onOpen, onClose }: {
+function SessionPanel({ session, title, when, newer, older, onOpen, onClose, onDeleted }: {
   session: SavedSession;
   title: string;
   when: string;
@@ -219,11 +221,13 @@ function SessionPanel({ session, title, when, newer, older, onOpen, onClose }: {
   older?: string;
   onOpen: (id: string) => void;
   onClose: () => void;
+  onDeleted: (id: string) => void;
 }) {
   const { t } = useDashT();
-  const { tell } = useFeedback();
+  const { ask, tell, act } = useFeedback();
   const copy = useCopy();
   const [zipping, setZipping] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const assets = sessionAssets(session);
   const look = 'w-full aspect-[3/4] rounded-2xl object-contain bg-paper-surface';
 
@@ -236,11 +240,29 @@ function SessionPanel({ session, title, when, newer, older, onOpen, onClose }: {
     setZipping(false);
   };
 
+  const remove = async () => {
+    if (!(await ask({ text: t('gallery.confirmDelete'), action: t('common.delete') }))) return;
+    setDeleting(true);
+    const done = await act(() => deletePhotos(session), t('gallery.deleted'));
+    setDeleting(false);
+    if (done) onDeleted(session.id);
+  };
+
   return (
     <Dialog shape="side" title={title} onClose={onClose}>
-      <p className="-mt-3 text-[15px] text-muted">
-        {when} · {t('gallery.files', { n: assets.length })}
-      </p>
+      <div className="-mt-3 flex items-center justify-between gap-2">
+        <p className="text-[15px] text-muted">
+          {when} · {t('gallery.files', { n: assets.length })}
+        </p>
+        <div className="shrink-0 flex">
+          <button type="button" onClick={() => newer && onOpen(newer)} disabled={!newer} aria-label={t('gallery.previous')} className={ui.icon}>
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={() => older && onOpen(older)} disabled={!older} aria-label={t('gallery.next')} className={ui.icon}>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void downloadAll()} disabled={zipping || !assets.length} className={ui.primary}>
           {zipping ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
@@ -249,14 +271,10 @@ function SessionPanel({ session, title, when, newer, older, onOpen, onClose }: {
         <button type="button" onClick={() => void copy(guestGalleryUrl(session.id, session.compositeUrl))} className={ui.second}>
           <Link2 className="w-4 h-4" /> {t('gallery.copyLink')}
         </button>
-        <div className="ml-auto flex">
-          <button type="button" onClick={() => newer && onOpen(newer)} disabled={!newer} aria-label={t('gallery.previous')} className={ui.icon}>
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button type="button" onClick={() => older && onOpen(older)} disabled={!older} aria-label={t('gallery.next')} className={ui.icon}>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+        <button type="button" onClick={() => void remove()} disabled={deleting} className={`${ui.second} text-negative`}>
+          {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+          {t('gallery.delete')}
+        </button>
       </div>
       <div className="grid gap-3 grid-cols-2">
         {assets.map((a) => (

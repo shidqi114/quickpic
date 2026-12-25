@@ -91,7 +91,7 @@ test('problems: id, taken, pin, email, role', () => {
 
 import { canOpen, dashRole, navFor } from '../src/lib/dashboard/access.ts';
 import { toInvite } from '../src/lib/dashboard/members.ts';
-import { roleProblem, toRole, withBuiltins, newRoleId } from '../src/lib/dashboard/roles.ts';
+import { mayOpen, roleProblem, toRole, withBuiltins, newRoleId } from '../src/lib/dashboard/roles.ts';
 
 test('a custom role opens exactly its pages', () => {
   assert.equal(dashRole({ role: 'r_ab12cd34', ownerId: 'o' }), 'custom');
@@ -128,4 +128,22 @@ test('roles: Admin first and locked to every page, Staff default, custom by crea
 test('a deleted Staff role stays gone', () => {
   const roles = withBuiltins([toRole({ roleId: 'staff', deleted: true, pages: [] })!]);
   assert.deepEqual(roles.map((r) => r.id), ['admin']);
+});
+
+test('the server lets a person open what the access rules would', () => {
+  const gallery = (person: { role?: string; ownerId?: string }, role: Record<string, unknown> | null = null) => mayOpen(person, role, 'gallery');
+  assert.equal(gallery({ role: 'owner' }), true);
+  assert.equal(gallery({ role: 'admin', ownerId: 'o' }), true);
+  // Staff opens the Gallery until the Owner changes or deletes the Role.
+  const staff = { role: 'staff', ownerId: 'o' };
+  assert.equal(gallery(staff), true);
+  assert.equal(gallery(staff, { roleId: 'staff', pages: ['gallery'] }), true);
+  assert.equal(gallery(staff, { roleId: 'staff', pages: ['bypass'] }), false);
+  assert.equal(gallery(staff, { roleId: 'staff', pages: ['gallery'], deleted: true }), false);
+  assert.equal(gallery(staff, {}), false);
+  const custom = { role: 'r_ab12cd34', ownerId: 'o' };
+  assert.equal(gallery(custom), false);
+  assert.equal(gallery(custom, { roleId: 'r_ab12cd34', pages: ['income', 'gallery'] }), true);
+  assert.equal(gallery(custom, { roleId: 'r_ab12cd34', pages: ['income'] }), false);
+  for (const role of ['removed', 'operator', 'owner', '', undefined]) assert.equal(gallery({ role, ownerId: 'o' }), false, role);
 });

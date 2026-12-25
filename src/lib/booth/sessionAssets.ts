@@ -1,4 +1,4 @@
-// Which files a session uploads, how they are named and tagged, and when they expire.
+// Which files a session uploads, where, how they are named and tagged, and when they expire.
 // Pure module: unit tests import it directly.
 import type { SessionAsset } from '../../types/photobooth.ts';
 
@@ -47,6 +47,27 @@ export function assetName(kind: SessionAsset['kind'], index?: number): string {
   return index === undefined ? kind : `${kind}-${String(index + 1).padStart(2, '0')}`;
 }
 
+/** A folder name the upload routes accept. */
+const safeSegment = (s: string, fallback: string) => s.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80) || fallback;
+
+/** Where a session's files are, inside its Owner's folder. */
+export const sessionFolder = (s: { id: string; eventId?: string }) => `${safeSegment(s.eventId || '', 'default')}/${safeSegment(s.id, 'session')}`;
+
+/** Every file that a session with this many photos can have online. */
+export function sessionFiles(shots: number): Array<{ name: string; video: boolean }> {
+  const numbers = Array.from({ length: shots }, (_, i) => i);
+  return [
+    { name: assetName('strip'), video: false },
+    { name: assetName('gif'), video: false },
+    ...numbers.map((i) => ({ name: assetName('shot', i), video: false })),
+    ...numbers.map((i) => ({ name: assetName('live', i), video: true })),
+  ];
+}
+
+/** How many photos a session took. A clip can have a higher number than the photos that were kept. */
+export const shotsTaken = (s: { rawPhotos?: string[]; livePhotos?: Array<{ photoIndex: number }>; assets?: SessionAsset[] }) =>
+  Math.max(s.rawPhotos?.length ?? 0, ...(s.livePhotos ?? []).map((l) => l.photoIndex + 1), ...(s.assets ?? []).map((a) => (a.index ?? -1) + 1));
+
 export function plannedAssets(session: SessionLike): PlannedAsset[] {
   const out: PlannedAsset[] = [];
   if (session.compositeUrl) out.push({ kind: 'strip', src: session.compositeUrl });
@@ -92,3 +113,20 @@ export function applyAssets<T extends SessionLike>(session: T, assets: SessionAs
     }),
   };
 }
+
+/** What a session counts for. */
+interface Counted {
+  id: string;
+  ownerId?: string;
+  boothId?: string;
+  createdAt: number;
+  expiresAt: number;
+  prints?: number;
+}
+
+/** What stays of a session once its photos are deleted. firestore.rules lists the same fields. */
+export type EmptiedSession = Counted & { deletedAt: number };
+
+export const emptied = ({ id, ownerId, boothId, createdAt, expiresAt, prints }: Counted, deletedAt: number): EmptiedSession => ({ id, ownerId, boothId, createdAt, expiresAt, prints, deletedAt });
+
+export const hasPhotos = <T extends Counted>(s: T): s is Exclude<T, { deletedAt: number }> => !('deletedAt' in s);

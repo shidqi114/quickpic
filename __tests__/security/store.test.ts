@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { disableNetwork, doc, enableNetwork, getDoc, setDoc, type Firestore } from 'firebase/firestore';
 import { createOutbox } from '../../src/lib/booth/outbox.ts';
+import { emptied } from '../../src/lib/booth/sessionAssets.ts';
 import { createFirestoreStore } from '../../src/lib/cloud/firestore.ts';
 import { createLocalStore, memoryKeyValue } from '../../src/lib/cloud/store.ts';
 
@@ -121,4 +122,27 @@ it('uses of one voucher made offline all count, and a use of a deleted voucher i
   await until(async () => !(await local.list('voucherUses')).length);
   assert.deepEqual(await local.list('voucherUses'), []);
   assert.equal(((await inCloud('vouchers/ownerA_HALF')) as { usageCount: number }).usageCount, 5);
+});
+
+it('a booth hears that photos were deleted, and what it saved meanwhile does not bring them back', async () => {
+  const PHOTOS = 'photo_sessions/s1';
+  const session = { id: 's1', ownerId: 'ownerA', boothId: 'boothA', createdAt: 1, expiresAt: 9, prints: 2, compositeUrl: 'https://x.test/strip.jpg', rawPhotos: ['https://x.test/1.jpg'] };
+  const db = boothDb();
+  const store = createFirestoreStore(db);
+  await store.set(PHOTOS, session);
+  const seen: unknown[] = [];
+  const stop = store.watch(PHOTOS, (record) => seen.push(record));
+  await until(async () => seen.length > 0);
+
+  await disableNetwork(db);
+  const late = assert.rejects(store.set(PHOTOS, { ...session, rawPhotos: ['https://x.test/1.jpg', 'https://x.test/2.jpg'] }), { code: 'permission-denied' });
+  const owner = env.authenticatedContext('ownerA', { email: 'a@x.test', email_verified: true }).firestore() as unknown as Firestore;
+  const left = emptied(session, 7);
+  await createFirestoreStore(owner).set(PHOTOS, { ...left });
+  await enableNetwork(db);
+  await late;
+  await until(async () => 'deletedAt' in (seen.at(-1) as object));
+  assert.deepEqual(seen.at(-1), left);
+  assert.deepEqual(await inCloud(PHOTOS), left);
+  stop();
 });

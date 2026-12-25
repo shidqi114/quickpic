@@ -2,11 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyAssets,
+  emptied,
   expiryTag,
   gifDue,
+  hasPhotos,
   pastExpiryTags,
   plannedAssets,
   remainingAssets,
+  shotsTaken,
   uploadComplete,
 } from '../src/lib/booth/sessionAssets.ts';
 
@@ -23,6 +26,21 @@ describe('Session assets', () => {
       plannedAssets(base).map((p) => `${p.kind}${p.index ?? ''}`),
       ['strip', 'shot0', 'shot1', 'live1'],
     );
+  });
+
+  it('leaves only what a session counts for once its photos are deleted', () => {
+    const full = { ...base, ownerId: 'o', boothId: 'b', createdAt: 1, expiresAt: 2, prints: 3, eventId: 'e', boothName: 'Lobby', consent: { granted: true, customerHandle: '@guest' }, guestDownloadUrl: 'https://x' };
+    const left = emptied(full, 9);
+    assert.deepEqual(left, { id: 's1', ownerId: 'o', boothId: 'b', createdAt: 1, expiresAt: 2, prints: 3, deletedAt: 9 });
+    assert.equal(hasPhotos(full), true);
+    assert.equal(hasPhotos(left), false);
+  });
+
+  it('counts photos by their highest number', () => {
+    assert.equal(shotsTaken(base), 3);
+    assert.equal(shotsTaken({ rawPhotos: ['a'], livePhotos: [{ photoIndex: 4 }] }), 5);
+    assert.equal(shotsTaken({ rawPhotos: ['a'], assets: [{ kind: 'strip', url: 'u', publicId: 'p' }, { kind: 'shot', index: 6, url: 'u', publicId: 'p' }] }), 7);
+    assert.equal(shotsTaken({}), 0);
   });
 
   it('asks for a GIF only after every shot is up', () => {

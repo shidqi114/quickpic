@@ -1,7 +1,7 @@
 // Roles: a name and the dashboard pages its users may open. Pure module.
 
 import { secureRandom } from '../random.ts';
-import { NAV, type NavKey } from './access.ts';
+import { dashRole, NAV, navFor, type NavKey } from './access.ts';
 
 export interface Role {
   id: string;
@@ -34,6 +34,16 @@ export function withBuiltins(stored: Role[]): Role[] {
   const staff = found ? (found.deleted ? null : found) : STAFF_DEFAULT;
   const rest = stored.filter((r) => r.id !== 'staff' && r.id !== 'admin').sort((a, b) => a.createdAt - b.createdAt);
   return staff ? [ADMIN_ROLE, staff, ...rest] : [ADMIN_ROLE, ...rest];
+}
+
+/**
+ * Whether a person may open a page, from their own record and their Role's, if it has one.
+ * The same answer as canOpen() in firestore.rules.
+ */
+export function mayOpen(person: { role?: string; ownerId?: string }, roleDoc: Record<string, unknown> | null, page: NavKey): boolean {
+  const role = roleDoc && toRole(roleDoc);
+  const pages = roleDoc ? (role && !role.deleted ? role.pages : []) : undefined;
+  return navFor(dashRole(person), pages).some((n) => n.key === page);
 }
 
 export function newRoleId(rand: () => number = secureRandom): string {

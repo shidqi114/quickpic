@@ -1,8 +1,8 @@
 // Uploads a session's files to Cloudinary and saves its record.
 // Picks up where a failed attempt stopped: done files are listed in session.assets.
-import { savePhotoSession, type SavedSession } from '@/lib/sessions';
+import { isEmptied, savePhotoSession, type SavedSession } from '@/lib/sessions';
 import type { SessionAsset } from '@/types/photobooth';
-import { authHeader, safeSegment } from '@/lib/authHeader';
+import { authHeader } from '@/lib/authHeader';
 import { MAX_UPLOAD_CHARS, shrinkPicture } from '@/lib/picture';
 import {
   applyAssets,
@@ -12,6 +12,7 @@ import {
   gifDue,
   plannedAssets,
   remainingAssets,
+  sessionFolder,
   shotsTag,
   uploadComplete,
 } from '@/lib/booth/sessionAssets';
@@ -66,13 +67,15 @@ export async function uploadSession(
   retentionDays: number,
 ): Promise<UploadOutcome> {
   // The server adds the Owner's own folder in front.
-  const folder = `${safeSegment(input.eventId || '')}/${safeSegment(input.id, 'session')}`;
+  const folder = sessionFolder(input);
   const expiry = expiryTag(input.createdAt, retentionDays);
   const assets: SessionAsset[] = [...(input.assets || [])];
   let session = { ...input, expiresAt: expiresAt(input.createdAt, retentionDays) };
 
   if (navigator.onLine !== false) {
     for (const item of remainingAssets(plannedAssets(session), assets)) {
+      // Its photos can be deleted in the dashboard while the rest is still on its way.
+      if (isEmptied(input.id)) break;
       const data = await (item.kind === 'live' ? clipToSend(item.src) : pictureToSend(item.src));
       if (!data) {
         // Without that clip the session can still complete.
@@ -92,7 +95,7 @@ export async function uploadSession(
     }
 
     session = applyAssets(session, assets);
-    if (gifDue(session)) {
+    if (gifDue(session) && !isEmptied(input.id)) {
       const gif = await post('/api/upload/gif', {
         shotsTag: shotsTag(input.id),
         folder,

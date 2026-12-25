@@ -21,6 +21,3 @@ export async function authHeader(): Promise<Record<string, string>> {
     return {};
   }
 }
-
-/** A folder name our upload routes accept. */
-export const safeSegment = (s: string, fallback = 'default') => s.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80) || fallback;

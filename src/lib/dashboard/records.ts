@@ -1,9 +1,10 @@
 // Records that grow with every guest: sessions, payments and Bypasses.
 import { localStore, ownerStore, type Where } from '@/lib/cloud';
 import type { BypassEntry } from '@/lib/booth/bypass';
+import { hasPhotos } from '@/lib/booth/sessionAssets';
 import { correctPrice, type Transaction } from '@/lib/booth/transaction';
 import { isExpired } from '@/lib/guestGallery';
-import { getLocalSessions, type SavedSession } from '@/lib/sessions';
+import { getLocalSessions, type AnySession, type SavedSession } from '@/lib/sessions';
 
 type Row<T> = T & { id: string };
 type Collection = 'photo_sessions' | 'transactions' | 'bypassLog';
@@ -61,12 +62,14 @@ const localSessions = (ownerId: string) => Object.values(getLocalSessions()).fil
 export async function listSessions(ownerId: string): Promise<SavedSession[]> {
   const now = Date.now();
   const here = localSessions(ownerId).filter((s) => !isExpired(s, now));
-  return merge(here, await listSince<SavedSession>('photo_sessions', 'expiresAt', ownerId, now)).sort((a, b) => b.createdAt - a.createdAt);
+  return merge(here, await listSince<AnySession>('photo_sessions', 'expiresAt', ownerId, now))
+    .filter(hasPhotos)
+    .sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** Calls back with the sessions since a moment, now and after every new one, newest first. */
-export function watchSessions(ownerId: string, since: number, cb: (s: SavedSession[]) => void, onError: (err: unknown) => void) {
-  return watchSince<SavedSession>(
+/** Calls back with the sessions since a moment, now and after every new one, newest first. Those whose photos were deleted still count. */
+export function watchSessions(ownerId: string, since: number, cb: (s: AnySession[]) => void, onError: (err: unknown) => void) {
+  return watchSince<AnySession>(
     'photo_sessions',
     'createdAt',
     ownerId,

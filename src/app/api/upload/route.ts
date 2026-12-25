@@ -1,22 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { v2 as cloudinary } from 'cloudinary';
-import { callerOf } from '@/lib/server/caller';
+import { callerOf, demoOpen } from '@/lib/server/caller';
+import { cloudinary, cloudinaryProblem, hasCloudinary } from '@/lib/server/cloudinary';
 import { checkUpload } from '@/lib/server/uploadPolicy';
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-  secure: true,
-});
 
 const MAX_BODY = 64 * 1024 * 1024;
 
-/** Local demo (no Firebase configured) skips the sign-in check; production never does. */
-export const demoOpen = () => !process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID && process.env.NODE_ENV !== 'production';
-
 export async function POST(req: NextRequest) {
-  const caller = demoOpen() ? { kind: 'person' as const, ownerId: 'demo' } : await callerOf(req);
+  const caller = demoOpen() ? { kind: 'device' as const, ownerId: 'demo' } : await callerOf(req);
   if (!caller) return NextResponse.json({ error: 'Sign in first', url: null }, { status: 401 });
   if (Number(req.headers.get('content-length') || 0) > MAX_BODY) {
     return NextResponse.json({ error: 'Too large', url: null }, { status: 413 });
@@ -29,7 +19,7 @@ export async function POST(req: NextRequest) {
     const ok = checkUpload(body ?? {}, root);
     if (typeof ok === 'string') return NextResponse.json({ error: `Refused: ${ok}`, url: null }, { status: 400 });
 
-    if (!(process.env.CLOUDINARY_CLOUD_NAME || process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME)) {
+    if (!hasCloudinary()) {
       return NextResponse.json({ error: 'Cloudinary credentials not configured on server', url: null }, { status: 200 });
     }
 
@@ -58,9 +48,7 @@ export async function POST(req: NextRequest) {
       height: result.height,
     });
   } catch (error: unknown) {
-    // The Cloudinary SDK rejects with plain objects, not Error instances.
-    const e = error as { message?: string; error?: { message?: string } } | null;
-    console.warn('[Cloudinary API Route] Upload error:', e?.message || e?.error?.message || 'Upload failed');
+    console.warn('[Cloudinary API Route] Upload error:', cloudinaryProblem(error));
     return NextResponse.json({ error: 'Upload failed', url: null }, { status: 200 });
   }
 }

@@ -9,6 +9,7 @@ import { Stats } from '@/components/dashboard/Stats';
 import { LoadError, Part, Ready, ui } from '@/components/dashboard/ui';
 import { boothProblems } from '@/lib/booth/health';
 import { rupiah } from '@/lib/booth/pricing';
+import { hasPhotos } from '@/lib/booth/sessionAssets';
 import type { Transaction } from '@/lib/booth/transaction';
 import { listBooths, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { totals } from '@/lib/dashboard/finance';
@@ -18,7 +19,7 @@ import { useEvery, useLoad, useWatch } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import { startOfDay } from '@/lib/day';
 import { dashboardHref } from '@/lib/routes';
-import type { SavedSession } from '@/lib/sessions';
+import type { AnySession } from '@/lib/sessions';
 
 const MINUTE = 60_000;
 
@@ -30,7 +31,7 @@ export default function DashboardHome() {
   const money = can('income');
 
   const booths = useLoad(useCallback(() => listBooths(ownerId), [ownerId]));
-  const sessions = useWatch<SavedSession[]>(useCallback((onData, onError) => watchSessions(ownerId, midnight, onData, onError), [ownerId, midnight]));
+  const sessions = useWatch<AnySession[]>(useCallback((onData, onError) => watchSessions(ownerId, midnight, onData, onError), [ownerId, midnight]));
   const sales = useWatch<Transaction[]>(
     useCallback(
       (onData, onError) => {
@@ -79,7 +80,7 @@ export default function DashboardHome() {
   );
 }
 
-function Today({ booths, sessions, income, now }: { booths: BoothRow[]; sessions: SavedSession[] | undefined; income: string | null; now: number }) {
+function Today({ booths, sessions, income, now }: { booths: BoothRow[]; sessions: AnySession[] | undefined; income: string | null; now: number }) {
   const { t } = useDashT();
   const { can } = useDash();
   const stats = todayStats(sessions ?? [], booths, now);
@@ -122,10 +123,10 @@ function Problems({ booths, now }: { booths: BoothRow[]; now: number }) {
 }
 
 /** The newest strips, one row of them. */
-function Recent({ sessions, booths }: { sessions: SavedSession[]; booths: BoothRow[] }) {
+function Recent({ sessions, booths }: { sessions: AnySession[]; booths: BoothRow[] }) {
   const { t, locale } = useDashT();
   const names = new Map(booths.map((b) => [b.id, b.name]));
-  const shown = sessions.filter((s) => s.compositeUrl).slice(0, 8);
+  const shown = sessions.filter(hasPhotos).filter((s) => s.compositeUrl).slice(0, 8);
   if (!shown.length) return null;
   return (
     <Part title={t('home.recent')}>

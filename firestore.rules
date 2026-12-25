@@ -193,8 +193,20 @@ service cloud.firestore {
       allow get: if true;
       allow list: if member(resource.data.ownerId) || resource.data.get('consent', {}).get('granted', false) == true;
       allow create: if request.resource.data.ownerId is string && device(request.resource.data.ownerId);
-      allow update: if device(resource.data.ownerId) && request.resource.data.ownerId == resource.data.ownerId;
+      // Only people delete photos. A booth that still had some to send can't bring them back.
+      allow update: if (device(resource.data.ownerId) && request.resource.data.ownerId == resource.data.ownerId
+          && !('deletedAt' in resource.data) && !('deletedAt' in request.resource.data))
+        || (canOpen(resource.data.ownerId, 'gallery') && emptied(request.resource.data));
       allow delete: if canOpen(resource.data.ownerId, 'gallery');
+    }
+    // Deleting a guest's photos leaves a session that only counts: nothing new in it, nothing changed.
+    function emptied(session) {
+      let change = session.diff(resource.data);
+      return session.keys().hasOnly(['id', 'ownerId', 'boothId', 'createdAt', 'expiresAt', 'prints', 'deletedAt'])
+        && session.ownerId == resource.data.ownerId
+        && session.deletedAt is int
+        && change.addedKeys().hasOnly(['deletedAt'])
+        && change.changedKeys().hasOnly(['deletedAt']);
     }
 
     match /transactions/{txId} {

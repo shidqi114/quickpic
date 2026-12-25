@@ -1,4 +1,6 @@
-/** What the upload routes accept. Pure: the routes and the tests share it. */
+/** What the upload and delete routes accept. Pure: the routes and the tests share it. */
+import { sessionFiles, sessionFolder } from '../booth/sessionAssets.ts';
+import { MAX_UNLIMITED } from '../booth/settings.ts';
 
 export const MAX_IMAGE_CHARS = 14 * 1024 * 1024; // ~10 MB of image as base64
 export const MAX_VIDEO_CHARS = 60 * 1024 * 1024;
@@ -45,4 +47,20 @@ export function checkGif(body: Record<string, unknown>, root: string) {
   if (typeof r === 'string') return r;
   if (typeof body.shotsTag !== 'string' || !SHOTS_TAG.test(body.shotsTag)) return 'tags' as const;
   return { shotsTag: body.shotsTag, folder: r.folder, publicId: r.publicId, tags: r.tags };
+}
+
+export interface StoredFile {
+  publicId: string;
+  video: boolean;
+}
+
+/** The files of one session of this Owner, each by its exact name. Nothing in the request can point outside the Owner's folder. */
+export function checkDelete(body: Record<string, unknown>, ownerId: string): StoredFile[] | 'owner' | 'id' | 'eventId' | 'shots' {
+  const { id, eventId = '', shots } = body;
+  if (!SEGMENT.test(ownerId)) return 'owner';
+  if (typeof id !== 'string' || !SEGMENT.test(id)) return 'id';
+  if (typeof eventId !== 'string') return 'eventId';
+  if (typeof shots !== 'number' || !Number.isInteger(shots) || shots < 0 || shots > MAX_UNLIMITED) return 'shots';
+  const folder = `quickpic/${ownerId}/${sessionFolder({ id, eventId })}`;
+  return sessionFiles(shots).map(({ name, video }) => ({ publicId: `${folder}/${name}`, video }));
 }

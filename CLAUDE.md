@@ -45,7 +45,7 @@ Every document carries the `ownerId` of the Owner it belongs to. Words such as O
 | `staff`, `staffPins` | Users as booths know them (hashed PIN); the PIN itself, for the Owner and admins. |
 | `booths`, `devices`, `pairingCodes` | Photoboxes and their settings, stamped per field; the paired computer; pairing codes. |
 | `frames`, `frameGroups`, `filters`, `vouchers`, `sharing`, `bioPages` | What the Owner sets up in the dashboard. |
-| `photo_sessions`, `transactions`, `bypassLog` | What booths write for each guest. The Owner and admins can correct a price a User typed; the first amount and who changed it stay on the sale. |
+| `photo_sessions`, `transactions`, `bypassLog` | What booths write for each guest. The Owner and admins can correct a price a User typed; the first amount and who changed it stay on the sale. Whoever opens the Gallery can delete a guest's photos; the session then keeps only what it counts for (`deletedAt`), and its sale stays. |
 
 `firestore.indexes.json` lists the indexes for reading records by time. Without them the dashboard reads all of an Owner's records instead.
 
@@ -80,6 +80,7 @@ flowchart TD
 - The order of frame and camera depends on the photobox's flow setting ([`flow.ts`](src/lib/booth/flow.ts)).
 - Dashboard changes reach a booth at once, but wait while a guest is in a session ([`useBoothSettings.ts`](src/lib/booth/useBoothSettings.ts)).
 - Pictures go to Cloudinary through `/api/upload`. The guest opens them at `/g/[id]`.
+- Photos deleted in the dashboard (`/api/photos`) are deleted on the booth too, also while they still wait to be uploaded ([`deletedSessions.ts`](src/lib/booth/deletedSessions.ts)).
 - Tapping the corner of the start screen opens the staff PIN pad, then sessions and settings.
 - A session has one clock from the first shot to the QR. The screens before it, and the staff's, go back to the start after five minutes without a touch ([`useLeftAlone.ts`](src/lib/booth/useLeftAlone.ts)).
 
@@ -108,7 +109,8 @@ flowchart TD
     │   │   ├── e/[ownerId]/[eventId]/ # Photos of an event guests agreed to share
     │   │   └── l/[slug]/      # Link page
     │   ├── global-not-found.tsx, robots.ts, sitemap.ts
-    │   └── api/upload/        # Uploads to Cloudinary
+    │   ├── api/upload/        # Uploads to Cloudinary
+    │   └── api/photos/        # Deletes one guest's photos there
     ├── components/
     │   ├── site/              # The website's pages and their text (parts.tsx has the building blocks)
     │   ├── dashboard/         # Dashboard building blocks (ui.tsx, fields.tsx, DataTable, Feedback…)
@@ -119,7 +121,7 @@ flowchart TD
         ├── booth/             # Kiosk logic, and the data booths and dashboard share
         ├── dashboard/         # Dashboard reads, numbers and access
         ├── hardware/          # Client of the daemon on port 8000
-        ├── server/            # Upload checks
+        ├── server/            # Who is calling, what they may upload or delete
         ├── site/              # The website's addresses, titles and facts for search engines
         ├── dashStrings.ts     # All dashboard text, English and Indonesian
         ├── day.ts             # Calendar days

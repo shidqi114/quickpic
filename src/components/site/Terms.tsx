@@ -23,7 +23,7 @@ const PARTS: Record<Lang, Chapter[]> = {
             <li>Tell guests what you keep and why.</li>
             <li>Only show a photo when its guest said yes.</li>
             <li>Ask a parent or guardian before you photograph a child.</li>
-            <li>When a guest wants a photo deleted, see that it happens. We help when you can’t do it yourself.</li>
+            <li>When a guest wants their photos deleted, delete them in the Gallery. We help with what you can’t delete there, such as their name and number.</li>
           </ul>
           <p>Our part is in the <Link href={pathOf('privacy', 'en')}>privacy policy</Link>.</p>
         </>
@@ -69,7 +69,7 @@ const PARTS: Record<Lang, Chapter[]> = {
             <li>Beri tahu tamu apa yang Anda simpan dan alasannya.</li>
             <li>Tampilkan foto hanya kalau tamunya setuju.</li>
             <li>Minta izin orang tua atau wali sebelum memotret anak.</li>
-            <li>Kalau tamu ingin fotonya dihapus, pastikan itu terjadi. Kami membantu kalau Anda belum bisa melakukannya sendiri.</li>
+            <li>Kalau tamu ingin fotonya dihapus, hapus di Galeri. Kami membantu untuk data yang tidak bisa dihapus di sana, misalnya nama dan nomornya.</li>
           </ul>
           <p>Bagian kami ada di <Link href={pathOf('privacy', 'id')}>kebijakan privasi</Link>.</p>
         </>

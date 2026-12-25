@@ -6,7 +6,7 @@ import type { FilterDef } from '@/lib/booth/filters';
 import { frameCategories } from '@/lib/booth/frames';
 import { templateConfig } from '@/lib/booth/eventLook';
 import { followPrices, needsPayment, priceChoice, type PriceChoice, type Prices } from '@/lib/booth/pricing';
-import { isDaemonAddress, MAX_PRICE, MAX_SHOTS, PRICE_FIELDS, toConfig, type BoothConfig, type BoothField } from '@/lib/booth/settings';
+import { isDaemonAddress, MAX_PRICE, MAX_SHOTS, MAX_UNLIMITED, PRICE_FIELDS, toConfig, type BoothConfig, type BoothField } from '@/lib/booth/settings';
 import { WELCOME_STYLES } from '@/lib/booth/welcomeStyles';
 import { updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
@@ -193,7 +193,7 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
             ['photo_first', t('photobox.photoFirst')],
             ['unlimited', t('photobox.unlimited')],
           ])}
-          {draft.flow === 'unlimited' && number('unlimitedMax', 'booth.shotMax', 2, 50)}
+          {draft.flow === 'unlimited' && number('unlimitedMax', 'booth.shotMax', 2, MAX_UNLIMITED)}
           {choice('language', 'photobox.language', [
             ['id', 'Bahasa Indonesia'],
             ['en', 'English'],

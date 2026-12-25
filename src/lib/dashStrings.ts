@@ -104,6 +104,9 @@ const TEXT = {
   'gallery.previous': ['Previous', 'Sebelumnya'],
   'gallery.next': ['Next', 'Berikutnya'],
   'gallery.download': ['Download', 'Unduh'],
+  'gallery.delete': ['Delete photos', 'Hapus foto'],
+  'gallery.confirmDelete': ['Delete these photos? The guest can’t open them any more. This cannot be undone.', 'Hapus foto ini? Tamu tidak bisa membukanya lagi. Tidak bisa dibatalkan.'],
+  'gallery.deleted': ['Photos deleted', 'Foto terhapus'],
 
   // Venue screen
   'live.none': ['No photos yet', 'Belum ada foto'],

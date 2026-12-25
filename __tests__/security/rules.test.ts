@@ -1,8 +1,10 @@
 // Attacks against firestore.rules, run in the Firestore emulator: npm run test:rules
 import { after, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { emptied } from '../../src/lib/booth/sessionAssets.ts';
 
 let env: RulesTestEnvironment;
 const ok = async (p: Promise<unknown>) => void (await assertSucceeds(p));
@@ -153,6 +155,61 @@ describe('sessions across Owners (H2, M5)', () => {
     await ok(setDoc(doc(device('devA'), 'photo_sessions/s3'), { id: 's3', ownerId: 'ownerA' }));
     await no(setDoc(doc(device('devA'), 'photo_sessions/s4'), { id: 's4', ownerId: 'ownerB' }));
     await no(setDoc(doc(device('devA'), 'photo_sessions/s1'), { id: 's1', ownerId: 'ownerB' }));
+  });
+});
+
+describe("deleting a guest's photos", () => {
+  const full = {
+    id: 's5', ownerId: 'ownerA', boothId: 'boothA', eventId: 'e', createdAt: 5, expiresAt: 9, prints: 2,
+    compositeUrl: 'https://x.test/strip.jpg', rawPhotos: ['https://x.test/1.jpg'], consent: { granted: true, customerHandle: '@guest' },
+  };
+  const left = emptied(full, 7);
+  const at = (db: ReturnType<typeof nobody>) => doc(db, 'photo_sessions/s5');
+  const role = (id: string, data: object) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `roles/ownerA__${id}`), { ownerId: 'ownerA', roleId: id, ...data }));
+  beforeEach(() =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'photo_sessions/s5'), full);
+      await setDoc(doc(ctx.firestore(), 'users/customA'), { role: 'r_abc', ownerId: 'ownerA' });
+    })
+  );
+
+  it('lets everyone who opens the Gallery do it, also twice', async () => {
+    for (const db of [owner('ownerA'), person('adminA'), person('staffA')]) await ok(setDoc(at(db), { ...left, deletedAt: Date.now() }));
+    await role('r_abc', { pages: ['gallery'] });
+    await ok(setDoc(at(person('customA')), left));
+  });
+  it('refuses everyone else', async () => {
+    await role('staff', { pages: ['bypass'] });
+    await role('r_abc', { pages: ['income'] });
+    for (const db of [person('staffA'), person('customA'), person('gone'), owner('ownerB'), device('devA'), device('devB'), nobody()]) await no(setDoc(at(db), left));
+  });
+  it('keeps what counts and lets nothing else in', async () => {
+    const db = owner('ownerA');
+    for (const change of [{ prints: 0 }, { createdAt: 1 }, { boothId: 'boothB' }, { expiresAt: 99 }, { ownerId: 'ownerB' }, { deletedAt: 'now' }, { compositeUrl: full.compositeUrl }, { consent: full.consent }, { note: 'x' }]) {
+      await no(setDoc(at(db), { ...left, ...change }));
+    }
+    const { deletedAt: _, ...unmarked } = left;
+    await no(setDoc(at(db), unmarked));
+    await no(updateDoc(at(db), { compositeUrl: 'https://evil.test/x.jpg' }));
+    await no(updateDoc(at(db), { deletedAt: 7 }));
+  });
+  it('keeps a booth from bringing the photos back', async () => {
+    await ok(setDoc(at(device('devA')), { ...full, prints: 3 }));
+    await ok(setDoc(at(owner('ownerA')), { ...left, prints: 3 }));
+    await no(setDoc(at(device('devA')), { ...full, prints: 3 }));
+    await no(updateDoc(at(device('devA')), { compositeUrl: full.compositeUrl }));
+    await no(deleteDoc(at(device('devA'))));
+  });
+  it('takes them off the public list and tells the guest', async () => {
+    const shared = () => getDocs(query(collection(nobody(), 'photo_sessions'), where('ownerId', '==', 'ownerA'), where('eventId', '==', 'e'), where('consent.granted', '==', true)));
+    assert.equal((await shared()).docs.some((d) => d.id === 's5'), true);
+    await setDoc(at(owner('ownerA')), left);
+    assert.equal((await shared()).docs.some((d) => d.id === 's5'), false);
+    assert.deepEqual((await getDoc(at(nobody()))).data(), left);
+  });
+  it('stops at the edge of the team: another Owner can neither empty nor delete it', async () => {
+    await no(setDoc(at(owner('ownerB')), { ...left, ownerId: 'ownerB' }));
+    await no(deleteDoc(at(owner('ownerB'))));
   });
 });
 

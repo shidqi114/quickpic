@@ -5,11 +5,12 @@ import { useParams, useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import { guestButton, guestDate, GuestHeader, GuestPage, useGuestLanguage } from '@/components/ui/guest';
 import { GuestPhotos } from '@/components/ui/GuestPhotos';
+import { emptied, hasPhotos } from '@/lib/booth/sessionAssets';
 import { getSharing } from '@/lib/booth/sharingRepo';
 import { saveBlob } from '@/lib/download';
 import { guestSlides, isExpired, type Slide } from '@/lib/guestGallery';
 import { trustedImageUrl } from '@/lib/safeUrl';
-import { getPhotoSession, type SavedSession } from '@/lib/sessions';
+import { getPhotoSession, type AnySession, type SavedSession } from '@/lib/sessions';
 import type { SharingLook } from '@/lib/sharing';
 
 const COPY = {
@@ -21,7 +22,8 @@ const COPY = {
     retry: 'Check again',
     retrying: 'Checking…',
     expiredTitle: 'These photos have expired',
-    expiredOn: (d: string) => `Removed on ${d}.`,
+    deletedTitle: 'These photos were deleted',
+    goneOn: (d: string) => `Deleted on ${d}.`,
   },
   id: {
     loadingTitle: 'Mencari foto Anda',
@@ -31,7 +33,8 @@ const COPY = {
     retry: 'Periksa lagi',
     retrying: 'Memeriksa…',
     expiredTitle: 'Foto ini sudah kedaluwarsa',
-    expiredOn: (d: string) => `Dihapus pada ${d}.`,
+    deletedTitle: 'Foto ini sudah dihapus',
+    goneOn: (d: string) => `Dihapus pada ${d}.`,
   },
 };
 
@@ -59,19 +62,31 @@ const stripOnly = (id: string, url: string): SavedSession => ({
   printStatus: 'not_requested',
 });
 
+/** A link's strip without a record. When that picture is gone too, nobody knows since when. */
+async function fromLink(id: string, url: string): Promise<AnySession> {
+  const answer = await fetch(url, { method: 'HEAD' }).catch(() => null);
+  return answer?.status === 404 ? emptied(stripOnly(id, url), 0) : stripOnly(id, url);
+}
+
+/** Why a session has no photos to show any more, and since when. */
+function goneSince(session: AnySession): { title: 'expiredTitle' | 'deletedTitle'; at: number } | null {
+  if (!hasPhotos(session)) return { title: 'deletedTitle', at: session.deletedAt };
+  return isExpired(session, Date.now()) ? { title: 'expiredTitle', at: session.expiresAt } : null;
+}
+
 export default function GuestGalleryPage() {
   const params = useParams();
   const searchParams = useSearchParams();
   const id = typeof params?.id === 'string' ? params.id : '';
   const queryImg = trustedImageUrl(searchParams?.get('img'));
 
-  const [session, setSession] = useState<SavedSession | null>(null);
+  const [session, setSession] = useState<AnySession | null>(null);
   const [look, setLook] = useState<SharingLook | null>(null);
   const ownerId = session?.ownerId;
-  const boothName = session?.boothName;
+  const boothName = session && hasPhotos(session) ? session.boothName : undefined;
   const [files, setFiles] = useState<File[] | null>(null);
   const [saving, setSaving] = useState(false);
-  const slides = useMemo(() => (session ? guestSlides(session) : []), [session]);
+  const slides = useMemo(() => (session && hasPhotos(session) ? guestSlides(session) : []), [session]);
 
   // Files are fetched ahead so the share sheet opens inside the tap (iOS needs that).
   useEffect(() => {
@@ -103,13 +118,14 @@ export default function GuestGalleryPage() {
       setLoading(false);
     }
     // The booth may still be sending the record, so look a few times.
-    let found: SavedSession | null = null;
+    let found: AnySession | null = null;
     for (let attempt = 0; id && !found && attempt < 3; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 1000));
       found = await getPhotoSession(id);
     }
+    if (!found && direct) found = await fromLink(id, direct);
     if (found) setSession(found);
-    if (found || direct) confetti({ particleCount: 60, spread: 70, origin: { y: 0.4 }, colors: ['#1a4be0', '#ffffff', '#111111'] });
+    if (found && !goneSince(found)) confetti({ particleCount: 60, spread: 70, origin: { y: 0.4 }, colors: ['#1a4be0', '#ffffff', '#111111'] });
     setLoading(false);
     setRetrying(false);
   }, [id, queryImg]);
@@ -189,13 +205,14 @@ export default function GuestGalleryPage() {
     );
   }
 
-  if (isExpired(session, Date.now())) {
+  const gone = goneSince(session);
+  if (gone) {
     return (
       <GuestPage look={look} className="max-w-md py-5 flex flex-col">
-        <GuestHeader look={look} boothName={boothName} when={guestDate(session.createdAt, language)} />
+        <GuestHeader look={look} boothName={boothName} when={gone.at ? guestDate(session.createdAt, language) : ''} />
         <div className="my-auto px-5 grid gap-3">
-          <h1 className="poster text-[40px]">{copy.expiredTitle}</h1>
-          <p className="text-[17px] text-muted">{copy.expiredOn(guestDate(session.expiresAt, language))}</p>
+          <h1 className="poster text-[40px]">{copy[gone.title]}</h1>
+          {gone.at > 0 && <p className="text-[17px] text-muted">{copy.goneOn(guestDate(gone.at, language))}</p>}
         </div>
       </GuestPage>
     );

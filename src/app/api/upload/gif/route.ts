@@ -1,16 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { v2 as cloudinary } from 'cloudinary';
-import { callerOf } from '@/lib/server/caller';
+import { callerOf, demoOpen } from '@/lib/server/caller';
+import { cloudinary, cloudinaryProblem, hasCloudinary } from '@/lib/server/cloudinary';
 import { checkGif } from '@/lib/server/uploadPolicy';
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-  secure: true,
-});
-
-const demoOpen = () => !process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID && process.env.NODE_ENV !== 'production';
 
 /**
  * Builds the session GIF from the shots tagged `shotsTag` (ordered by public id),
@@ -23,7 +14,7 @@ export async function POST(req: NextRequest) {
   try {
     const ok = checkGif((await req.json()) ?? {}, `quickpic/${caller.ownerId}`);
     if (typeof ok === 'string') return NextResponse.json({ error: `Refused: ${ok}`, url: null }, { status: 400 });
-    if (!process.env.CLOUDINARY_API_SECRET) {
+    if (!hasCloudinary()) {
       return NextResponse.json({ error: 'Cloudinary credentials not configured on server', url: null });
     }
 
@@ -32,19 +23,21 @@ export async function POST(req: NextRequest) {
       // dl_450: 450 ms per frame.
       transformation: [{ width: 1080, height: 1080, crop: 'limit', delay: 450 }],
     });
-    const result = await cloudinary.uploader.upload(multi.secure_url, {
-      folder: ok.folder,
-      public_id: ok.publicId,
-      overwrite: false,
-      resource_type: 'image',
-      tags: ok.tags,
-    });
-    await cloudinary.uploader.destroy(ok.shotsTag, { type: 'multi' }).catch(() => undefined);
-
-    return NextResponse.json({ url: result.secure_url, publicId: result.public_id });
+    try {
+      const result = await cloudinary.uploader.upload(multi.secure_url, {
+        folder: ok.folder,
+        public_id: ok.publicId,
+        overwrite: false,
+        resource_type: 'image',
+        tags: ok.tags,
+      });
+      return NextResponse.json({ url: result.secure_url, publicId: result.public_id });
+    } finally {
+      // This first GIF has no expiry day, so it goes even when storing the other one failed.
+      await cloudinary.uploader.destroy(ok.shotsTag, { type: 'multi' }).catch(() => undefined);
+    }
   } catch (error: unknown) {
-    const e = error as { message?: string; error?: { message?: string } } | null;
-    console.warn('[Cloudinary GIF Route] error:', e?.message || e?.error?.message || 'GIF failed');
+    console.warn('[Cloudinary GIF Route] error:', cloudinaryProblem(error));
     return NextResponse.json({ error: 'GIF failed', url: null });
   }
 }

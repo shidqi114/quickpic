@@ -136,6 +136,8 @@ export type BoothField = keyof BoothConfig;
 export const PRICE_FIELDS = ['pricingModel', 'price', 'bundle2Price', 'bundle3Price', 'categoryPrices', 'extraPrintPrice'] as const satisfies readonly BoothField[];
 export const MAX_PRICE = 10_000_000;
 export const MAX_SHOTS = 12;
+/** The most photos a session can have, with the flow set to unlimited. */
+export const MAX_UNLIMITED = 50;
 
 export interface Stamped {
   v: unknown;
@@ -227,7 +229,7 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.retentionDays = clampInt(c.retentionDays, 1, 90, DEFAULT_BOOTH_CONFIG.retentionDays);
   c.bundle2Price = clampInt(c.bundle2Price, 0, MAX_PRICE, 0);
   c.bundle3Price = clampInt(c.bundle3Price, 0, MAX_PRICE, 0);
-  c.unlimitedMax = clampInt(c.unlimitedMax, 2, 50, DEFAULT_BOOTH_CONFIG.unlimitedMax);
+  c.unlimitedMax = clampInt(c.unlimitedMax, 2, MAX_UNLIMITED, DEFAULT_BOOTH_CONFIG.unlimitedMax);
   if (c.pricingModel !== 'category') c.pricingModel = 'bundle';
   if (!['photo_first', 'frame_first', 'unlimited'].includes(c.flow)) c.flow = 'photo_first';
   if (c.language !== 'id') c.language = 'en';

@@ -221,6 +221,12 @@ const QUESTIONS: Record<Lang, Topic[]> = {
           </>,
         ],
         [
+          'A guest wants their photos deleted. How?',
+          <>
+            Open <b>Gallery</b> in the dashboard, find their strip and press <b>Delete photos</b>. Within minutes the photos, clips and GIF are offline, and the guest’s page says they were deleted. The sale stays in your numbers, with the guest’s name and number if they left them. Copies people have already saved stay with them.
+          </>,
+        ],
+        [
           'Can I use my own logo and frames?',
           <>
             Yes. Your logo, colours and background are on the photobox’s own page, under <b>Look</b>. Under <b>Frame</b> you upload a PNG with see-through windows, and QuickPic finds the windows.
@@ -335,6 +341,12 @@ const QUESTIONS: Record<Lang, Topic[]> = {
           'Tamu kehilangan halamannya. Bisa dibuka lagi?',
           <>
             Bisa, selama fotonya masih online. Buka <b>Galeri</b> di dashboard, cari stripnya, tekan <b>Salin tautan</b>, lalu kirim.
+          </>,
+        ],
+        [
+          'Tamu ingin fotonya dihapus. Bagaimana caranya?',
+          <>
+            Buka <b>Galeri</b> di dashboard, cari stripnya, lalu tekan <b>Hapus foto</b>. Dalam beberapa menit foto, klip, dan GIF-nya tidak lagi online, dan halaman tamu memberi tahu bahwa fotonya sudah dihapus. Penjualannya tetap tercatat, dengan nama dan nomor tamu kalau diisi. Salinan yang sudah disimpan orang tetap ada pada mereka.
           </>,
         ],
         [

@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { pathOf, type Lang } from '@/lib/site/pages';
+import { type Lang } from '@/lib/site/pages';
 import { Chapters, type Chapter } from './Chapters';
 import { Band, lead, ReadNext, title, TONE, wide } from './parts';
 import { SitePage } from './SitePage';
@@ -82,7 +81,7 @@ const CHECKS: Record<Lang, Chapter[]> = {
       text: (
         <>
           <p>A guest’s face is personal data. Ask where the photos are kept, for how long, and how one guest gets theirs deleted. The app should ask guests before it shows them on a screen or a public page.</p>
-          <Ours>keeps photos for 7 days, or up to 90 if you choose so, and asks guests before it shows them. Deleting one guest’s photos early isn’t in the dashboard yet. You <Link href={pathOf('contact', 'en')}>write to us</Link> and we do it.</Ours>
+          <Ours>keeps photos for 7 days, or up to 90 if you choose so, and asks guests before it shows them. You can delete one guest’s photos sooner in the dashboard.</Ours>
         </>
       ),
     },
@@ -165,7 +164,7 @@ const CHECKS: Record<Lang, Chapter[]> = {
       text: (
         <>
           <p>Wajah tamu adalah data pribadi. Tanyakan di mana fotonya disimpan, berapa lama, dan bagaimana satu tamu bisa meminta fotonya dihapus. Aplikasi harus bertanya ke tamu sebelum menampilkan fotonya di layar atau halaman umum.</p>
-          <Ours>menyimpan foto selama 7 hari, atau sampai 90 hari kalau Anda memilihnya, dan bertanya ke tamu sebelum menampilkannya. Menghapus foto satu tamu lebih awal belum bisa dari dashboard. <Link href={pathOf('contact', 'id')}>Hubungi kami</Link> dan kami yang menghapusnya.</Ours>
+          <Ours>menyimpan foto selama 7 hari, atau sampai 90 hari kalau Anda memilihnya, dan bertanya ke tamu sebelum menampilkannya. Foto satu tamu bisa Anda hapus lebih awal di dashboard.</Ours>
         </>
       ),
     },

@@ -12,6 +12,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-25',
+    title: { en: 'Delete a guest’s photos', id: 'Hapus foto tamu' },
+    body: {
+      en: 'When a guest asks for it, open their session in the Gallery and press Delete photos. The photos, clips and GIF go offline within minutes, and the guest’s link says they were deleted. Photoboxes delete their own copy too, once they’re online. The sale stays in your numbers, with the guest’s name and number if they left them. The terms and the privacy policy now say so as well.',
+      id: 'Kalau tamu memintanya, buka sesinya di Galeri dan tekan Hapus foto. Dalam beberapa menit foto, klip, dan GIF-nya tidak lagi online, dan tautan tamu memberi tahu bahwa fotonya sudah dihapus. Photobox juga menghapus salinannya begitu online. Penjualannya tetap tercatat, dengan nama dan nomor tamu kalau diisi. Ketentuan dan kebijakan privasi kini juga menyebutkannya.',
+    },
+  },
+  {
+    date: '2026-12-25',
     title: { en: 'A website, with help and terms', id: 'Situs web, dengan bantuan dan ketentuan' },
     body: {
       en: 'QuickPic’s own address now opens a public website. It has a setup guide, answers for when something doesn’t work, and the terms of use and privacy policy. Sign in at the top of that page, or bookmark this dashboard.',
