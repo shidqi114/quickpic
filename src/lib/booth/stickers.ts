@@ -2,9 +2,10 @@
 // Pure module: unit tests import it directly.
 import type { StickerItem } from '../../types/photobooth.ts';
 
+/** Only signs that Windows 10 can draw; newer ones show as an empty box there. */
 export const EMOJI = [
-  '😎', '😍', '🥳', '🔥', '✨', '💖', '❤️‍🔥', '💋', '👑', '🕶️', '👓', '🥽', '🎩', '🎀', '🎉', '🎈',
-  '🪩', '🥂', '📸', '✌️', '🌟', '💫', '🪄', '🦄', '🏆', '🥇', '💎',
+  '😎', '😍', '🥳', '🔥', '✨', '💖', '❤️', '💋', '👑', '🕶️', '👓', '🥽', '🎩', '🎀', '🎉', '🎈',
+  '🎤', '🥂', '📸', '✌️', '🌟', '💫', '🌈', '🦄', '🏆', '🥇', '💎',
 ];
 
 const BLUE = { fill: '#1a4be0', ink: '#ffffff' };

@@ -37,9 +37,10 @@ test('with every spot taken a sticker still does not cover another completely', 
   assert.equal(new Set(stickers.map((s) => `${s.x} ${s.y}`)).size, stickers.length);
 });
 
-test('an emoji made of several signs is not taken for a label', () => {
-  assert.ok(EMOJI.some((e) => e.length > 3));
+test('every emoji can be drawn on Windows 10, and none is taken for a label', () => {
+  assert.deepEqual(EMOJI.filter((e) => /[\u{1FA70}-\u{1FAFF}]|\u200d/u.test(e)), []);
   assert.deepEqual(EMOJI.filter((e) => e in LABELS), []);
+  assert.equal(new Set(EMOJI).size, EMOJI.length);
 });
 
 test('the preview has the shape of the print', () => {
