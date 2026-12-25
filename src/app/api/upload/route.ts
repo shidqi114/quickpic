@@ -1,54 +1,38 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callerOf, demoOpen } from '@/lib/server/caller';
-import { cloudinary, cloudinaryProblem, hasCloudinary } from '@/lib/server/cloudinary';
-import { checkUpload } from '@/lib/server/uploadPolicy';
+import { cloudinary, hasCloudinary } from '@/lib/server/cloudinary';
+import { notStored, uploadFailed } from '@/lib/server/uploadAnswer';
+import { checkBoothUpload, checkBrandUpload } from '@/lib/server/uploadPolicy';
 
 const MAX_BODY = 64 * 1024 * 1024;
 
+/** Stores a file of a session for a booth, or an Owner's own picture for the dashboard. */
 export async function POST(req: NextRequest) {
-  const caller = demoOpen() ? { kind: 'device' as const, ownerId: 'demo' } : await callerOf(req);
-  if (!caller) return NextResponse.json({ error: 'Sign in first', url: null }, { status: 401 });
-  if (Number(req.headers.get('content-length') || 0) > MAX_BODY) {
-    return NextResponse.json({ error: 'Too large', url: null }, { status: 413 });
-  }
-
   try {
-    const body = await req.json();
-    // A booth writes under its Owner's session folders; a person under the Owner's brand folder.
-    const root = caller.kind === 'device' ? `quickpic/${caller.ownerId}` : `quickpic_brand/${caller.ownerId}`;
-    const ok = checkUpload(body ?? {}, root);
-    if (typeof ok === 'string') return NextResponse.json({ error: `Refused: ${ok}`, url: null }, { status: 400 });
+    const caller = demoOpen() ? { kind: 'device' as const, ownerId: 'demo', opens: async () => false } : await callerOf(req);
+    if (!caller) return notStored(401, 'Sign in first');
+    if (Number(req.headers.get('content-length') || 0) > MAX_BODY) return notStored(413, 'Too large');
 
-    if (!hasCloudinary()) {
-      return NextResponse.json({ error: 'Cloudinary credentials not configured on server', url: null }, { status: 200 });
-    }
+    const body = (await req.json().catch(() => null)) ?? {};
+    const file = caller.kind === 'device' ? checkBoothUpload(body, caller.ownerId) : checkBrandUpload(body, caller.ownerId);
+    if (typeof file === 'string') return notStored(400, `Refused: ${file}`);
+    if (file.pages && !(await caller.opens(...file.pages))) return notStored(403, 'Not allowed');
+    if (!hasCloudinary()) return notStored(503, 'Cloudinary is not set up');
 
-    const uploadPromise = cloudinary.uploader.upload(ok.image, {
-      folder: ok.folder,
-      public_id: ok.publicId,
+    const upload = cloudinary.uploader.upload(file.image, {
+      folder: file.folder,
+      public_id: file.name,
       // Never replace an existing file; a retry returns the one already stored.
       overwrite: false,
-      resource_type: ok.video ? 'video' : 'image',
-      tags: ok.tags,
+      resource_type: file.video ? 'video' : 'image',
+      tags: file.tags,
       // Store at most ~2000 px on the long side.
-      transformation: ok.video ? undefined : [{ width: 2000, height: 2000, crop: 'limit' }],
+      transformation: file.video ? undefined : [{ width: 2000, height: 2000, crop: 'limit' }],
     });
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Cloudinary upload timed out')), ok.video ? 90000 : 30000)
-    );
-    const result = (await Promise.race([uploadPromise, timeoutPromise])) as {
-      secure_url?: string; url?: string; public_id?: string; format?: string; width?: number; height?: number;
-    };
-
-    return NextResponse.json({
-      url: result.secure_url || result.url,
-      publicId: result.public_id,
-      format: result.format,
-      width: result.width,
-      height: result.height,
-    });
-  } catch (error: unknown) {
-    console.warn('[Cloudinary API Route] Upload error:', cloudinaryProblem(error));
-    return NextResponse.json({ error: 'Upload failed', url: null }, { status: 200 });
+    const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Cloudinary took too long')), file.video ? 90_000 : 30_000));
+    const stored = await Promise.race([upload, late]);
+    return NextResponse.json({ url: stored.secure_url, publicId: stored.public_id });
+  } catch (err) {
+    return uploadFailed(err);
   }
 }

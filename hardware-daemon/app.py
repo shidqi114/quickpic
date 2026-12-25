@@ -12,6 +12,7 @@ import hmac
 import json
 import psutil
 import re
+import threading
 import time
 import os
 
@@ -44,7 +45,8 @@ def _release_camera():
 # (QUICKPIC_DAEMON_TOKEN) and the list of its page origins (QUICKPIC_ALLOWED_ORIGINS);
 # run by hand for development, both are optional.
 _TOKEN = os.environ.get("QUICKPIC_DAEMON_TOKEN", "")
-_LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
+_HOST = re.compile(r"(\[[0-9a-f:]+\]|[^:\[\]]*)(:\d{1,5})?")
 _ORIGINS = {o.strip() for o in os.environ.get("QUICKPIC_ALLOWED_ORIGINS", "").split(",") if o.strip()}
 _ORIGINS |= {"https://quickpic-olive.vercel.app"}
 _LOCAL_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$")
@@ -67,13 +69,13 @@ def _safe_value(v: str) -> str:
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
-    raw_host = (request.headers.get("host") or "").lower()
-    host = raw_host[: raw_host.index("]") + 1] if raw_host.startswith("[") else raw_host.rsplit(":", 1)[0]
-    if host not in _LOCAL_HOSTS:
+    host = _HOST.fullmatch((request.headers.get("host") or "").lower())
+    if not host or host[1] not in _LOCAL_HOSTS:
         return JSONResponse({"detail": "Forbidden"}, status_code=403)
     origin = request.headers.get("origin")
     if request.method != "OPTIONS":
-        has_token = bool(_TOKEN) and hmac.compare_digest(request.headers.get("x-quickpic-token", ""), _TOKEN)
+        # Compared as bytes: a text comparison fails on letters outside ASCII.
+        has_token = bool(_TOKEN) and hmac.compare_digest(request.headers.get("x-quickpic-token", "").encode(), _TOKEN.encode())
         if _TOKEN and not has_token:
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
         if not has_token:
@@ -256,44 +258,27 @@ def print_test_sheet(req: TestPrintRequest):
     except PrintError as e:
         return _print_failed(e)
 
-# ----------------- TELEMETRY & HEARTBEAT -----------------
+def _stop_with_app(server, pid: int):
+    """Ends us once the desktop app that started us is gone, also when it was killed.
+    Left running, we would keep the port and refuse the next app, whose token is another one."""
+    try:
+        desktop_app = psutil.Process(pid)
+        # A program that ended can stay listed as a zombie until whoever started it takes note.
+        while desktop_app.is_running() and desktop_app.status() != psutil.STATUS_ZOMBIE:
+            time.sleep(2)
+    except psutil.NoSuchProcess:
+        pass
+    server.should_exit = True
+    time.sleep(10)  # a camera call can hold things up
+    os._exit(0)
 
-@app.get("/device/telemetry")
-def get_device_telemetry():
-    """Real-time system health sent to the Admin Dashboard every minute"""
-    cpu_usage = psutil.cpu_percent(interval=None)
-    ram = psutil.virtual_memory()
-    disk = psutil.disk_usage('/')
-
-    printer_info = dnp_spooler.get_status()
-    camera_info = canon_camera.detect_camera()
-
-    return {
-        "device_id": "booth-node-01",
-        "timestamp": time.time(),
-        "cpu_usage_pct": cpu_usage,
-        "ram_usage_pct": ram.percent,
-        "disk_free_gb": round(disk.free / (1024**3), 1),
-        "internet_online": True,
-        "camera": {
-            "connected": camera_info.get("connected", False),
-            "model": camera_info.get("model") or "No DSLR"
-        },
-        "printer": {
-            "connected": printer_info["state"] == "ready",
-            "name": printer_info["label"] or "",
-            "state": printer_info["state"]
-        }
-    }
 
 if __name__ == "__main__":
-    import sys
     import uvicorn
     print("[QuickPic] Starting hardware companion service on port 8000...")
-    if getattr(sys, "frozen", False):
-        # Packaged inside the desktop app: no auto-reload, and only this computer may
-        # reach the camera and printer (no firewall prompt on macOS either).
-        uvicorn.run(app, host="127.0.0.1", port=8000)
-    else:
-        # Development: still this computer only, and no auto-reload (it restarts the camera session).
-        uvicorn.run(app, host="127.0.0.1", port=8000)
+    # Only this computer may reach the camera and printer. No auto-reload: it restarts the camera session.
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8000, timeout_graceful_shutdown=5))
+    app_pid = os.environ.get("QUICKPIC_APP_PID", "")
+    if app_pid.isdigit():
+        threading.Thread(target=_stop_with_app, args=(server, int(app_pid)), daemon=True).start()
+    server.run()

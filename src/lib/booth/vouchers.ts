@@ -42,6 +42,10 @@ export function makeCodes(prefix: string, n: number, taken: string[] = [], rand:
 
 export const normalizeCode = (code: string) => code.trim().toUpperCase().replace(/\s+/g, '');
 
+/** What an Owner types for a new code, kept to the keys a guest finds on the booth. */
+export const typedCode = (code: string) => normalizeCode(code).replace(/[^A-Z0-9-]/g, '').slice(0, MAX_CODE);
+const MAX_CODE = 40;
+
 export function discountFor(v: Pick<VoucherCode, 'type' | 'value'>, total: number) {
   if (v.type === 'free') return total;
   if (v.type === 'percentage') return Math.min(total, Math.round((total * Math.min(100, Math.max(0, v.value))) / 100));
@@ -70,8 +74,9 @@ const TYPES: VoucherType[] = ['percentage', 'fixed', 'free'];
 
 export function toOwnerVoucher(raw: Record<string, unknown> & { id: string }): OwnerVoucher | null {
   const ownerId = typeof raw.ownerId === 'string' ? raw.ownerId : '';
-  const code = normalizeCode(typeof raw.code === 'string' ? raw.code : raw.id);
-  if (!ownerId || !code) return null;
+  const code = normalizeCode(typeof raw.code === 'string' ? raw.code : raw.id.slice(ownerId.length + 1));
+  // Only the Owner's own team can save under this name.
+  if (!ownerId || !code || !raw.id.startsWith(voucherDocId(ownerId, ''))) return null;
   const type = TYPES.includes(raw.type as VoucherType) ? (raw.type as VoucherType) : 'percentage';
   const value = type === 'free' ? 100 : Math.max(0, Number(raw.value) || 0);
   return {

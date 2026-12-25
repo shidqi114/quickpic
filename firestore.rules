@@ -7,6 +7,8 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isDevice() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous'; }
     function isPerson() { return signedIn() && !isDevice(); }
+    function confirmed() { return isPerson() && request.auth.token.email_verified == true; }
+    function myEmail() { return request.auth.token.email.lower(); }
     function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
 
     // The Owner, or a User of that Owner who has not been removed.
@@ -19,185 +21,264 @@ service cloud.firestore {
         || (me().get('ownerId', null) == ownerId && me().role == 'admin'));
     }
 
-    // Pages of the Owner's Role: Admin all, Staff its default unless changed, a custom Role what the Owner chose.
-    function pagesOf(ownerId) {
+    // Pages of my own Role: Admin all, Staff its default unless changed, a custom Role what the Owner chose.
+    function myPages() {
       let role = me().role;
-      let rid = /databases/$(database)/documents/roles/$(ownerId + '__' + role);
-      return exists(rid)
+      let rid = /databases/$(database)/documents/roles/$(me().ownerId + '__' + role);
+      return exists(rid) && get(rid).data.ownerId == me().ownerId
         ? (get(rid).data.get('deleted', false) ? [] : get(rid).data.get('pages', []))
         : (role == 'staff' ? ['gallery', 'bypass'] : []);
     }
-    function canOpen(ownerId, page) {
+    function canOpen(ownerId, pages) {
       return isPerson() && (ownerId == request.auth.uid
-        || (member(ownerId) && (me().role == 'admin' || pagesOf(ownerId).hasAny([page]))));
+        || (member(ownerId) && (me().role == 'admin' || myPages().hasAny(pages))));
     }
 
     // A booth: its device record names the booth, the booth record names its device back.
     function deviceRec() { return get(/databases/$(database)/documents/devices/$(request.auth.uid)).data; }
+    function hasDeviceRec() { return isDevice() && exists(/databases/$(database)/documents/devices/$(request.auth.uid)); }
+    function boothRec(boothId) { return get(/databases/$(database)/documents/booths/$(boothId)).data; }
     function device(ownerId) {
-      return isDevice()
-        && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
+      return hasDeviceRec()
         && deviceRec().ownerId == ownerId
-        && get(/databases/$(database)/documents/booths/$(deviceRec().boothId)).data.get('deviceUid', '') == request.auth.uid;
+        && boothRec(deviceRec().boothId).get('deviceUid', '') == request.auth.uid
+        && boothRec(deviceRec().boothId).ownerId == ownerId;
     }
-    function codeOk(code, boothId) {
+    // A code works for the booth it was made for, while that booth still belongs to whoever made it.
+    function codeOk(code, boothId, ownerId) {
       let c = /databases/$(database)/documents/pairingCodes/$(code);
-      return exists(c) && get(c).data.boothId == boothId && get(c).data.expiresAt > request.time.toMillis();
+      return exists(c) && get(c).data.boothId == boothId && get(c).data.ownerId == ownerId
+        && get(c).data.expiresAt > request.time.toMillis()
+        && boothRec(boothId).ownerId == ownerId;
     }
+
+    // ---- What a record may look like --------------------------------------------
+    function sent() { return request.resource.data; }
+    function changed() { return sent().diff(resource.data).affectedKeys(); }
+    function text(value, max) { return value is string && value.size() <= max; }
+    function amount(key) { return sent().get(key, 0) is number && sent().get(key, 0) >= 0 && sent().get(key, 0) <= 1000000000; }
+    // A record stays with its Owner: it can't be given to somebody else.
+    function sameOwner() { return sent().ownerId == resource.data.ownerId; }
 
     // ---- Team ----------------------------------------------------------------
-    match /invites/{email} {
-      allow get: if (isPerson() && request.auth.token.email_verified == true && request.auth.token.email.lower() == email)
-        || canOpen(resource.data.ownerId, 'users');
-      allow list: if canOpen(resource.data.ownerId, 'users');
-      allow create: if runs(request.resource.data.ownerId)
-        && request.resource.data.email == email
-        && request.resource.data.role.matches('admin|staff|r_[a-z0-9]+');
-      allow update: if runs(resource.data.ownerId)
-        && request.resource.data.ownerId == resource.data.ownerId
-        && request.resource.data.email == email
-        && request.resource.data.role.matches('admin|staff|r_[a-z0-9]+');
-      allow delete: if runs(resource.data.ownerId)
-        || (isPerson() && request.auth.token.email.lower() == email);
+    // Invitations have the Owner in their name, so two Owners can invite the same email and neither
+    // can stop the other. Older ones are filed under the email alone.
+    match /invites/{id} {
+      allow get: if confirmed() && id == myEmail();
+      allow get, list: if confirmed() && resource.data.email == myEmail();
+      allow get, list: if canOpen(resource.data.ownerId, ['users']);
+      allow create, update: if runs(sent().ownerId)
+        && id == sent().ownerId + '__' + sent().email
+        && sent().keys().hasOnly(['email', 'ownerId', 'role', 'createdAt', 'by'])
+        && text(sent().email, 254) && sent().by == request.auth.token.email
+        && sent().createdAt is number
+        && sent().role.matches('admin|staff|r_[a-z0-9]+');
+      allow delete: if runs(resource.data.ownerId);
+      allow delete: if confirmed() && resource.data.email == myEmail();
     }
 
-    function invite() {
-      return get(/databases/$(database)/documents/invites/$(request.auth.token.email.lower())).data;
+    // The team and the Role that my confirmed email was invited to.
+    function invitedTo(ownerId, role) {
+      let mine = /databases/$(database)/documents/invites/$(ownerId + '__' + myEmail());
+      let older = /databases/$(database)/documents/invites/$(myEmail());
+      return confirmed()
+        && ((exists(mine) && get(mine).data.ownerId == ownerId && get(mine).data.role == role)
+          || (exists(older) && get(older).data.ownerId == ownerId && get(older).data.role == role));
     }
 
     match /users/{userId} {
-      // A new account owns its own booths, or joins the team its verified email was invited to.
-      allow create: if isPerson() && request.auth.uid == userId && (
-        (!('ownerId' in request.resource.data) && request.resource.data.role == 'owner')
-        || (request.auth.token.email_verified == true
-            && request.resource.data.ownerId == invite().ownerId
-            && request.resource.data.role == invite().role));
-      allow get: if (isPerson() && request.auth.uid == userId) || canOpen(resource.data.ownerId, 'users');
-      allow list: if canOpen(resource.data.ownerId, 'users');
-      // Nobody changes their own team or role; the Owner and admins change Users' roles.
-      allow update: if (isPerson() && request.auth.uid == userId
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'role']))
-        || (request.auth.uid != userId && runs(resource.data.ownerId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
-          && request.resource.data.role.matches('admin|staff|removed|r_[a-z0-9]+'));
+      function mine() { return isPerson() && request.auth.uid == userId; }
+      function ownDetails() {
+        return sent().email == request.auth.token.email && text(sent().displayName, 254) && sent().createdAt is number;
+      }
+      // A new account owns its own booths, or joins the team that invited its confirmed email.
+      allow create: if mine() && confirmed() && ownDetails()
+        && sent().uid == userId
+        && sent().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'ownerId'])
+        && ((!('ownerId' in sent()) && sent().role == 'owner') || invitedTo(sent().ownerId, sent().role));
+      allow get: if mine() || canOpen(resource.data.ownerId, ['users']);
+      allow list: if canOpen(resource.data.ownerId, ['users']);
+      // Nobody changes their own team or Role, except to join the team that invited them.
+      allow update: if mine() && ownDetails()
+        && (changed().hasOnly(['uid', 'email', 'displayName', 'createdAt'])
+          || (changed().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'ownerId', 'role']) && invitedTo(sent().ownerId, sent().role)));
+      // The Owner and admins change Users' Roles.
+      allow update: if request.auth.uid != userId && runs(resource.data.ownerId)
+        && changed().hasOnly(['role'])
+        && sent().role.matches('admin|staff|removed|r_[a-z0-9]+');
       allow delete: if false;
 
+      // `main` holds the general price. Renaming a frame category moves its price along.
       match /outlets/{outletId} {
-        allow read: if (isPerson() && request.auth.uid == userId) || member(userId) || device(userId);
-        allow write: if canOpen(userId, 'photobox') || canOpen(userId, 'settings');
+        function changedPrices() {
+          return resource == null ? sent().prices.keys() : sent().prices.diff(resource.data.get('prices', {})).affectedKeys();
+        }
+        allow read: if mine() || member(userId) || device(userId);
+        allow create, update: if (resource == null ? sent().keys() : changed()).hasOnly(['prices'])
+          && sent().prices is map
+          && (canOpen(userId, ['photobox']) || (canOpen(userId, ['frames']) && changedPrices().hasOnly(['categoryPrices'])));
 
         match /events/{eventId} {
-          allow read: if (isPerson() && request.auth.uid == userId) || member(userId) || device(userId);
-          allow write: if canOpen(userId, 'photobox') || canOpen(userId, 'settings');
+          allow read: if mine() || member(userId) || device(userId);
+          allow create, update: if canOpen(userId, ['photobox']) && text(sent().name, 200) && sent().get('createdAt', 0) is number;
+          allow delete: if canOpen(userId, ['photobox']);
         }
       }
     }
 
-    match /roles/{roleId} {
+    match /roles/{id} {
       allow read: if member(resource.data.ownerId);
-      allow create: if runs(request.resource.data.ownerId);
-      allow update, delete: if runs(resource.data.ownerId);
+      allow create, update: if runs(sent().ownerId)
+        && id == sent().ownerId + '__' + sent().roleId
+        && sent().roleId.matches('staff|r_[a-z0-9]{1,20}')
+        && sent().keys().hasOnly(['ownerId', 'roleId', 'name', 'pages', 'createdAt', 'deleted'])
+        && text(sent().name, 200) && sent().pages is list && sent().pages.size() <= 40;
+      allow delete: if runs(id.split('__')[0]) || runs(resource.data.ownerId);
     }
 
-    // PIN hashes: a booth checks them offline; the plain PIN stays with the Owner and admins.
-    match /staff/{staffId} {
-      allow get, list: if canOpen(resource.data.ownerId, 'users') || device(resource.data.ownerId);
-      allow create: if canOpen(request.resource.data.ownerId, 'users');
-      allow update, delete: if canOpen(resource.data.ownerId, 'users');
+    // PIN hashes: a booth checks them offline. Six digits are quickly guessed from a hash, so only the
+    // Owner and admins read them besides the booth. The plain PIN stays with the Owner and admins too.
+    match /staff/{id} {
+      allow get, list: if runs(resource.data.ownerId);
+      allow get, list: if device(resource.data.ownerId);
+      allow create, update: if runs(sent().ownerId)
+        && id == sent().ownerId + '__' + sent().userId
+        && sent().keys().hasOnly(['ownerId', 'userId', 'pinHash', 'canBypass', 'createdAt'])
+        && text(sent().userId, 64) && sent().pinHash.matches('[0-9a-f]{64}')
+        && sent().canBypass is bool && sent().createdAt is number;
+      allow delete: if runs(id.split('__')[0]) || runs(resource.data.ownerId);
     }
-    match /staffPins/{staffId} {
-      allow create: if runs(request.resource.data.ownerId);
-      allow read, update, delete: if runs(resource.data.ownerId);
+    match /staffPins/{id} {
+      allow get, list: if runs(resource.data.ownerId);
+      allow create, update: if runs(sent().ownerId)
+        && id == sent().ownerId + '__' + sent().userId
+        && sent().keys().hasOnly(['ownerId', 'userId', 'email', 'roleId', 'pin', 'canBypass', 'createdAt'])
+        && text(sent().userId, 64) && text(sent().email, 254) && text(sent().roleId, 40) && text(sent().get('pin', ''), 6)
+        && sent().canBypass is bool && sent().createdAt is number;
+      allow delete: if runs(id.split('__')[0]) || runs(resource.data.ownerId);
     }
 
     // ---- Booths and pairing ----------------------------------------------------
     match /booths/{boothId} {
-      allow get: if member(resource.data.ownerId)
-        || (isDevice() && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
-            && deviceRec().boothId == boothId && resource.data.get('deviceUid', '') == request.auth.uid);
+      function bound() { return isDevice() && resource.data.get('deviceUid', '') == request.auth.uid; }
+      function changedFields() { return sent().fields.diff(resource.data.get('fields', {})).affectedKeys(); }
+      function good(key, ok) { return !changed().hasAny([key]) || ok; }
+
+      allow get: if member(resource.data.ownerId);
+      allow get: if bound() && hasDeviceRec() && deviceRec().boothId == boothId;
       allow list: if member(resource.data.ownerId);
-      allow create: if canOpen(request.resource.data.ownerId, 'photobox');
-      allow delete: if canOpen(resource.data.ownerId, 'photobox');
-      allow update: if canOpen(resource.data.ownerId, 'photobox')
-        // The paired booth: its settings, last seen, camera, and printer and upload state.
-        || (isDevice() && resource.data.get('deviceUid', '') == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fields', 'lastSeenAt', 'camera', 'health']))
-        // Pairing: a valid code and a device record made with it.
-        || (isDevice() && request.resource.data.deviceUid == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deviceUid', 'pairedAt'])
-            && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
-            && deviceRec().boothId == boothId
-            && codeOk(deviceRec().pairCode, boothId));
+      allow create: if canOpen(sent().ownerId, ['photobox'])
+        && sent().keys().hasOnly(['ownerId', 'outletId', 'name', 'location', 'createdAt', 'fields'])
+        && text(sent().name, 200) && text(sent().get('location', ''), 200) && text(sent().outletId, 200)
+        && sent().createdAt is number && sent().fields is map;
+      allow delete: if canOpen(resource.data.ownerId, ['photobox']);
+      // People: the name, the location and the settings. They can cut the device off, not choose one.
+      allow update: if canOpen(resource.data.ownerId, ['photobox'])
+        && changed().hasOnly(['name', 'location', 'fields', 'unpairedAt', 'deviceUid'])
+        && good('name', text(sent().name, 200)) && good('location', text(sent().location, 200))
+        && good('fields', sent().fields is map) && good('unpairedAt', sent().unpairedAt is number) && good('deviceUid', sent().deviceUid == '');
+      // The Settings page saves how long photos stay; the Frames page moves the price of a renamed category.
+      allow update: if canOpen(resource.data.ownerId, ['settings', 'frames'])
+        && changed().hasOnly(['fields']) && sent().fields is map
+        && ((canOpen(resource.data.ownerId, ['settings']) && changedFields().hasOnly(['retentionDays']))
+          || (canOpen(resource.data.ownerId, ['frames']) && changedFields().hasOnly(['categoryPrices'])));
+      // The paired booth: its settings, last seen, camera, and printer and upload state.
+      allow update: if bound()
+        && changed().hasOnly(['fields', 'lastSeenAt', 'camera', 'health'])
+        && good('fields', sent().fields is map) && good('lastSeenAt', sent().lastSeenAt is number)
+        && good('camera', sent().camera is map) && good('health', sent().health is map);
+      // Pairing: a valid code and a device record made with it.
+      allow update: if hasDeviceRec() && sent().deviceUid == request.auth.uid
+        && changed().hasOnly(['deviceUid', 'pairedAt']) && sent().pairedAt is number
+        && deviceRec().boothId == boothId && deviceRec().ownerId == resource.data.ownerId
+        && codeOk(deviceRec().pairCode, boothId, resource.data.ownerId);
     }
 
     match /devices/{uid} {
       allow get: if (isDevice() && request.auth.uid == uid) || member(resource.data.ownerId);
       allow create, update: if isDevice() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['boothId', 'ownerId', 'outletId', 'pairCode', 'pairedAt'])
-        && codeOk(request.resource.data.pairCode, request.resource.data.boothId)
-        && get(/databases/$(database)/documents/pairingCodes/$(request.resource.data.pairCode)).data.ownerId == request.resource.data.ownerId;
-      allow delete: if (isDevice() && request.auth.uid == uid) || canOpen(resource.data.ownerId, 'photobox');
+        && sent().keys().hasOnly(['boothId', 'ownerId', 'outletId', 'pairCode', 'pairedAt'])
+        && codeOk(sent().pairCode, sent().boothId, sent().ownerId);
+      allow delete: if (isDevice() && request.auth.uid == uid) || canOpen(resource.data.ownerId, ['photobox']);
     }
 
-    // One-time 10-digit codes (15 minutes). Nobody lists them.
+    // One-time 10-digit codes for 15 minutes. The limit leaves room for a computer whose clock is off. Nobody lists them.
     match /pairingCodes/{code} {
       allow get: if signedIn();
-      allow create: if code.matches('[0-9]{10}') && canOpen(request.resource.data.ownerId, 'photobox');
-      allow update: if canOpen(resource.data.ownerId, 'photobox');
-      allow delete: if canOpen(resource.data.ownerId, 'photobox')
-        || (isDevice() && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
-            && deviceRec().pairCode == code);
+      allow create: if code.matches('[0-9]{10}') && canOpen(sent().ownerId, ['photobox'])
+        && sent().keys().hasOnly(['boothId', 'ownerId', 'outletId', 'expiresAt'])
+        && sent().expiresAt is number && sent().expiresAt <= request.time.toMillis() + 3600000
+        && boothRec(sent().boothId).ownerId == sent().ownerId;
+      allow delete: if canOpen(resource.data.ownerId, ['photobox']) || (hasDeviceRec() && deviceRec().pairCode == code);
     }
 
     // ---- Owner content ---------------------------------------------------------
     match /frames/{frameId} {
       allow get, list: if member(resource.data.ownerId) || device(resource.data.ownerId);
-      allow create: if canOpen(request.resource.data.ownerId, 'frames');
-      allow update, delete: if canOpen(resource.data.ownerId, 'frames');
+      allow create: if canOpen(sent().ownerId, ['frames']);
+      allow update: if canOpen(resource.data.ownerId, ['frames']) && sameOwner();
+      allow delete: if canOpen(resource.data.ownerId, ['frames']);
     }
     match /frameGroups/{ownerId} {
-      allow read, write: if canOpen(ownerId, 'frames');
+      allow read: if canOpen(ownerId, ['frames']);
+      allow create, update: if canOpen(ownerId, ['frames']) && sent().keys().hasOnly(['names']) && sent().names is list;
     }
     match /filters/{filterId} {
       allow get, list: if member(resource.data.ownerId) || device(resource.data.ownerId);
-      allow create: if canOpen(request.resource.data.ownerId, 'filters');
-      allow update, delete: if canOpen(resource.data.ownerId, 'filters');
+      allow create: if canOpen(sent().ownerId, ['filters']);
+      allow update: if canOpen(resource.data.ownerId, ['filters']) && sameOwner();
+      allow delete: if canOpen(resource.data.ownerId, ['filters']);
     }
 
-    match /vouchers/{voucherId} {
-      allow get, list: if canOpen(resource.data.ownerId, 'vouchers') || device(resource.data.ownerId);
-      allow create: if canOpen(request.resource.data.ownerId, 'vouchers');
-      allow delete: if canOpen(resource.data.ownerId, 'vouchers');
-      allow update: if canOpen(resource.data.ownerId, 'vouchers')
-        || (device(resource.data.ownerId)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usageCount'])
-            && request.resource.data.usageCount == resource.data.usageCount + 1);
+    // The name starts with the Owner, so nobody else can take a code first.
+    match /vouchers/{id} {
+      allow get, list: if canOpen(resource.data.ownerId, ['vouchers']);
+      allow get, list: if device(resource.data.ownerId);
+      allow create, update: if canOpen(sent().ownerId, ['vouchers'])
+        && id.split('_')[0] == sent().ownerId
+        && text(sent().code, 64) && sent().type in ['percentage', 'fixed', 'free'] && sent().value is number;
+      allow delete: if canOpen(id.split('_')[0], ['vouchers']) || canOpen(resource.data.ownerId, ['vouchers']);
+      allow update: if device(resource.data.ownerId)
+        && changed().hasOnly(['usageCount'])
+        && sent().usageCount == resource.data.usageCount + 1;
     }
 
     // Guest gallery look and consent question: read by guests' phones and booths.
     match /sharing/{ownerId} {
-      allow get, list: if true;
-      allow write: if canOpen(ownerId, 'sharing');
+      allow get: if true;
+      allow list: if member(resource.data.ownerId) || device(resource.data.ownerId);
+      allow create, update: if canOpen(ownerId, ['sharing']) && sent().ownerId == ownerId;
     }
 
     // Link-in-Bio pages: public to read. The page name is the document id, so it is taken once.
     match /bioPages/{slug} {
-      allow get, list: if true;
-      allow create: if canOpen(request.resource.data.ownerId, 'link');
-      allow update, delete: if canOpen(resource.data.ownerId, 'link');
+      function goodPage() { return text(sent().title, 200) && sent().links is list && sent().links.size() <= 50; }
+      allow get: if true;
+      allow list: if canOpen(resource.data.ownerId, ['link']);
+      allow create: if canOpen(sent().ownerId, ['link']) && slug.matches('[a-z0-9-]{3,30}') && goodPage();
+      allow update: if canOpen(resource.data.ownerId, ['link']) && sameOwner() && goodPage();
+      allow delete: if canOpen(resource.data.ownerId, ['link']);
     }
 
     // ---- Sessions, sales and Bypasses -------------------------------------------
     // A guest opens a strip by its random id. Lists are for the Owner's team, or the photos guests agreed to share.
     match /photo_sessions/{sessionId} {
+      function goodSession() {
+        return sent().id == sessionId && sent().createdAt is number && sent().get('expiresAt', 0) is number
+          && sent().get('compositeUrl', '').matches('(https://res[.]cloudinary[.]com/.*)?')
+          && sent().get('rawPhotos', []) is list && sent().get('livePhotos', []) is list && sent().get('assets', []) is list
+          && sent().get('consent', {}) is map && !('deletedAt' in sent());
+      }
       allow get: if true;
-      allow list: if member(resource.data.ownerId) || resource.data.get('consent', {}).get('granted', false) == true;
-      allow create: if request.resource.data.ownerId is string && device(request.resource.data.ownerId);
+      allow list: if canOpen(resource.data.ownerId, ['gallery', 'home']);
+      // Shared photos of one Owner. Whoever asks has to name the Owner.
+      allow list: if resource.data.ownerId is string && resource.data.get('consent', {}).get('granted', false) == true;
+      allow create: if device(sent().ownerId) && goodSession();
       // Only people delete photos. A booth that still had some to send can't bring them back.
-      allow update: if (device(resource.data.ownerId) && request.resource.data.ownerId == resource.data.ownerId
-          && !('deletedAt' in resource.data) && !('deletedAt' in request.resource.data))
-        || (canOpen(resource.data.ownerId, 'gallery') && emptied(request.resource.data));
-      allow delete: if canOpen(resource.data.ownerId, 'gallery');
+      allow update: if device(resource.data.ownerId) && sameOwner() && !('deletedAt' in resource.data) && goodSession();
+      allow update: if canOpen(resource.data.ownerId, ['gallery']) && emptied(sent());
+      // What a session counts for stays, so the record itself is never deleted.
+      allow delete: if false;
     }
     // Deleting a guest's photos leaves a session that only counts: nothing new in it, nothing changed.
     function emptied(session) {
@@ -210,11 +291,12 @@ service cloud.firestore {
     }
 
     match /transactions/{txId} {
-      allow create: if request.resource.data.ownerId is string && device(request.resource.data.ownerId);
-      allow read: if canOpen(resource.data.ownerId, 'income') || canOpen(resource.data.ownerId, 'analytics')
-        || canOpen(resource.data.ownerId, 'excel') || canOpen(resource.data.ownerId, 'home');
+      allow create: if device(sent().ownerId)
+        && text(sent().boothId, 100) && text(sent().method, 20) && sent().at is number && sent().get('customer', {}) is map
+        && amount('amount') && amount('discount') && amount('extraAmount') && amount('sessions') && amount('prints') && amount('extraPrints');
+      allow read: if canOpen(resource.data.ownerId, ['income', 'analytics', 'excel', 'home']);
       // A price a User typed can be put right. What was typed first and who changed it stay on the record.
-      allow update: if runs(resource.data.ownerId) && resource.data.method == 'cash' && correction(request.resource.data);
+      allow update: if runs(resource.data.ownerId) && resource.data.method == 'cash' && correction(sent());
     }
     function correction(sale) {
       return sale.diff(resource.data).affectedKeys().hasOnly(['amount', 'extraAmount', 'corrected'])
@@ -226,8 +308,9 @@ service cloud.firestore {
     }
 
     match /bypassLog/{entryId} {
-      allow create: if request.resource.data.ownerId is string && device(request.resource.data.ownerId);
-      allow read: if canOpen(resource.data.ownerId, 'bypass') || canOpen(resource.data.ownerId, 'home');
+      allow create: if device(sent().ownerId)
+        && text(sent().boothId, 100) && text(sent().kind, 20) && sent().at is number && amount('amount');
+      allow read: if canOpen(resource.data.ownerId, ['bypass', 'home']);
     }
   }
 }

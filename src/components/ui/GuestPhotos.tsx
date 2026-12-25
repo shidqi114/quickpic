@@ -8,9 +8,9 @@ import { pathOf } from '@/lib/site/pages';
 import type { WelcomeLanguage } from '@/types/photobooth';
 import { guestButton, guestDate, GuestHeader, GuestPage, type Look } from './guest';
 
-const COPY: Record<WelcomeLanguage, { save: string; saveAll: string; saving: string; share: string; copied: string; keptUntil: (day: string) => string; privacy: string; review: string }> = {
-  en: { save: 'Save', saveAll: 'Save all', saving: 'Saving…', share: 'Share', copied: 'Link copied', keptUntil: (d) => `Kept until ${d}.`, privacy: 'Privacy', review: 'Review us on Google Maps' },
-  id: { save: 'Simpan', saveAll: 'Simpan semua', saving: 'Menyimpan…', share: 'Bagikan', copied: 'Tautan disalin', keptUntil: (d) => `Disimpan sampai ${d}.`, privacy: 'Privasi', review: 'Beri ulasan di Google Maps' },
+const COPY: Record<WelcomeLanguage, { save: string; saveAll: string; saving: string; share: string; copied: string; more: string; keptUntil: (day: string) => string; privacy: string; review: string }> = {
+  en: { save: 'Save', saveAll: 'Save all', saving: 'Saving…', share: 'Share', copied: 'Link copied', more: 'More photos are on their way.', keptUntil: (d) => `Kept until ${d}.`, privacy: 'Privacy', review: 'Review us on Google Maps' },
+  id: { save: 'Simpan', saveAll: 'Simpan semua', saving: 'Menyimpan…', share: 'Bagikan', copied: 'Tautan disalin', more: 'Foto lainnya segera menyusul.', keptUntil: (d) => `Disimpan sampai ${d}.`, privacy: 'Privasi', review: 'Beri ulasan di Google Maps' },
 };
 
 interface GuestPhotosProps {
@@ -21,6 +21,8 @@ interface GuestPhotosProps {
   /** 0 when the photos stay. */
   keptUntil: number;
   slides: Slide[];
+  /** The booth is still sending the rest. */
+  more?: boolean;
   saving?: boolean;
   copied?: boolean;
   /** Saves the slides at these places. */
@@ -29,7 +31,7 @@ interface GuestPhotosProps {
 }
 
 /** A guest's strip and photos, one at a time. The dashboard shows it too, as the preview of an Owner's look. */
-export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, slides, saving, copied, onSave, onShare }: GuestPhotosProps) {
+export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, slides, more, saving, copied, onSave, onShare }: GuestPhotosProps) {
   const copy = COPY[language];
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -88,6 +90,7 @@ export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, sli
       )}
 
       <div className="px-5 grid gap-3">
+        {more && <p className="text-[15px] text-center text-muted">{copy.more}</p>}
         <button type="button" onClick={() => onSave([index])} disabled={saving || total === 0} className={guestButton.main}>
           <Download className="w-5 h-5" /> {saving ? copy.saving : copy.save}
         </button>

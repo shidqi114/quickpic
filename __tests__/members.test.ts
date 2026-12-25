@@ -11,6 +11,9 @@ test('invites and members need a known role', () => {
   assert.deepEqual(toInvite({ email: 'A@b.co', ownerId: 'o1', role: 'staff', createdAt: 5 }), {
     email: 'a@b.co', ownerId: 'o1', role: 'staff', createdAt: 5,
   });
+  assert.deepEqual(toInvite({ id: 'o1__a@b.co', email: 'a@b.co', ownerId: 'o1', role: 'admin', createdAt: 5, by: 'boss@b.co' }), {
+    id: 'o1__a@b.co', email: 'a@b.co', ownerId: 'o1', role: 'admin', createdAt: 5, by: 'boss@b.co',
+  });
   assert.equal(toInvite({ email: 'a@b.co', ownerId: 'o1', role: 'owner' }), null);
   assert.equal(toMember({ id: 'u1', email: 'a@b.co', role: 'removed', ownerId: 'o1' }), null);
   assert.equal(toMember({ id: 'u1', email: 'a@b.co', role: 'admin' })?.uid, 'u1');

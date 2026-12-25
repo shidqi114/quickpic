@@ -60,7 +60,8 @@ def load_image(data: str) -> Image.Image:
         return img.convert("RGB")
     except PrintError:
         raise
-    except (binascii.Error, ValueError, OSError, Image.DecompressionBombError) as e:
+    # A damaged PNG makes Pillow raise a SyntaxError.
+    except (binascii.Error, ValueError, OSError, SyntaxError, Image.DecompressionBombError) as e:
         raise PrintError("image", str(e))
 
 

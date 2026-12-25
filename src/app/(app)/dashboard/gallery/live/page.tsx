@@ -9,10 +9,11 @@ import { getSharing } from '@/lib/booth/sharingRepo';
 import { smallPicture } from '@/lib/dashboard/gallery';
 import { watchSessions } from '@/lib/dashboard/records';
 import { useEvery, useLoad, useWatch } from '@/lib/dashboard/useLoad';
+import { timeNow } from '@/lib/clock';
 import { useDashT } from '@/lib/dashStrings';
 import { startOfDay } from '@/lib/day';
 import { dashboardHref } from '@/lib/routes';
-import type { AnySession } from '@/lib/sessions';
+import type { AnySession } from '@/lib/sessionRecord';
 import { DEFAULT_LOOK, lookVars } from '@/lib/sharing';
 
 const DAY = 24 * 60 * 60_000;
@@ -40,11 +41,17 @@ function useStayAwake() {
 export default function VenueScreen() {
   const { t } = useDashT();
   const { ownerId } = useDash();
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(timeNow);
   const since = startOfDay(now - DAY);
   const sessions = useWatch<AnySession[]>(useCallback((onData, onError) => watchSessions(ownerId, since, onData, onError), [ownerId, since]));
-  const look = useLoad(useCallback(() => getSharing(ownerId), [ownerId])).data;
-  useEvery(60_000, () => setNow(Date.now()));
+  const sharing = useLoad(useCallback(() => getSharing(ownerId), [ownerId]));
+  const look = sharing.data;
+  // Nobody stands beside this screen: it tries again by itself.
+  useEvery(60_000, () => {
+    setNow(timeNow());
+    if (sessions.error) sessions.reload();
+    if (sharing.error) sharing.reload();
+  });
   useStayAwake();
 
   const photos = useMemo(() => (sessions.data ?? []).filter(hasPhotos).filter((s) => s.consent?.granted && s.compositeUrl && s.createdAt >= now - DAY), [sessions.data, now]);
@@ -99,7 +106,14 @@ export default function VenueScreen() {
           {sessions.data === undefined && !sessions.error ? (
             <Loader2 className="w-8 h-8 animate-spin" />
           ) : (
-            <p className="poster text-[clamp(44px,7vw,120px)]">{t(sessions.error ? 'common.loadFailed' : 'live.none')}</p>
+            <div className="grid gap-8 justify-items-center">
+              <p className="poster text-[clamp(44px,7vw,120px)]">{t(sessions.error === 'denied' ? 'common.loadDenied' : sessions.error ? 'common.loadFailed' : 'live.none')}</p>
+              {sessions.error && (
+                <button type="button" onClick={sessions.reload} disabled={sessions.busy} className="h-12 px-5 rounded-2xl bg-paper-line text-[16px] font-medium cursor-pointer hover:bg-paper-control">
+                  {t('common.retry')}
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}

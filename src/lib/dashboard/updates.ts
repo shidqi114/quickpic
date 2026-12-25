@@ -12,6 +12,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-25',
+    title: { en: 'Fixes in every part of the app', id: 'Perbaikan di semua bagian aplikasi' },
+    body: {
+      en: 'The QR code now shows as soon as the strip is done, while the photos upload. Photos taken without internet are sent later, also after a restart. If the camera took no picture, the photobox asks for staff, and the sale stays. A guest can add up to 10 extra prints, and a voucher takes money off the sessions only. Somebody you invite now chooses to join before they see your dashboard. A screen that crashes goes back to the start on its own.',
+      id: 'Kode QR kini muncul begitu strip selesai, sementara fotonya diunggah. Foto yang diambil tanpa internet dikirim belakangan, juga setelah photobox dinyalakan ulang. Kalau kamera tidak menghasilkan foto, photobox meminta tamu memanggil staf, dan penjualannya tetap tercatat. Tamu bisa menambah sampai 10 cetak tambahan, dan voucher hanya memotong harga sesi. Orang yang Anda undang kini memilih bergabung dulu sebelum melihat dashboard Anda. Layar yang macet kembali ke awal dengan sendirinya.',
+    },
+  },
+  {
+    date: '2026-12-25',
     title: { en: 'Delete a guest’s photos', id: 'Hapus foto tamu' },
     body: {
       en: 'When a guest asks for it, open their session in the Gallery and press Delete photos. The photos, clips and GIF go offline within minutes, and the guest’s link says they were deleted. Photoboxes delete their own copy too, once they’re online. The sale stays in your numbers, with the guest’s name and number if they left them. The terms and the privacy policy now say so as well.',

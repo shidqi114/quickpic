@@ -1,7 +1,14 @@
+import { asDataUrl } from './picture.ts';
+
 /** Records the short clip of each pose. */
 export class LivePhotoRecorder {
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
+
+  /** False also when the camera of the recording has closed. */
+  get recording() {
+    return this.recorder?.state === 'recording';
+  }
 
   startRecording(stream: MediaStream) {
     void this.stopRecording();
@@ -20,14 +27,14 @@ export class LivePhotoRecorder {
     }
   }
 
-  /** Ends the clip and gives its address, or '' when there is none. */
+  /** Ends the clip and gives it as a data URL, or '' when there is none. */
   stopRecording(): Promise<string> {
     const { recorder, chunks } = this;
     this.recorder = null;
     // A recording ends by itself when its camera closes, as the start screen's does. It never says "stop" a second time.
     if (!recorder || recorder.state === 'inactive') return Promise.resolve('');
     return new Promise((resolve) => {
-      recorder.onstop = () => resolve(URL.createObjectURL(new Blob(chunks, { type: 'video/webm' })));
+      recorder.onstop = () => void asDataUrl(new Blob(chunks, { type: recorder.mimeType.split(';')[0] || 'video/webm' })).then(resolve, () => resolve(''));
       recorder.stop();
     });
   }

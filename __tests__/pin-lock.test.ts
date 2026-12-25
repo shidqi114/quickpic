@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_LOCK, afterMiss, lockedFor } from '../src/lib/booth/pinLock.ts';
+import { NO_LOCK, afterMiss, lockedFor, shortened } from '../src/lib/booth/pinLock.ts';
 
 describe('PIN lockout', () => {
   it('allows four misses, locks on the fifth', () => {
@@ -23,5 +23,11 @@ describe('PIN lockout', () => {
     const l = afterMiss({ fails: 4, until: 0 }, 0);
     assert.equal(lockedFor(l, 29_000), 1);
     assert.equal(lockedFor(l, 30_000), 0);
+  });
+  it('never lasts longer than 15 minutes when the clock was set back', () => {
+    const day = 86_400_000;
+    const lock = afterMiss({ fails: 4, until: 0 }, day);
+    assert.equal(lockedFor(shortened(lock, 0), 0), 900);
+    assert.deepEqual(shortened(lock, day), lock);
   });
 });

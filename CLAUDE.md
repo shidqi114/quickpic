@@ -13,7 +13,7 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
 - **Dual Operating Modes:**
   - **Event Mode:** Zero-paywall guest experience for private corporate events, weddings, and parties.
   - **Regular Mode:** Monetized retail experience with simulated QRIS payment, or a price typed by a User who takes cash. A Bypass needs a staff PIN (the Owner sets the PIN; none by default).
-- **Resilient Offline Architecture:** If venue Wi-Fi drops, kiosks buffer sessions and configuration locally in `LocalStorage` without interrupting paying customers.
+- **Resilient Offline Architecture:** If venue Wi-Fi drops, kiosks keep sessions, photos and settings in the browser (`localStorage`, and IndexedDB for photos) without interrupting paying customers.
 
 ---
 
@@ -41,11 +41,13 @@ Every document carries the `ownerId` of the Owner it belongs to. Words such as O
 | `users/{uid}` | Dashboard accounts. A User has the `ownerId` and Role of their Owner's team. |
 | `users/{uid}/outlets/main` | The general price (`prices`), copied to the photoboxes that follow it. |
 | `users/{uid}/outlets/{outletId}/events/{eventId}` | Templates: the look and mode a photobox can run. |
-| `invites`, `roles` | Invited emails; Roles and the pages they open. |
-| `staff`, `staffPins` | Users as booths know them (hashed PIN); the PIN itself, for the Owner and admins. |
+| `invites`, `roles` | Invited emails, one record per Owner and email; Roles and the pages they open. An invited person joins only when they say yes. |
+| `staff`, `staffPins` | Users as booths know them (hashed PIN), for the Owner, admins and their photoboxes; the PIN itself, for the Owner and admins. |
 | `booths`, `devices`, `pairingCodes` | Photoboxes and their settings, stamped per field; the paired computer; pairing codes. |
 | `frames`, `frameGroups`, `filters`, `vouchers`, `sharing`, `bioPages` | What the Owner sets up in the dashboard. |
 | `photo_sessions`, `transactions`, `bypassLog` | What booths write for each guest. The Owner and admins can correct a price a User typed; the first amount and who changed it stay on the sale. Whoever opens the Gallery can delete a guest's photos; the session then keeps only what it counts for (`deletedAt`), and its sale stays. |
+
+`firestore.rules` lists the fields and types each record may have, so a new field has to be added there too. The ids of `roles`, `staff`, `staffPins` and `vouchers` start with their Owner's id.
 
 `firestore.indexes.json` lists the indexes for reading records by time. Without them the dashboard reads all of an Owner's records instead.
 
@@ -53,7 +55,9 @@ Browser storage:
 - `quickpic_store:{path}`: the same documents kept in this browser, used without Firebase settings (demo mode) and for sales, Bypasses and voucher uses until the cloud has them.
 - `quickpic_booth_pairing`, `quickpic_booth_fields_{boothId}`: which photobox this computer is, and its settings.
 - `quickpic_{frames|filters|vouchers|…}_{ownerId}`: a booth's copy for starting offline.
-- `quickpic_upload_queue`, `quickpic_failed_prints`: work a booth still has to finish.
+- `quickpic_media` (IndexedDB): finished sessions that still have files to send, with their photos.
+- `quickpic_noted_sale`: the sale of the paid session at hand. If the power goes before the session ends, it's saved at the next start.
+- `quickpic_failed_prints`: prints a booth still owes.
 - `quickpic_late_prices`: prices typed after a free session, so each session gets one.
 
 ---
@@ -69,17 +73,20 @@ flowchart TD
     MODE -- Yes --> PAY["PACKAGE_PAYMENT\n(simulated QRIS, voucher or staff PIN,\nor cash typed by a User)"]
     MODE -- No --> CAPTURE["CAMERA_SESSION"]
     PAY --> CAPTURE
+    CAPTURE -- "no picture came" --> NONE["NO_PHOTOS\n(asks for staff)"]
     CAPTURE --> FRAME["FRAME_PICK"]
     FRAME --> PICK["PHOTO_PICK_SLOTS"]
     PICK --> EDIT["SPLIT_FRAME_EDITOR\n(filters and stickers)"]
     EDIT --> CONSENT["CONSENT_MODAL"]
-    CONSENT --> RESULT["RESULT_QR\n(prints, shows the QR)"]
+    CONSENT --> RESULT["RESULT_QR\n(prints and shows the QR, uploads behind it)"]
     RESULT --> WELCOME
 ```
 
 - The order of frame and camera depends on the photobox's flow setting ([`flow.ts`](src/lib/booth/flow.ts)).
 - Dashboard changes reach a booth at once, but wait while a guest is in a session ([`useBoothSettings.ts`](src/lib/booth/useBoothSettings.ts)).
-- Pictures go to Cloudinary through `/api/upload`. The guest opens them at `/g/[id]`.
+- Pictures go to Cloudinary through `/api/upload`, one file at a time and after the QR is on screen ([`useUploads.ts`](src/lib/booth/useUploads.ts)). The guest opens them at `/g/[id]`.
+- A voucher takes money off the sessions, not off extra prints. A guest can add up to 10 extra prints ([`purchase.ts`](src/lib/booth/purchase.ts)).
+- A kiosk's clock can be wrong. Use `timeNow()` from [`clock.ts`](src/lib/clock.ts) for every time that is stored or compared with a stored one.
 - Photos deleted in the dashboard (`/api/photos`) are deleted on the booth too, also while they still wait to be uploaded ([`deletedSessions.ts`](src/lib/booth/deletedSessions.ts)).
 - Tapping the corner of the start screen opens the staff PIN pad, then sessions and settings.
 - A session has one clock from the first shot to the QR. The screens before it, and the staff's, go back to the start after five minutes without a touch ([`useLeftAlone.ts`](src/lib/booth/useLeftAlone.ts)).
@@ -107,10 +114,12 @@ flowchart TD
     │   │   ├── dashboard/     # One folder per dashboard page
     │   │   ├── g/[id]/        # A guest's photos
     │   │   ├── e/[ownerId]/[eventId]/ # Photos of an event guests agreed to share
-    │   │   └── l/[slug]/      # Link page
+    │   │   ├── l/[slug]/      # Link page
+    │   │   └── error.tsx      # A page that crashed. The kiosk and the dashboard have their own
     │   ├── global-not-found.tsx, robots.ts, sitemap.ts
     │   ├── api/upload/        # Uploads to Cloudinary
-    │   └── api/photos/        # Deletes one guest's photos there
+    │   ├── api/photos/        # Deletes one guest's photos there
+    │   └── api/event/         # Links to an event's shared photos, for its public page
     ├── components/
     │   ├── site/              # The website's pages and their text (parts.tsx has the building blocks)
     │   ├── dashboard/         # Dashboard building blocks (ui.tsx, fields.tsx, DataTable, Feedback…)
@@ -123,11 +132,16 @@ flowchart TD
         ├── hardware/          # Client of the daemon on port 8000
         ├── server/            # Who is calling, what they may upload or delete
         ├── site/              # The website's addresses, titles and facts for search engines
+        ├── clean.ts           # Reads one field of a record, whatever is in it
+        ├── clock.ts           # The right time, also on a computer whose clock is wrong
         ├── dashStrings.ts     # All dashboard text, English and Indonesian
         ├── day.ts             # Calendar days
         ├── problem.ts         # What went wrong, in terms a person can act on
+        ├── sessionRecord.ts   # A session as it is saved and shown
         └── compositor.ts      # Draws the finished strip
 ```
+
+Every record goes through a `to…` function (`toBooth`, `toSession`, `toTransaction`…) that uses `clean.ts`, so a value of the wrong kind counts as missing and can't break a page.
 
 Dashboard pages read with `useLoad`, show it with `<Ready>`, and save with `act` from `useFeedback`, so loading, errors and unsaved changes look the same everywhere.
 

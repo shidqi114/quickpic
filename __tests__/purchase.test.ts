@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boothPackages } from '../src/lib/booth/pricing.ts';
-import { freeSession, paidSession, printsNow, typedSession } from '../src/lib/booth/purchase.ts';
+import { freeSession, nextSession, paidSession, printsNow, typedSession } from '../src/lib/booth/purchase.ts';
 import { DEFAULT_BOOTH_CONFIG } from '../src/lib/booth/settings.ts';
 import type { PaymentDetails } from '../src/types/photobooth.ts';
 
@@ -21,6 +21,14 @@ test('a bundle keeps count of its sessions, and prints the extra prints once', (
   assert.deepEqual([bought.gross, bought.sessionsLeft], [70000, 1]);
   assert.equal(printsNow(bought), 3);
   assert.equal(printsNow({ ...bought, recorded: true }), 2);
+});
+
+test('every session has an id of its own from the start, so a sale can be saved the moment it is paid', () => {
+  const bought = paidSession(two, payment, 1, 10000);
+  assert.match(bought.sessionId, /^session_[0-9a-f]{32}$/);
+  const second = nextSession({ ...bought, recorded: true });
+  assert.notEqual(second.sessionId, bought.sessionId);
+  assert.deepEqual([second.sessionsLeft, second.recorded, printsNow(second)], [0, true, 2]);
 });
 
 test('a price typed by a User is one session of any frame, paid in cash or skipped', () => {

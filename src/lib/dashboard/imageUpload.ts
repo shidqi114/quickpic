@@ -25,11 +25,11 @@ export async function shrinkImage(file: File, max: number, type: 'image/png' | '
 export async function uploadPicture(data: string, kind: 'brand' | 'frame'): Promise<string> {
   if (!data.startsWith('data:') || !isFirebaseConfigured) return data;
   const headers = { 'Content-Type': 'application/json', ...(await authHeader()) };
-  const body = JSON.stringify({ image: data, folder: kind === 'frame' ? 'quickpic_frames' : '', tags: [kind] });
+  const body = JSON.stringify({ image: data, folder: kind === 'frame' ? 'quickpic_frames' : '' });
   const res = await fetch('/api/upload', { method: 'POST', headers, body }).catch(() => {
     throw new OfflineError();
   });
-  const { url } = (await res.json()) as { url?: string | null };
+  const { url } = (await res.json().catch(() => ({}))) as { url?: string | null };
   if (!url) throw new Error(`Upload refused (${res.status})`);
   return url;
 }

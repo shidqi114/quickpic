@@ -1,8 +1,9 @@
 import { v2 as cloudinary } from 'cloudinary';
-import type { StoredFile } from './uploadPolicy';
+import { cloudName } from './cloudName.ts';
+import type { StoredFile } from './uploadPolicy.ts';
 
 cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
+  cloud_name: cloudName(),
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET,
   secure: true,
@@ -18,6 +19,9 @@ export const cloudinaryProblem = (err: unknown) => {
   const e = err as { message?: string; error?: { message?: string } } | null;
   return e?.message || e?.error?.message || 'unknown';
 };
+
+/** The file itself is the problem, so sending it again changes nothing. */
+export const isBadFile = (err: unknown) => /invalid (image|video)|unsupported|corrupt|too large|empty file/i.test(cloudinaryProblem(err));
 
 const AT_ONCE = 8;
 

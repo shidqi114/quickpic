@@ -7,24 +7,29 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
-import { getFirebaseAuth, getFirebaseDb, isFirebaseConfigured } from '@/lib/firebase';
-import { OfflineError, VERIFY_EMAIL } from '@/lib/problem';
+import { ownerStore } from '@/lib/cloud';
+import { invitesTo, olderInviteTo } from '@/lib/dashboard/memberRepo';
+import type { Invite } from '@/lib/dashboard/members';
+import { getFirebaseAuth, isFirebaseConfigured } from '@/lib/firebase';
+import { OfflineError, problemOf, VERIFY_EMAIL } from '@/lib/problem';
 import type { UserProfile } from '@/types/photobooth';
+
+/** Who is signed in. `invites` are from teams that still wait for an answer. */
+export type Account = UserProfile & { invites?: Invite[] };
 
 const CACHE_KEY = 'quickpic_auth_user';
 
 /** The person signed in on this browser, as last seen. */
-export function getCachedUser(): UserProfile | null {
+export function getCachedUser(): Account | null {
   if (typeof window === 'undefined') return null;
   try {
-    return JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as UserProfile | null;
+    return JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null') as Account | null;
   } catch {
     return null;
   }
 }
 
-function setCachedUser(user: UserProfile | null) {
+function setCachedUser(user: Account | null) {
   try {
     if (user) localStorage.setItem(CACHE_KEY, JSON.stringify(user));
     else localStorage.removeItem(CACHE_KEY);
@@ -33,50 +38,61 @@ function setCachedUser(user: UserProfile | null) {
   }
 }
 
-/** Reads the person's profile, or makes one: a new account owns its own booths, or joins the team that invited its email. */
-async function readProfile(user: User): Promise<UserProfile> {
-  const db = getFirebaseDb();
-  if (!db) throw new OfflineError();
-  const email = user.email ?? '';
-  const ref = doc(db, 'users', user.uid);
-  const profile: UserProfile = { uid: user.uid, email, displayName: user.displayName || email.split('@')[0], role: 'owner', createdAt: Date.now() };
+const recordOf = (uid: string) => `users/${uid}`;
 
-  const snap = await getDoc(ref);
-  if (snap.exists()) {
-    const data = snap.data();
-    return {
-      ...profile,
-      role: data.role || profile.role,
-      displayName: data.displayName || profile.displayName,
-      createdAt: data.createdAt || profile.createdAt,
-      ...(data.ownerId ? { ownerId: data.ownerId } : {}),
-    };
+/** The invites for an account without a team. */
+async function openInvites(email: string, isNew: boolean): Promise<Invite[]> {
+  try {
+    return await invitesTo(email);
+  } catch (err) {
+    // Whoever has an account can use it. The invites wait for the next sign-in.
+    if (!isNew) return [];
+    // Access rules from before `invitesTo` refuse it.
+    if (problemOf(err) !== 'denied') throw err;
+    return olderInviteTo(email);
   }
+}
 
-  // Only a verified email may read its invite. Without this stop, someone invited would end up the Owner of an empty account.
-  if (!user.emailVerified) {
+/** Reads the person's profile. A new account owns its own booths, unless it was invited: then it is asked first. */
+async function readProfile(user: User): Promise<Account> {
+  const store = ownerStore();
+  const email = user.email ?? '';
+  const fresh: UserProfile = { uid: user.uid, email, displayName: user.displayName || email.split('@')[0], role: 'owner', createdAt: Date.now() };
+  const saved = await store.get<Partial<UserProfile>>(recordOf(user.uid));
+
+  // Only a verified email may read its invites. Without this stop, someone invited would end up the Owner of an empty account.
+  if (!saved && !user.emailVerified) {
     await sendEmailVerification(user).catch(() => {});
     await signOutUser();
     throw Object.assign(new Error('Verify your email'), { code: VERIFY_EMAIL });
   }
-  const inviteRef = doc(db, 'invites', email.trim().toLowerCase());
-  const invite = (await getDoc(inviteRef)).data();
-  if (invite && typeof invite.ownerId === 'string' && /^(admin|staff|r_[a-z0-9]+)$/.test(String(invite.role))) {
-    profile.ownerId = invite.ownerId;
-    profile.role = invite.role;
-  }
-  await setDoc(ref, { ...profile }, { merge: true });
-  if (invite) await deleteDoc(inviteRef).catch(() => {});
+  const profile: UserProfile = {
+    ...fresh,
+    role: saved?.role || fresh.role,
+    displayName: saved?.displayName || fresh.displayName,
+    createdAt: saved?.createdAt || fresh.createdAt,
+    ...(saved?.ownerId ? { ownerId: saved.ownerId } : {}),
+  };
+  const teamless = !profile.ownerId || profile.role === 'removed';
+  const invites = teamless && user.emailVerified ? await openInvites(email, !saved) : [];
+  if (invites.length) return { ...profile, invites };
+  if (!saved) await store.set(recordOf(user.uid), { ...profile });
   return profile;
 }
 
-const reading = new Map<string, Promise<UserProfile>>();
+/** Joins the team that sent the invite, or turns it down. Gives the account as it is after that. */
+export async function answerInvite({ uid, email, displayName, createdAt }: Account, invite: Invite, join: boolean): Promise<Account> {
+  const user = getFirebaseAuth()?.currentUser;
+  if (!user) throw new OfflineError();
+  if (join) await ownerStore().set(recordOf(uid), { uid, email, displayName, createdAt, ownerId: invite.ownerId, role: invite.role }, { merge: true });
+  await ownerStore().remove(`invites/${invite.id}`);
+  return loadProfile(user);
+}
 
-/**
- * Signing in and the sign-in listener both ask for the profile at the same moment. They share one
- * read: two at once could each claim the same invite, and the slower one would end up an Owner.
- */
-function loadProfile(user: User): Promise<UserProfile> {
+const reading = new Map<string, Promise<Account>>();
+
+/** Signing in and the sign-in listener both ask for the profile at the same moment. They share one read. */
+function loadProfile(user: User): Promise<Account> {
   const busy = reading.get(user.uid);
   if (busy) return busy;
   const work = readProfile(user)
@@ -96,13 +112,13 @@ function loadProfile(user: User): Promise<UserProfile> {
   return work;
 }
 
-export async function signInWithEmail(email: string, password: string): Promise<UserProfile> {
+export async function signInWithEmail(email: string, password: string): Promise<Account> {
   const auth = getFirebaseAuth();
   if (!auth) return demoSignIn();
   return loadProfile((await signInWithEmailAndPassword(auth, email, password)).user);
 }
 
-export async function createAccount(email: string, password: string): Promise<UserProfile> {
+export async function createAccount(email: string, password: string): Promise<Account> {
   const auth = getFirebaseAuth();
   if (!auth) return demoSignIn();
   return loadProfile((await createUserWithEmailAndPassword(auth, email, password)).user);
@@ -118,7 +134,7 @@ export async function sendPasswordReset(email: string): Promise<void> {
 }
 
 /** Without Firebase (local development) one made-up Owner is always signed in. */
-function demoSignIn(): UserProfile {
+function demoSignIn(): Account {
   const profile: UserProfile = { uid: 'usr-demo-01', email: 'owner@quickpic.local', displayName: 'Owner', role: 'operator', createdAt: Date.now() };
   setCachedUser(profile);
   return profile;
@@ -131,7 +147,7 @@ export async function signOutUser(): Promise<void> {
 }
 
 /** Reports who is signed in: at once from this browser's memory, then from Firebase. */
-export function subscribeToAuth(callback: (user: UserProfile | null) => void): () => void {
+export function subscribeToAuth(callback: (user: Account | null) => void): () => void {
   callback(isFirebaseConfigured ? getCachedUser() : demoSignIn());
   const auth = getFirebaseAuth();
   if (!auth) return () => {};

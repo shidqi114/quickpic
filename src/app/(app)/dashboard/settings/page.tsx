@@ -7,8 +7,8 @@ import { useFeedback } from '@/components/dashboard/Feedback';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { SaveBar } from '@/components/dashboard/SaveBar';
 import { Ready, ui } from '@/components/dashboard/ui';
-import { toConfig } from '@/lib/booth/settings';
-import { listBooths, updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
+import { MAX_RETENTION_DAYS, toConfig } from '@/lib/booth/settings';
+import { listBooths, updateBooths, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import { dashboardHref } from '@/lib/routes';
@@ -56,7 +56,7 @@ function Retention({ booths, onSaved }: { booths: BoothRow[]; onSaved: (booths: 
     e.preventDefault();
     setSaving(true);
     await act(async () => {
-      onSaved(await Promise.all(booths.map((b) => updateBooth(b, { config: { retentionDays: days } }))));
+      onSaved(await updateBooths(booths, () => ({ retentionDays: days })));
       setTyped(null);
     }, t('common.saved'));
     setSaving(false);
@@ -65,7 +65,7 @@ function Retention({ booths, onSaved }: { booths: BoothRow[]; onSaved: (booths: 
   return (
     <>
       <form id={form} onSubmit={(e) => void save(e)} className={`max-w-md grid gap-3 ${ui.card} p-5 md:p-7`}>
-        <NumberField label={t('booth.retention')} value={days} min={1} max={90} placeholder={low === high ? undefined : `${low}–${high}`} onChange={setTyped} />
+        <NumberField label={t('booth.retention')} value={days} min={1} max={MAX_RETENTION_DAYS} placeholder={low === high ? undefined : `${low}–${high}`} onChange={setTyped} />
         <p className="text-[15px] text-muted">{t('settings.saveAll')}</p>
       </form>
       <SaveBar form={form} dirty={typed !== null && typed !== (low === high ? low : null)} busy={saving} onCancel={() => setTyped(null)} />

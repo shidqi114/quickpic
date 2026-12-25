@@ -1,4 +1,5 @@
 import type { OutletEvent } from '../../types/photobooth.ts';
+import { textIn, textsIn, timeIn, type RawDoc } from '../clean.ts';
 
 /** Outlet that new booths and new templates are filed under. Locations are typed per booth instead. */
 export const MAIN_OUTLET = 'main';
@@ -6,6 +7,23 @@ export const MAIN_OUTLET = 'main';
 /** Every outlet a template may be stored under: the main one, the owner's outlets, and the ones booths point at. */
 export function templateOutletIds(outletIds: string[], booths: Array<{ outletId: string }>): string[] {
   return [...new Set([MAIN_OUTLET, ...outletIds, ...booths.map((b) => b.outletId)].filter(Boolean))];
+}
+
+/** A template's record as anyone may have written it. */
+export function toTemplate(raw: RawDoc, outletId: string): OutletEvent {
+  const texts = (['title', 'subtitle', 'logoUrl', 'startLabel', 'backgroundUrl'] as const).flatMap((key) => (textIn(raw[key]) ? [[key, textIn(raw[key])]] : []));
+  return {
+    id: raw.id,
+    outletId,
+    userId: textIn(raw.userId),
+    name: textIn(raw.name).trim() || 'Template',
+    ...(raw.operatingMode === 'regular' || raw.operatingMode === 'event' ? { operatingMode: raw.operatingMode } : {}),
+    ...Object.fromEntries(texts),
+    frameIds: textsIn(raw.frameIds),
+    filterIds: textsIn(raw.filterIds),
+    createdAt: timeIn(raw.createdAt),
+    updatedAt: timeIn(raw.updatedAt),
+  };
 }
 
 /** One list of templates from per-outlet lists: each id once, newest first. */

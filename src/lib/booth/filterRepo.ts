@@ -1,3 +1,4 @@
+import { timeNow } from '@/lib/clock';
 import { ownerStore } from '@/lib/cloud';
 import { toOwnerFilter, type OwnerFilter } from './filters';
 import { ownerDocs } from './ownerDocs';
@@ -13,7 +14,7 @@ export async function listFilters(ownerId: string): Promise<OwnerFilter[]> {
 
 /** Stores the sliders; css and grain are worked out again on read. */
 export async function saveFilter({ id, ownerId, name, params }: OwnerFilter) {
-  await ownerStore().set(`filters/${id}`, { ownerId, name, params, updatedAt: Date.now() });
+  await ownerStore().set(`filters/${id}`, { ownerId, name, params, updatedAt: timeNow() });
 }
 
 export async function deleteFilter(id: string) {

@@ -1,157 +1,51 @@
-# QuickPic Local Hardware Companion Daemon
+# Camera and printer helper
 
-Controls Canon DSLR/Mirrorless cameras and monitors DNP Dye-Sublimation printers (DS-RX1, DS620, Citizen).
+A Python program that runs on the photobooth's own computer. It takes photos with a Canon camera and prints on a DNP or Citizen printer. The booth's page asks it at `http://localhost:8000`, and no other computer can reach it.
 
-## Features
-- **Canon EDSDK / gphoto2 Bridge**: Control ISO, Shutter Speed, and White Balance.
-- **Dual Exposure Profile**: Separate high-gain ISO for live preview and strobe sync (ISO 100, 1/125s) for flash capture.
-- **DNP Spooler & Ribbon Meter**: Monitors remaining print media count (e.g. 700 cuts) and provides a shared network print queue for multi-kiosk setups.
-- **Heartbeat & Telemetry**: Reports CPU, RAM, Camera, Printer, and Network status to the Admin Dashboard.
+The desktop app has it built in, starts it, and starts it again if it stops. A photobooth needs nothing else installed. On Windows the camera goes through `quickpic-canon.exe` (`canon-helper/`), which uses Windows' own driver.
 
-## Installation
+## Run it by hand
 
-### GUI Installers (Recommended for Non-Technical Users)
+macOS:
 
-Download and run the GUI installer for your platform:
-
-**Windows:**
-- Install the QuickPic Photobooth app (.exe). The daemon and its Canon driver
-  (`quickpic-canon.exe`, built on FC.SDK) are built into it; nothing else to
-  install, and no Zadig: the camera stays on Windows' own MTP driver.
-
-**macOS:**
-- Install the QuickPic Photobooth app (.dmg). The daemon is built into it and
-  starts with the app; nothing else to install.
-
-### Command-Line Installation (For Developers)
-
-Choose your platform and run the installer script:
-
-**Linux (Ubuntu/Debian):**
 ```bash
 cd hardware-daemon
-sudo ./install-linux.sh
-./start-daemon.sh
-```
-
-**macOS:**
-```bash
-cd hardware-daemon
-pip3 install -r requirements.txt gphoto2   # python-gphoto2 bundles libgphoto2
+pip3 install -r requirements.txt gphoto2
 python3 app.py
 ```
-To build the standalone daemon the app ships with: `bash build-daemon.sh`.
 
-**Windows:**
+Windows:
+
 ```powershell
 cd hardware-daemon
 pip install -r requirements.txt
 dotnet publish canon-helper\QuickpicCanon.csproj -c Release -r win-x64 -o dist-canon-helper
 python app.py
 ```
-The daemon finds `dist-canon-helper\quickpic-canon.exe` on its own. To build the
-standalone daemon the app ships with: `powershell -ExecutionPolicy Bypass -File build-daemon.ps1`.
 
-### Manual Installation
+Without `QUICKPIC_DAEMON_TOKEN` it answers QuickPic's own pages. With it, only requests that carry the token in `X-QuickPic-Token`. The desktop app makes a new token at every start.
 
-If you prefer manual setup:
+Build what the app ships with: `bash build-daemon.sh` on macOS, `powershell -ExecutionPolicy Bypass -File build-daemon.ps1` on Windows.
 
-```bash
-# Ubuntu/Debian
-sudo apt-get update
-sudo apt-get install -y gphoto2 cups cups-client lpr usbutils
-sudo usermod -a -G dialout,plugdev $USER
+Test the printing: `python3 -m unittest test_printing`
 
-# macOS
-brew install gphoto2
-# CUPS is pre-installed on macOS
+## When something isn't found
 
-# Windows: no gphoto2; the camera goes through quickpic-canon.exe (see above)
+`curl http://localhost:8000/debug/usb` lists the tools, the USB devices, the camera and the printer it sees.
 
-# Then install Python dependencies
-pip install -r requirements.txt
-python app.py
-```
+- Camera: switch it on, use a USB cable that carries data, and close other programs that use the camera. On macOS, `gphoto2 --auto-detect` should name it.
+- Printer: it has to be in the computer's own printer list. On macOS, `lpstat -p` shows that list.
 
-## Quick Start
-```bash
-cd hardware-daemon
-./start-daemon.sh  # macOS/Linux
-# or
-start-daemon.bat   # Windows
-```
-Runs at `http://localhost:8000`.
+## Addresses
 
-## Troubleshooting Hardware Detection
-
-### Camera Not Detected (USB-C Canon)
-
-1. **Check USB Connection**:
-   ```bash
-   lsusb | grep Canon  # Linux/Raspberry Pi
-   system_profiler SPUSBDataType | grep Canon  # macOS
-   ```
-
-2. **Enable gphoto2 Detection**:
-   ```bash
-   gphoto2 --auto-detect
-   ```
-   If this shows your camera, it's properly configured.
-
-3. **Permission Issues** (Linux):
-   ```bash
-   # Add current user to dialout/plugdev groups
-   sudo usermod -a -G dialout,plugdev $USER
-   # Log out and log back in for changes to take effect
-   ```
-
-4. **Diagnostic Endpoint**:
-   ```bash
-   curl http://localhost:8000/debug/usb
-   # Returns: available tools, USB devices, and camera/printer status
-   ```
-
-### Printer Not Detected (USB DNP)
-
-1. **Check USB Connection**:
-   ```bash
-   lsusb | grep -i dnp  # Linux
-   system_profiler SPUSBDataType | grep -i dnp  # macOS
-   ```
-
-2. **CUPS Printer Configuration**:
-   ```bash
-   lpstat -p  # List configured printers
-   lpstat -p -d  # Show default printer
-   ```
-
-3. **Add Printer to CUPS** (Linux):
-   ```bash
-   sudo lpadmin -p DNP_DS_RX1HS -v usb://DEVICE_ID -E -m everywhere
-   # Replace DEVICE_ID from lsusb output
-   ```
-
-4. **Test Print**:
-   ```bash
-   echo "test" | lpr -P DNP_DS_RX1HS
-   ```
-
-5. **Restart CUPS**:
-   ```bash
-   sudo systemctl restart cups  # Linux
-   # or brew services restart cups  # macOS
-   ```
-
-## API Endpoints
-
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/camera/status` | GET | Camera connection status & config profiles |
-| `/camera/stream` | GET | Live MJPEG preview stream |
-| `/camera/preview` | GET | Single JPEG frame from live preview |
-| `/camera/capture` | POST | Trigger flash capture & download image |
+| Address | Method | What it does |
+|---|---|---|
+| `/camera/status` | GET | Whether a camera is connected, and its settings |
+| `/camera/exposure` | GET, POST | The exposure settings the camera offers, and changing them |
+| `/camera/stream` | GET | Live view |
+| `/camera/preview` | GET | One picture from the live view |
+| `/camera/capture` | POST | Takes a photo |
 | `/printer/status` | GET | The printer in use, its state, and every printer on this computer |
-| `/printer/print` | POST | Print a strip or photo |
-| `/printer/test` | POST | Print a test sheet |
-| `/device/telemetry` | GET | System health (CPU, RAM, disk, hardware status) |
-| `/debug/usb` | GET | USB device diagnostics & tool availability |
+| `/printer/print` | POST | Prints a strip or photo |
+| `/printer/test` | POST | Prints a test sheet |
+| `/debug/usb` | GET | What this computer sees |

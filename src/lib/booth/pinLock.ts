@@ -26,10 +26,16 @@ export function afterMiss(lock: PinLock, now = Date.now()): PinLock {
 
 const KEY = 'quickpic_pin_lock';
 
+/** A lock never lasts longer than the longest one, also when the computer's clock was set back meanwhile. */
+export const shortened = (lock: PinLock, now = Date.now()): PinLock => (lock.until > now + MAX_DELAY_S * 1000 ? { ...lock, until: now + MAX_DELAY_S * 1000 } : lock);
+
 export function readLock(): PinLock {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    return raw && Number.isFinite(raw.fails) && Number.isFinite(raw.until) ? { fails: raw.fails, until: raw.until } : NO_LOCK;
+    if (!raw || !Number.isFinite(raw.fails) || !Number.isFinite(raw.until)) return NO_LOCK;
+    const lock = shortened({ fails: raw.fails, until: raw.until });
+    if (lock.until !== raw.until) writeLock(lock);
+    return lock;
   } catch {
     return NO_LOCK;
   }

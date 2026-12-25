@@ -1,10 +1,11 @@
-// Calendar days on this computer's clock, written YYYY-MM-DD.
+// Calendar days where this computer is, written YYYY-MM-DD.
 // Pure module: unit tests import it directly.
+import { timeNow } from './clock.ts';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** The local day a moment falls on. */
-export function dayKey(at: number | Date = Date.now()): string {
+export function dayKey(at: number | Date = timeNow()): string {
   const d = new Date(at);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
@@ -12,7 +13,7 @@ export function dayKey(at: number | Date = Date.now()): string {
 export const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /** The first moment of a local day, from the day itself or from any moment on it. */
-export function startOfDay(at: number | string = Date.now()): number {
+export function startOfDay(at: number | string = timeNow()): number {
   const d = new Date(typeof at === 'string' ? `${at}T00:00:00` : at);
   d.setHours(0, 0, 0, 0);
   return d.getTime();

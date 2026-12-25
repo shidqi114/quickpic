@@ -1,4 +1,4 @@
-import { ownerStore, removeIfAny, type DocData } from '@/lib/cloud';
+import { ownerStore, type DocData } from '@/lib/cloud';
 import { ownerDocs } from './ownerDocs';
 import type { LocalPairing } from './pairing';
 import { normalizeUserId, staffDocId, toStaff, type StaffMember } from './staff';
@@ -20,16 +20,13 @@ export interface StaffEntry extends StaffMember {
 
 export async function deleteStaff(ownerId: string, userId: string) {
   const id = staffDocId(ownerId, userId);
-  await removeIfAny(`staff/${id}`);
-  await removeIfAny(`staffPins/${id}`);
+  await ownerStore().remove(`staff/${id}`);
+  await ownerStore().remove(`staffPins/${id}`);
 }
 
-/** Everyone with a booth PIN record or a stored PIN, Users without a PIN included. Only the Owner and admins may ask for `details`. */
-export async function listStaff(ownerId: string, details: boolean): Promise<StaffEntry[]> {
-  const [members, pins] = await Promise.all([
-    docs.list(ownerId),
-    details ? ownerStore().list<DocData>('staffPins', [['ownerId', ownerId]]) : [],
-  ]);
+/** Everyone with a booth PIN record or a stored PIN, Users without a PIN included. Only the Owner and admins may read them. */
+export async function listStaff(ownerId: string): Promise<StaffEntry[]> {
+  const [members, pins] = await Promise.all([docs.list(ownerId), ownerStore().list<DocData>('staffPins', [['ownerId', ownerId]])]);
   const booth = new Map(members.map((m) => [m.userId, m]));
   const profile = new Map(pins.map((p) => [normalizeUserId(String(p.userId ?? '')), p]));
   const ids = new Set([...booth.keys(), ...profile.keys()].filter(Boolean));

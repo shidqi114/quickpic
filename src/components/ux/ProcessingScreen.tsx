@@ -2,11 +2,11 @@
 
 import type { WelcomeLanguage } from '@/types/photobooth';
 
-export type ProcessingStage = 'compose' | 'print' | 'upload';
+export type ProcessingStage = 'compose' | 'print';
 
 const COPY: Record<WelcomeLanguage, Record<ProcessingStage, string>> = {
-  en: { compose: 'Making your photos', print: 'Printing', upload: 'Almost there' },
-  id: { compose: 'Menyiapkan foto', print: 'Mencetak', upload: 'Sedikit lagi' },
+  en: { compose: 'Making your photos', print: 'Printing' },
+  id: { compose: 'Menyiapkan foto', print: 'Mencetak' },
 };
 
 interface ProcessingScreenProps {

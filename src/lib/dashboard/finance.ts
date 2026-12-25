@@ -1,6 +1,7 @@
 // Money pages: the filter, totals, the rows per photobox and the trend.
 // Pure module: unit tests import it directly.
 import type { Transaction } from '../booth/transaction.ts';
+import { timeNow } from '../clock.ts';
 import { addDays, dayKey, inDays, isDay } from '../day.ts';
 
 /** A sale with the location its photobox has now. */
@@ -25,10 +26,13 @@ export interface FinanceFilter extends Range {
   boothId: string;
 }
 
+/** No sale is older than this. */
+export const FIRST_DAY = '2020-01-01';
+
 export const DEFAULT_FILTER: FinanceFilter = { range: '7d', from: '', to: '', paid: true, bypass: true, events: true, location: '', boothId: '' };
 
 /** First and last day of a range, both included. */
-export function rangeDays({ range, from, to }: Range, now = Date.now()): { from: string; to: string } {
+export function rangeDays({ range, from, to }: Range, now = timeNow()): { from: string; to: string } {
   const today = dayKey(now);
   switch (range) {
     case 'today':
@@ -39,11 +43,8 @@ export function rangeDays({ range, from, to }: Range, now = Date.now()): { from:
       return { from: addDays(today, -6), to: today };
     case '30d':
       return { from: addDays(today, -29), to: today };
-    default: {
-      // While someone types a year, the date field passes through years like 0002.
-      const [a, b] = [from, to].map((d) => (d >= '2020' ? d : ''));
-      return a && b && a > b ? { from: b, to: a } : { from: a, to: b };
-    }
+    default:
+      return from && to && from > to ? { from: to, to: from } : { from, to };
   }
 }
 
@@ -55,7 +56,7 @@ export function joinLate<T extends Transaction>(sales: T[]): T[] {
 }
 
 /** Paid sessions are QRIS, cash or voucher. A Bypass and a free event session are kinds of their own. */
-export function filterSales<T extends Sale>(sales: T[], f: FinanceFilter, now = Date.now()): T[] {
+export function filterSales<T extends Sale>(sales: T[], f: FinanceFilter, now = timeNow()): T[] {
   const { from, to } = rangeDays(f, now);
   return sales.filter((s) => {
     if (!(s.method === 'event' ? f.events : s.method === 'bypass' ? f.bypass : f.paid)) return false;
@@ -120,10 +121,12 @@ export interface Trend {
 /** Longer ranges go by month: bars per day would be too thin to read. */
 const MAX_DAYS = 62;
 
-/** Income over time, without gaps. An open range starts at the first sale and ends today. */
-export function trend(sales: Sale[], days: { from: string; to: string }, now = Date.now()): Trend {
-  const from = days.from || (sales.length ? dayKey(sales.reduce((at, s) => Math.min(at, s.at), Infinity)) : '');
-  const to = days.to || dayKey(now);
+/** Income over time, without gaps and up to today. An open range starts at the first sale. */
+export function trend(sales: Sale[], days: { from: string; to: string }, now = timeNow()): Trend {
+  const today = dayKey(now);
+  const first = days.from || (sales.length ? dayKey(sales.reduce((at, s) => Math.min(at, s.at), Infinity)) : '');
+  const from = first && first < FIRST_DAY ? FIRST_DAY : first;
+  const to = days.to && days.to < today ? days.to : today;
   if (!from || from > to) return { by: 'day', points: [] };
   const by = addDays(from, MAX_DAYS) > to ? 'day' : 'month';
   const keyOf = (day: string) => (by === 'day' ? day : day.slice(0, 7));
@@ -164,8 +167,8 @@ export function parseFilter(raw: string | null): FinanceFilter {
   const text = (x: unknown) => (typeof x === 'string' ? x : '');
   return {
     range: RANGES.includes(v.range as RangeKey) ? (v.range as RangeKey) : DEFAULT_FILTER.range,
-    from: isDay(v.from) ? v.from : '',
-    to: isDay(v.to) ? v.to : '',
+    from: isDay(v.from) && v.from >= FIRST_DAY ? v.from : '',
+    to: isDay(v.to) && v.to >= FIRST_DAY ? v.to : '',
     paid: v.paid !== false,
     bypass: v.bypass !== false,
     events: v.events !== false,

@@ -46,6 +46,7 @@ const TEXT = {
   'common.menu': ['Menu', 'Menu'],
   'common.noMatch': ['Nothing matches.', 'Tidak ada yang cocok.'],
   'common.copyFailed': ['Couldn’t copy.', 'Gagal menyalin.'],
+  'common.crashed': ['This page didn’t work.', 'Halaman ini gagal dibuka.'],
   'common.badPicture': ['That picture can’t be opened.', 'Gambar itu tidak bisa dibuka.'],
 
   // Sign in
@@ -72,6 +73,14 @@ const TEXT = {
   'auth.forgot': ['Forgot password', 'Lupa kata sandi'],
   'auth.resetSent': ['Check your email for a reset link.', 'Cek email untuk tautan atur ulang.'],
   'auth.needEmail': ['Enter your email first.', 'Isi email dulu.'],
+  'invite.title': ['You’re invited', 'Anda diundang'],
+  'invite.by': ['{by} wants you on their team.', '{by} mengajak Anda bergabung ke timnya.'],
+  'invite.ownBooths': [
+    'This account has its own photoboxes, so it can’t join a team. Ask for an invite to another email.',
+    'Akun ini punya photobox sendiri, jadi tidak bisa bergabung ke tim. Minta undangan ke email lain.',
+  ],
+  'invite.join': ['Join', 'Gabung'],
+  'invite.decline': ['No thanks', 'Tidak'],
 
   // Home
   'home.sessions': ['Sessions today', 'Sesi hari ini'],
@@ -141,6 +150,7 @@ const TEXT = {
   'photobox.edit': ['Edit', 'Ubah'],
   'photobox.back': ['Back', 'Kembali'],
   'photobox.notFound': ['Photobox not found.', 'Photobox tidak ditemukan.'],
+  'photobox.gone': ['Not saved. The photobox was deleted.', 'Belum tersimpan. Photobox sudah dihapus.'],
   'photobox.location': ['Location', 'Lokasi'],
   'photobox.sales': ['Sales', 'Penjualan'],
   'photobox.look': ['Look', 'Tampilan'],

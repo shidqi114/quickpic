@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import type { FilterDef } from '@/lib/booth/filters';
 import { MAIN_OUTLET } from '@/lib/booth/templates';
+import { timeNow } from '@/lib/clock';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
 import type { FrameTemplate, OutletEvent } from '@/types/photobooth';
 import { useDash, useUnsaved } from './DashContext';
@@ -36,6 +37,8 @@ export function TemplatesDialog({ templates, inUse, onSave, onDelete, onClose, .
   useUnsaved(dirty);
 
   const edit = (template: OutletEvent) => setOpen({ from: template, now: template });
+  /** Changes the template in the form. A picture that comes in after the form was closed changes nothing. */
+  const change = (from: OutletEvent, part: Partial<OutletEvent>) => setOpen((o) => (o?.from === from ? { from, now: { ...o.now, ...part } } : o));
   const leave = async (then: () => void) => {
     if (!dirty || (await ask({ text: t('common.unsaved'), action: t('common.leave') }))) then();
   };
@@ -54,7 +57,7 @@ export function TemplatesDialog({ templates, inUse, onSave, onDelete, onClose, .
     <Dialog shape="wide" title={open ? open.from.name || t('event.add') : t('event.title')} onClose={() => void leave(onClose)}>
       {open ? (
         <form className="grid gap-6" onSubmit={(e) => void save(e)}>
-          <TemplateFields {...choices} draft={open.now} set={(change) => setOpen({ ...open, now: { ...open.now, ...change } })} />
+          <TemplateFields {...choices} draft={open.now} set={(part) => change(open.from, part)} />
           <div className="flex justify-end gap-2 pb-1">
             <button type="button" onClick={() => void leave(() => setOpen(null))} className={ui.second}>
               {t('common.cancel')}
@@ -96,7 +99,7 @@ export function TemplatesDialog({ templates, inUse, onSave, onDelete, onClose, .
               })}
             </ul>
           )}
-          <button type="button" onClick={() => edit({ id: `ev-${Date.now()}`, outletId: MAIN_OUTLET, userId: ownerId, name: '', createdAt: Date.now() })} className={`${ui.ghost} justify-self-start`}>
+          <button type="button" onClick={() => edit({ id: `ev-${Date.now()}`, outletId: MAIN_OUTLET, userId: ownerId, name: '', createdAt: timeNow() })} className={`${ui.ghost} justify-self-start`}>
             <Plus className="w-4 h-4" /> {t('event.add')}
           </button>
         </>
@@ -108,7 +111,7 @@ export function TemplatesDialog({ templates, inUse, onSave, onDelete, onClose, .
 function TemplateFields({ draft, set, frames, filters }: Choices & { draft: OutletEvent; set: (change: Partial<OutletEvent>) => void }) {
   const { t } = useDashT();
   const text = (key: 'title' | 'subtitle' | 'startLabel', label: DashKey, placeholder?: string) => (
-    <Field label={t(label)} value={draft[key] ?? ''} placeholder={placeholder} onChange={(v) => set({ [key]: v })} />
+    <Field maxLength={120} label={t(label)} value={draft[key] ?? ''} placeholder={placeholder} onChange={(v) => set({ [key]: v })} />
   );
   const image = (key: 'logoUrl' | 'backgroundUrl', label: DashKey, kind: 'logo' | 'background') => (
     <ImageField label={t(label)} value={draft[key] ?? ''} kind={kind} onChange={(v) => set({ [key]: v })} />

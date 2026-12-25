@@ -78,5 +78,7 @@ export function toStaff(raw: Record<string, unknown> & { id: string }): StaffMem
   const userId = normalizeUserId(typeof raw.userId === 'string' ? raw.userId : '');
   const pinHash = typeof raw.pinHash === 'string' ? raw.pinHash : '';
   if (!ownerId || !userId || !pinHash) return null;
+  // Only the Owner's own team can save under this name.
+  if (!raw.id.startsWith(staffDocId(ownerId, ''))) return null;
   return { ownerId, userId, pinHash, canBypass: raw.canBypass === true, createdAt: Number(raw.createdAt) || 0 };
 }

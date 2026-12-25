@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyAssets,
+  boundedExpiryTag,
   emptied,
   expiryTag,
   gifDue,
@@ -11,6 +12,7 @@ import {
   remainingAssets,
   shotsTaken,
   uploadComplete,
+  withoutAsset,
 } from '../src/lib/booth/sessionAssets.ts';
 
 const base = {
@@ -66,6 +68,19 @@ describe('Session assets', () => {
     assert.deepEqual(s.rawPhotos, ['data:a', 'https://b', '']);
     assert.equal(s.compositeUrl, 'data:strip');
     assert.equal(remainingAssets(plannedAssets(s), s.assets).length, 3);
+  });
+
+  it('goes on without a file that can never go online', () => {
+    assert.deepEqual(plannedAssets(withoutAsset(base, { kind: 'strip' })).map((p) => p.kind), ['shot', 'shot', 'live']);
+    assert.deepEqual(plannedAssets(withoutAsset(base, { kind: 'shot', index: 0 })).map((p) => `${p.kind}${p.index ?? ''}`), ['strip', 'shot1', 'live1']);
+    assert.deepEqual(plannedAssets(withoutAsset(base, { kind: 'live', index: 1 })).map((p) => p.kind), ['strip', 'shot', 'shot']);
+  });
+
+  it('gives every file a last day', () => {
+    const now = Date.UTC(2026, 0, 1);
+    const last = 'qp_exp_20260401';
+    assert.equal(boundedExpiryTag(['qp_exp_20260108'], now), 'qp_exp_20260108');
+    for (const tags of [[], ['strip'], ['qp_exp_99991231'], ['qp_exp_2026'], ['qp_exp_20260108x']]) assert.equal(boundedExpiryTag(tags, now), last, tags.join());
   });
 
   it('tags by expiry day and lists only past days for cleanup', () => {

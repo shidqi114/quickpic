@@ -16,17 +16,18 @@ import { totals } from '@/lib/dashboard/finance';
 import { watchSessions, watchTransactions } from '@/lib/dashboard/records';
 import { isOnline, locationStats, todayStats, type LocationStat } from '@/lib/dashboard/stats';
 import { useEvery, useLoad, useWatch } from '@/lib/dashboard/useLoad';
+import { timeNow } from '@/lib/clock';
 import { useDashT } from '@/lib/dashStrings';
 import { startOfDay } from '@/lib/day';
 import { dashboardHref } from '@/lib/routes';
-import type { AnySession } from '@/lib/sessions';
+import type { AnySession } from '@/lib/sessionRecord';
 
 const MINUTE = 60_000;
 
 export default function DashboardHome() {
   const { t } = useDashT();
   const { ownerId, can } = useDash();
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(timeNow);
   const midnight = startOfDay(now);
   const money = can('income');
 
@@ -43,7 +44,7 @@ export default function DashboardHome() {
     )
   );
   useEvery(MINUTE, () => {
-    setNow(Date.now());
+    setNow(timeNow());
     booths.reload();
   });
 
@@ -64,9 +65,9 @@ export default function DashboardHome() {
           ) : (
             <>
               <Today booths={list} sessions={sessions.data} income={money ? (sales.data ? rupiah(totals(sales.data).income) : '–') : null} now={now} />
-              {sessions.error && (
+              {(sessions.error || sales.error) && (
                 <div className="mt-6">
-                  <LoadError of={sessions} />
+                  <LoadError of={sessions.error ? sessions : sales} />
                 </div>
               )}
               <Problems booths={list} now={now} />

@@ -10,10 +10,14 @@ import { PageHeader } from '@/components/dashboard/PageHeader';
 import { PairingDialog } from '@/components/dashboard/PairingDialog';
 import { usePriceText } from '@/components/dashboard/PriceFields';
 import { Ready, ui } from '@/components/dashboard/ui';
+import { mergeFrames } from '@/lib/booth/customFrames';
+import { listFrames } from '@/lib/booth/frameRepo';
 import { boothProblems } from '@/lib/booth/health';
 import { boothStatus } from '@/lib/booth/pairing';
 import { needsPayment, rupiah } from '@/lib/booth/pricing';
 import { toConfig } from '@/lib/booth/settings';
+import { timeNow } from '@/lib/clock';
+import { FRAME_TEMPLATES } from '@/lib/constants';
 import { createBooth, deleteBooth, listBooths, unpairBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { isOnline } from '@/lib/dashboard/stats';
 import { useEvery, useLoad } from '@/lib/dashboard/useLoad';
@@ -37,14 +41,17 @@ export default function PhotoboxPage() {
   const { ownerId } = useDash();
   const { ask, act } = useFeedback();
   const booths = useLoad(useCallback(() => listBooths(ownerId), [ownerId]));
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(timeNow);
+  /** The frames there are, once a photobox shows only some: a picked one may be deleted since. */
+  const picky = booths.data?.some((b) => toConfig(b.fields).frameIds.length > 0) ?? false;
+  const frames = useLoad(useCallback(async () => (picky ? mergeFrames(FRAME_TEMPLATES, await listFrames(ownerId)).map((f) => f.id) : null), [ownerId, picky])).data;
   const [query, setQuery] = useState('');
   /** The name of a new photobox while it is typed. Home opens the page with the form ready. */
   const [name, setName] = useState<string | null>(useSearchParams().has('add') ? '' : null);
   const [busy, setBusy] = useState(false);
   const [pairing, setPairing] = useState<BoothRow | null>(null);
   useEvery(REFRESH, () => {
-    setNow(Date.now());
+    setNow(timeNow());
     booths.reload();
   });
 
@@ -132,7 +139,7 @@ export default function PhotoboxPage() {
                 </thead>
                 <tbody>
                   {rows.map((b) => (
-                    <Row key={b.id} booth={b} now={now} onPair={() => setPairing(b)} onUnpair={() => void unpair(b)} onDelete={() => void remove(b)} />
+                    <Row key={b.id} booth={b} frames={frames} now={now} onPair={() => setPairing(b)} onUnpair={() => void unpair(b)} onDelete={() => void remove(b)} />
                   ))}
                 </tbody>
               </table>
@@ -154,10 +161,11 @@ export default function PhotoboxPage() {
   );
 }
 
-function Row({ booth, now, onPair, onUnpair, onDelete }: { booth: BoothRow; now: number; onPair: () => void; onUnpair: () => void; onDelete: () => void }) {
+function Row({ booth, frames, now, onPair, onUnpair, onDelete }: { booth: BoothRow; frames: string[] | null | undefined; now: number; onPair: () => void; onUnpair: () => void; onDelete: () => void }) {
   const { t, locale } = useDashT();
   const price = usePriceText();
   const config = toConfig(booth.fields);
+  const shown = config.frameIds.filter((id) => !frames || frames.includes(id)).length;
   const status = boothStatus(booth);
   const paired = status === 'paired';
   const online = paired && isOnline(booth.lastSeenAt, now);
@@ -195,7 +203,7 @@ function Row({ booth, now, onPair, onUnpair, onDelete }: { booth: BoothRow; now:
           <p className="text-[14px] text-muted">{t('photobox.bundle', { n: config.bundlePrints, price: rupiah(config.bundlePrice) })}</p>
         )}
       </td>
-      <td className={`${ui.td} ${fromMd} tabular-nums`}>{config.frameIds.length || t('photobox.allFrames')}</td>
+      <td className={`${ui.td} ${fromMd} tabular-nums`}>{shown || t('photobox.allFrames')}</td>
       <td className={`${ui.td} ${fromSm}`}>{state}</td>
       <td className={ui.td}>
         <div className="flex justify-end">

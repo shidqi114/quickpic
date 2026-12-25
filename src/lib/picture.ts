@@ -1,6 +1,15 @@
 /** The website refuses requests over 4.5 MB. Anything sent to it stays below this many characters. */
 export const MAX_UPLOAD_CHARS = 4_000_000;
 
+/** A file with its content inside its address, so it can be kept and sent. */
+export const asDataUrl = (file: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
 /**
  * Draws a picture at most `max` px on its long side and returns it as a data URL. One that is still
  * too large to send is packed as WebP. Fails when the picture can't be opened.

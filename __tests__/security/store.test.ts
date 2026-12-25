@@ -12,7 +12,7 @@ import { createLocalStore, memoryKeyValue } from '../../src/lib/cloud/store.ts';
 const projectId = 'demo-quickpic-store';
 const PATH = 'booths/boothA';
 const BOOTH = { ownerId: 'ownerA', outletId: 'o', name: 'A', createdAt: 1, deviceUid: 'devA', fields: { flow: { v: 'frame_first', at: 2 } } };
-const SALE = { ownerId: 'ownerA', boothId: 'boothA', amount: 35000 };
+const SALE = { ownerId: 'ownerA', boothId: 'boothA', sessionId: 's1', method: 'qris', at: 1, amount: 35000 };
 
 let env: RulesTestEnvironment;
 const boothDb = (at = env) => at.authenticatedContext('devA', { firebase: { sign_in_provider: 'anonymous' } }).firestore() as unknown as Firestore;
@@ -126,7 +126,7 @@ it('uses of one voucher made offline all count, and a use of a deleted voucher i
 
 it('a booth hears that photos were deleted, and what it saved meanwhile does not bring them back', async () => {
   const PHOTOS = 'photo_sessions/s1';
-  const session = { id: 's1', ownerId: 'ownerA', boothId: 'boothA', createdAt: 1, expiresAt: 9, prints: 2, compositeUrl: 'https://x.test/strip.jpg', rawPhotos: ['https://x.test/1.jpg'] };
+  const session = { id: 's1', ownerId: 'ownerA', boothId: 'boothA', createdAt: 1, expiresAt: 9, prints: 2, compositeUrl: 'https://res.cloudinary.com/x/strip.jpg', rawPhotos: ['https://res.cloudinary.com/x/1.jpg'] };
   const db = boothDb();
   const store = createFirestoreStore(db);
   await store.set(PHOTOS, session);
@@ -135,7 +135,7 @@ it('a booth hears that photos were deleted, and what it saved meanwhile does not
   await until(async () => seen.length > 0);
 
   await disableNetwork(db);
-  const late = assert.rejects(store.set(PHOTOS, { ...session, rawPhotos: ['https://x.test/1.jpg', 'https://x.test/2.jpg'] }), { code: 'permission-denied' });
+  const late = assert.rejects(store.set(PHOTOS, { ...session, rawPhotos: ['https://res.cloudinary.com/x/1.jpg', 'https://res.cloudinary.com/x/2.jpg'] }), { code: 'permission-denied' });
   const owner = env.authenticatedContext('ownerA', { email: 'a@x.test', email_verified: true }).firestore() as unknown as Firestore;
   const left = emptied(session, 7);
   await createFirestoreStore(owner).set(PHOTOS, { ...left });

@@ -4,7 +4,7 @@ import { pageRules } from '@/lib/server/pageRules';
 
 const CSP = pageRules(process.env.NODE_ENV !== 'production');
 
-/** Security headers on every page and route; no caching for /api and /dashboard. */
+/** Security headers on every page and route; no caching for /dashboard and most of /api. */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const toBooth = pathname === '/' && isDesktopApp(request.headers.get('user-agent'));
@@ -27,8 +27,8 @@ export function proxy(request: NextRequest) {
   // A robots.txt block would keep search engines from reading this, and still let them list the address.
   if (isUnlisted(pathname)) response.headers.set('X-Robots-Tag', 'noindex');
 
-  // Prevent caching of sensitive API or Admin endpoints
-  if (pathname.startsWith('/api') || pathname.startsWith('/dashboard')) {
+  // Prevent caching of sensitive API or Admin endpoints. An event's photos are the same for every visitor.
+  if ((pathname.startsWith('/api') && !pathname.startsWith('/api/event/')) || pathname.startsWith('/dashboard')) {
     response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     response.headers.set('Pragma', 'no-cache');
     response.headers.set('Expires', '0');
@@ -40,12 +40,9 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * Match all request paths except:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     * - public files (images, audio, etc.)
+     * Match all request paths except Next's own files, icons and the files in public/.
+     * Pages have names in their address, so an ending such as .png does not make one a picture.
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp3|wav)$).*)',
+    '/((?!_next/static/|_next/image|(?:favicon\\.ico|icon\\.svg|apple-icon\\.png|sample-photo\\.svg|sample-strip\\.svg)$|fonts/|site/).*)',
   ],
 };

@@ -40,26 +40,23 @@ function applyFilterToCanvas(
   ctx.restore();
 }
 
-type Picture = HTMLImageElement | HTMLCanvasElement;
+const PATIENCE_MS = 8_000;
 
-/** Stands in for a photo that can't be read, so the strip still prints. */
-function blankPhoto(): HTMLCanvasElement {
-  const canvas = Object.assign(document.createElement('canvas'), { width: 900, height: 675 });
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#18181b';
-    ctx.fillRect(0, 0, 900, 675);
-  }
-  return canvas;
-}
-
-function loadImage(src: string): Promise<Picture> {
+/** Null when the picture can't be read, or has not arrived in time. */
+async function loadImage(src: string): Promise<HTMLImageElement | null> {
+  if (!src) return null;
+  const img = new Image();
+  if (!src.startsWith('data:')) img.crossOrigin = 'anonymous';
   return new Promise((resolve) => {
-    if (!src) return resolve(blankPhoto());
-    const img = new Image();
-    if (!src.startsWith('data:')) img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(blankPhoto());
+    const late = setTimeout(() => resolve(null), PATIENCE_MS);
+    img.onload = () => {
+      clearTimeout(late);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(late);
+      resolve(null);
+    };
     img.src = src;
   });
 }
@@ -90,7 +87,10 @@ function drawSticker(ctx: CanvasRenderingContext2D, { content, x, y, scale, rota
   ctx.restore();
 }
 
-/** Draws the finished strip at print size and returns it as a JPEG data URL. ui/FramePreview.tsx shows the same picture. */
+/**
+ * Draws the finished strip at print size and returns it as a JPEG data URL. ui/FramePreview.tsx shows the same picture.
+ * Fails when there is no photo to draw. An Owner's picture that can't be read is left out.
+ */
 export async function renderStrip(
   photoUrls: string[],
   template: FrameTemplate,
@@ -100,10 +100,12 @@ export async function renderStrip(
 ): Promise<string> {
   const [images, overlay] = await Promise.all([
     Promise.all(photoUrls.map(loadImage)),
-    template.overlayPngUrl ? loadImage(template.overlayPngUrl) : null,
+    template.overlayPngUrl ? loadImage(template.overlayPngUrl).then((img) => img ?? loadImage(template.overlayPngUrl!)) : null,
     // A canvas does not wait for its fonts.
     ...[`500 20px ${FONT}`, `800 20px ${POSTER}`].map((font) => document.fonts.load(font).catch(() => {})),
   ]);
+  const anyPhoto = images.find(Boolean);
+  if (!anyPhoto) throw new Error('No photo to draw');
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context not supported');
@@ -119,8 +121,7 @@ export async function renderStrip(
 
   template.slots.forEach((slot, i) => {
     const adj = adjustments[slot.id];
-    const img = images[adj?.photoIndex ?? i % images.length] ?? images[0];
-    if (!img) return;
+    const img = images[adj?.photoIndex ?? i % images.length] ?? anyPhoto;
     const [x, y] = [(slot.x / 100) * width, (slot.y / 100) * height];
     const [w, h] = [(slot.width / 100) * width, (slot.height / 100) * height];
 
@@ -155,5 +156,8 @@ export async function renderStrip(
     ctx.fillText(footer.date, width / 2, line + width * size.date * 1.5, width * 0.9);
   }
 
-  return canvas.toDataURL('image/jpeg', 0.95);
+  const strip = canvas.toDataURL('image/jpeg', 0.95);
+  // What a browser answers when it has no memory left.
+  if (strip === 'data:,') throw new Error('Strip not drawn');
+  return strip;
 }

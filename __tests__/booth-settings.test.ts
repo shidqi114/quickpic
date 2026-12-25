@@ -2,12 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_BOOTH_CONFIG,
+  fillGaps,
   isDaemonAddress,
   mergeFields,
   pendingFields,
-  setField,
   stampFields,
   toConfig,
+  toFields,
 } from '../src/lib/booth/settings.ts';
 
 describe('booth settings sync', () => {
@@ -22,7 +23,7 @@ describe('booth settings sync', () => {
   });
 
   it('lists local changes the cloud has not seen', () => {
-    const local = setField({ pin: { v: '1', at: 1 } }, 'shotCount', 3, 10);
+    const local = { pin: { v: '1', at: 1 }, ...stampFields({ shotCount: 3 }, {}, 10) };
     assert.deepEqual(pendingFields(local, { pin: { v: '1', at: 1 } }), { shotCount: { v: 3, at: 10 } });
   });
 
@@ -55,9 +56,24 @@ describe('booth settings sync', () => {
     assert.equal(toConfig({ daemonUrl: { v: 'http://127.0.0.1:8001', at: 1 } }).daemonUrl, 'http://127.0.0.1:8001');
   });
 
-  it('ignores stamps from the far future', () => {
-    const merged = mergeFields({ shotCount: { v: 4, at: 1 } }, { shotCount: { v: 2, at: Date.now() + 10 * 24 * 3600 * 1000 } });
-    assert.equal(merged.shotCount?.v, 4);
+  it('counts settings from days ahead too: the clock of this computer may be behind', () => {
+    const inTenDays = Date.now() + 10 * 24 * 3600 * 1000;
+    const remote = { price: { v: 50000, at: inTenDays } };
+    assert.equal(mergeFields({ price: { v: 35000, at: 1 } }, remote).price?.v, 50000);
+    // And a change made after it still wins.
+    assert.deepEqual(stampFields({ price: 60000 }, remote), { price: { v: 60000, at: inTenDays + 1 } });
+  });
+
+  it('reads settings that something else wrote, and leaves out the odd ones', () => {
+    assert.deepEqual(toFields({ price: { v: 5, at: 1 }, a: null, b: 'x', c: {}, d: { v: 1, at: 'now' }, e: { v: 1, at: 1.5 }, f: { v: 1, at: 1e300 } }), { price: { v: 5, at: 1 } });
+    for (const odd of [null, undefined, 'x', 7, []]) assert.deepEqual(toFields(odd), {});
+  });
+
+  it('keeps the saved number where a field was left empty', () => {
+    const typed = { price: NaN, bundle2Price: 0, categoryPrices: { strip: NaN, Wedding: 50000, New: NaN }, name: 'x' };
+    assert.deepEqual(fillGaps<object>(typed, { price: 35000, categoryPrices: { strip: 30000 } }), {
+      price: 35000, bundle2Price: 0, categoryPrices: { strip: 30000, Wedding: 50000, New: 0 }, name: 'x',
+    });
   });
 
   it('a dashboard edit wins over a booth whose clock runs ahead', () => {

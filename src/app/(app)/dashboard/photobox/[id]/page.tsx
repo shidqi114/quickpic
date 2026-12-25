@@ -15,7 +15,7 @@ import { listFrames } from '@/lib/booth/frameRepo';
 import { toConfig, type BoothConfig } from '@/lib/booth/settings';
 import { boothLocations, mergeTemplates } from '@/lib/booth/templates';
 import { FRAME_TEMPLATES } from '@/lib/constants';
-import { deleteTemplate, generalPrices, listBooths, listTemplates, saveTemplate, updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
+import { deleteTemplate, generalPrices, listBooths, listTemplates, saveTemplate, updateBooths, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import type { OutletEvent } from '@/types/photobooth';
@@ -38,8 +38,7 @@ export default function BoothEditPage({ params }: { params: Promise<{ id: string
 
   const running = (templateId: string) => booths.filter((b) => toConfig(b.fields).activeEventId === templateId);
   /** Saves a setting on every photobox that runs a template. */
-  const send = (templateId: string, config: (now: BoothConfig) => Partial<BoothConfig>) =>
-    Promise.all(running(templateId).map((b) => updateBooth(b, { config: config(toConfig(b.fields)) })));
+  const send = (templateId: string, config: (now: BoothConfig) => Partial<BoothConfig>) => updateBooths(running(templateId), (b) => config(toConfig(b.fields)));
   const show = (rows: BoothRow[], templates: (list: OutletEvent[]) => OutletEvent[] = (list) => list) =>
     setup.change((d) => ({ ...d, booths: d.booths.map((b) => rows.find((r) => r.id === b.id) ?? b), templates: templates(d.templates) }));
 

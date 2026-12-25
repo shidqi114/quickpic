@@ -44,6 +44,7 @@ const SAVE_MS = 15_000;
 /**
  * Where the dashboard reads and saves, and a booth pairs. It fails at once without a network and
  * gives up on a silent cloud, so a page can say that something was not loaded or not saved.
+ * Removing something that is gone already works.
  */
 export function ownerStore(kind: DocStore['kind'] = 'firestore'): DocStore {
   const s = storeOf(kind);
@@ -55,22 +56,14 @@ export function ownerStore(kind: DocStore['kind'] = 'firestore'): DocStore {
     list: <T>(col: string, where?: Where[]) => run(READ_MS, () => s.list<T>(col, where)),
     set: (path, data, opts) => run(SAVE_MS, () => s.set(path, data, opts)),
     add: (path, field, n) => run(SAVE_MS, () => s.add(path, field, n)),
-    remove: (path) => run(SAVE_MS, () => s.remove(path)),
+    // The rules refuse a missing record like one that isn't yours to delete. Only a record that can still be read was really refused.
+    remove: (path) =>
+      run(SAVE_MS, () => s.remove(path)).catch(async (err) => {
+        if (problemOf(err) !== 'denied' || (await run(READ_MS, () => s.get(path)).catch(() => null))) throw err;
+      }),
     watch: s.watch,
     watchList: s.watchList,
   };
-}
-
-/**
- * Removes a document that may not be there. The rules answer "refused" for a missing one, so this
- * is only for steps that follow a save or a page already limited to the Owner and admins.
- */
-export async function removeIfAny(path: string): Promise<void> {
-  await ownerStore()
-    .remove(path)
-    .catch((err) => {
-      if (problemOf(err) !== 'denied') throw err;
-    });
 }
 
 /** Firestore refuses `undefined`; this drops it, at any depth. */

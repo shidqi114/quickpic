@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Dices, SlidersHorizontal } from 'lucide-react';
 import { PIN_LENGTH, randomPin } from '@/lib/booth/staff';
 import { normalizeEmail } from '@/lib/dashboard/members';
-import { STAFF, userProblem, type TeamUser, type UserProblem } from '@/lib/dashboard/team';
+import { MAX_USER_ID, STAFF, userProblem, type TeamUser, type UserProblem } from '@/lib/dashboard/team';
 import { saveUser, type UserForm } from '@/lib/dashboard/teamRepo';
 import type { Loaded } from '@/lib/dashboard/useLoad';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
@@ -74,16 +74,17 @@ function EditForm({ team, data: { users, roles }, prev, from }: { team: Loaded<T
     e.preventDefault();
     if (problem) return setChecked(true);
     setSaving(true);
-    if (await act(() => saveUser(ownerId, prev, form), t('common.saved'))) router.push(dashboardHref(usersPath(form.role)));
+    if (await act(() => saveUser(ownerId, prev, form, user.email), t('common.saved'))) router.push(dashboardHref(usersPath(form.role)));
     else setSaving(false);
   };
 
   return (
     <>
       <form id={id} onSubmit={(e) => void save(e)} className={`max-w-xl grid gap-5 ${ui.card} p-5 md:p-7`}>
-        <Field autoFocus={!prev} required maxLength={40} label={t('staff.userId')} value={form.userId} problem={wrong({ userId: 'staff.err.userId', userTaken: 'staff.err.userTaken' })} onChange={(v) => set({ userId: v })} />
+        <Field autoFocus={!prev} required maxLength={MAX_USER_ID} label={t('staff.userId')} value={form.userId} problem={wrong({ userId: 'staff.err.userId', userTaken: 'staff.err.userTaken' })} onChange={(v) => set({ userId: v })} />
         <Field
           type="email"
+          maxLength={254}
           required={!emailLocked}
           disabled={emailLocked}
           label={t('users.email')}

@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { authProblem, OfflineError, problemOf, VERIFY_EMAIL, within } from '../src/lib/problem.ts';
+import { authProblem, GoneError, OfflineError, problemOf, VERIFY_EMAIL, within } from '../src/lib/problem.ts';
 
 test('a failure is offline, refused or something else', () => {
   assert.equal(problemOf({ code: 'permission-denied' }), 'denied');
   assert.equal(problemOf({ code: 'unavailable' }), 'offline');
   assert.equal(problemOf(new OfflineError()), 'offline');
+  assert.equal(problemOf(new GoneError()), 'gone');
   for (const err of [new Error('x'), undefined, null, 'text']) assert.equal(problemOf(err), 'failed');
 });
 

@@ -1,9 +1,9 @@
-const { app, BrowserWindow, ipcMain, Menu, session, systemPreferences, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, net, session, systemPreferences, powerMonitor, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execSync } = require('child_process');
 const crypto = require('crypto');
-const { parseAppUrl, trustedOrigins, isTrustedUrl } = require('./policy');
+const { parseAppUrl, trustedOrigins, isTrustedUrl, pauses } = require('./policy');
 const { renderSetupPage } = require('./setup-page');
 
 // Prevent multiple instances
@@ -17,6 +17,7 @@ const DEFAULT_PRODUCTION_URL = 'https://quickpic-olive.vercel.app';
 
 let mainWindow = null;
 let daemonProcess = null;
+let quitting = false;
 // Pages the window may show and trust; set when the booth loads.
 let currentOrigins = trustedOrigins(null, app.isPackaged);
 // Proves to the hardware daemon that a request comes from this app, not a web page. Never reaches the page.
@@ -216,6 +217,8 @@ function daemonEnv() {
     PYTHONUNBUFFERED: '1',
     QUICKPIC_DAEMON_TOKEN: DAEMON_TOKEN,
     QUICKPIC_ALLOWED_ORIGINS: [...currentOrigins].join(','),
+    // The daemon ends itself once this app is gone.
+    QUICKPIC_APP_PID: String(process.pid),
   };
 }
 
@@ -227,14 +230,38 @@ function setupDaemonAuth() {
   );
 }
 
+/** The status a daemon already on the port answers our token with, or 0 without one. */
+function askDaemon() {
+  return new Promise((resolve) => {
+    const req = require('http').get('http://127.0.0.1:8000/', { timeout: 1000, headers: { 'X-QuickPic-Token': DAEMON_TOKEN } }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('error', () => resolve(0));
+    req.on('timeout', () => req.destroy());
+  });
+}
+
+const daemonPause = pauses();
+
 // Start companion hardware daemon (non-blocking, crash-guarded)
 async function startHardwareDaemon() {
   try {
     releaseApplePTPLock();
-    const isRunning = await checkUrlRunning('http://127.0.0.1:8000/', 1000);
-    if (isRunning) {
+    const status = await askDaemon();
+    if (status >= 200 && status < 400) {
       console.log('[Electron] Hardware daemon already running on port 8000');
       return;
+    }
+    if (status === 401) {
+      // Left by an app that was killed. It wants that app's token and would refuse every print and photo.
+      console.warn('[Electron] Stopping an old hardware daemon');
+      try {
+        execSync(process.platform === 'win32' ? 'taskkill /F /IM quickpic-daemon.exe' : 'pkill -x quickpic-daemon', { stdio: 'ignore' });
+      } catch {
+        // It is run by hand, or gone already.
+      }
+      await new Promise((r) => setTimeout(r, 1500));
     }
 
     // The packaged app carries the daemon as a standalone program built by
@@ -285,6 +312,15 @@ async function startHardwareDaemon() {
       // Benign fallback if Python is not installed on client machine
       console.warn('[Electron] Python companion not available on this machine (running in standard web mode):', err.message);
     });
+
+    // A fault in a camera or printer driver can end the daemon. The booth needs it back without anyone near.
+    daemonProcess.on('exit', (code) => {
+      daemonProcess = null;
+      if (quitting) return;
+      const pause = daemonPause();
+      console.warn(`[Electron] Hardware daemon stopped (${code}). Starting it again in ${pause / 1000} s`);
+      setTimeout(startHardwareDaemon, pause);
+    });
   } catch (err) {
     console.warn('[Electron] Hardware daemon initialization skipped:', err.message);
   }
@@ -301,12 +337,75 @@ function boothUrl(url) {
   }
 }
 
+/** How long the website may take to answer. */
+const ANSWER_MS = 30_000;
+/** Set while the website still has to answer. */
+let waiting = null;
+/** A script or style of the page that is loading didn't arrive. */
+let fileMissing = false;
+const pagePause = pauses();
+
+function stopWaiting() {
+  clearTimeout(waiting);
+  waiting = null;
+}
+
 function showSetup(problem) {
+  stopWaiting();
   if (!mainWindow) return;
   setupPageShown = true;
   const page = renderSetupPage({ url: getSavedAppUrl() || DEFAULT_PRODUCTION_URL, problem });
-  mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
+  mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`).catch(() => {});
 }
+
+const cantReach = (url) => `Can’t reach ${new URL(url).host}. Check the internet connection.`;
+
+/** Shows a page of ours. What goes wrong is handled in watchPage. */
+function openPage(url, patience = ANSWER_MS) {
+  stopWaiting();
+  waiting = setTimeout(() => showSetup(cantReach(url)), patience);
+  session.defaultSession.webRequest.onErrorOccurred({ urls: [`${new URL(url).origin}/_next/*`] }, ({ resourceType, error }) => {
+    if ((resourceType === 'script' || resourceType === 'stylesheet') && error !== 'net::ERR_ABORTED') fileMissing = true;
+  });
+  mainWindow.loadURL(url).catch(() => {});
+}
+
+/** Nobody stands by to restart a photobooth: a page that didn't come, crashed or hangs starts again by itself. */
+function watchPage() {
+  const wc = mainWindow.webContents;
+  wc.on('did-fail-load', (event, code, reason, url, isMainFrame) => {
+    // -3 is a load that was given up for another one.
+    if (!isMainFrame || code === -3) return;
+    console.warn(`[Electron] Failed to load ${url}: ${reason}`);
+    showSetup(cantReach(url));
+  });
+  wc.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) fileMissing = false;
+  });
+  wc.on('did-navigate', (event, url, status) => {
+    if (url.startsWith('data:')) return;
+    stopWaiting();
+    setupPageShown = false;
+    if (status >= 400) showSetup(`${new URL(url).host} answered with an error (${status}).`);
+  });
+  wc.on('did-finish-load', () => {
+    if (fileMissing) setTimeout(loadPhotobooth, pagePause());
+    fileMissing = false;
+  });
+  wc.on('render-process-gone', (event, { reason }) => {
+    console.warn(`[Electron] The page stopped: ${reason}`);
+    setTimeout(loadPhotobooth, pagePause());
+  });
+  let hung = null;
+  mainWindow.on('unresponsive', () => {
+    clearTimeout(hung);
+    // While developing, a page also hangs at a breakpoint.
+    if (KIOSK) hung = setTimeout(() => wc.forcefullyCrashRenderer(), 20_000);
+  });
+  mainWindow.on('responsive', () => clearTimeout(hung));
+}
+
+const siteUrl = () => boothUrl(parseAppUrl(process.env.APP_URL || '') || getSavedAppUrl() || DEFAULT_PRODUCTION_URL);
 
 async function loadPhotobooth() {
   if (!mainWindow) return;
@@ -315,25 +414,23 @@ async function loadPhotobooth() {
   if (!app.isPackaged && (await waitForLocalDevServer('http://localhost:3000'))) {
     console.log('[Electron] Loading local Next.js dev server on http://localhost:3000/booth');
     currentOrigins = trustedOrigins('http://localhost:3000', false);
-    setupPageShown = false;
-    mainWindow.loadURL(boothUrl('http://localhost:3000'));
+    // It compiles the page first.
+    openPage(boothUrl('http://localhost:3000'), 4 * ANSWER_MS);
     return;
   }
 
   // 2. The website
-  const targetUrl = boothUrl(parseAppUrl(process.env.APP_URL || '') || getSavedAppUrl() || DEFAULT_PRODUCTION_URL);
+  const targetUrl = siteUrl();
   currentOrigins = trustedOrigins(targetUrl, app.isPackaged);
-  setupPageShown = false;
 
   console.log(`[Electron] Loading photobooth at ${targetUrl}`);
-  mainWindow.loadURL(targetUrl).catch((err) => {
-    console.warn(`[Electron] Failed to load ${targetUrl}:`, err);
-    showSetup(`Can’t reach ${new URL(targetUrl).host}. Check the internet connection.`);
-  });
+  openPage(targetUrl);
 }
 
 // The booth locks the screen: full screen, no menu, no closing. Only the staff
-// menu's Exit quits. Set QUICKPIC_WINDOWED=1 to work on it in a normal window.
+// menu's Exit quits, or holding "Hold to exit" on the two screens that come before a
+// staff PIN: this app's own page and the pairing screen. Set QUICKPIC_WINDOWED=1 to
+// work on it in a normal window.
 const KIOSK = process.env.QUICKPIC_WINDOWED !== '1';
 let allowQuit = false;
 
@@ -375,6 +472,7 @@ function createWindow() {
   wc.on('will-redirect', guard);
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 
+  watchPage();
   loadPhotobooth();
 
   mainWindow.on('close', (e) => {
@@ -451,6 +549,8 @@ app.whenReady().then(async () => {
   powerMonitor.on('shutdown', () => {
     allowQuit = true;
   });
+  // A photobooth's screen never goes dark between guests.
+  powerSaveBlocker.start('prevent-display-sleep');
   createWindow(); // Create window IMMEDIATELY to prevent Windows closing on launch
   startHardwareDaemon().catch((err) => {
     console.warn('[Electron] Background daemon launch error:', err);
@@ -476,6 +576,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  quitting = true;
   if (daemonProcess) {
     try {
       daemonProcess.kill('SIGTERM');
@@ -483,14 +584,14 @@ app.on('will-quit', () => {
   }
 });
 
-// IPC Handlers: only our own page (or the setup page, for the few calls it needs) may call them.
-function handle(channel, fn, fromSetup = false) {
+// IPC Handlers. Each takes calls from the photobooth's page ('booth') or this app's own page ('setup').
+function handle(channel, from, fn) {
   ipcMain.handle(channel, (event, ...args) => {
     const frame = event.senderFrame;
     const url = frame?.url || '';
     const top = frame && frame === event.sender.mainFrame;
-    const ok = top && (isTrustedUrl(url, currentOrigins) || (fromSetup && setupPageShown && url.startsWith('data:text/html')));
-    if (!ok) {
+    const page = setupPageShown && url.startsWith('data:text/html') ? 'setup' : isTrustedUrl(url, currentOrigins) ? 'booth' : '';
+    if (!top || !from.includes(page)) {
       console.warn(`[Electron] Refused ${channel} from ${url.slice(0, 80)}`);
       return null;
     }
@@ -498,46 +599,33 @@ function handle(channel, fn, fromSetup = false) {
   });
 }
 
-handle('get-app-version', () => app.getVersion());
-handle('get-app-url', () => getSavedAppUrl(), true);
-handle('save-app-url', (event, url) => {
+handle('get-app-version', ['booth'], () => app.getVersion());
+handle('save-app-url', ['setup'], (event, url) => {
   const saved = saveAppUrl(url);
   if (saved && mainWindow) {
     loadPhotobooth();
   }
   return saved;
-}, true);
-handle('retry-load', () => {
-  if (setupPageShown) loadPhotobooth();
-}, true);
-handle('reset-app-url', () => {
-  try {
-    const configPath = getConfigPath();
-    if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
-  } catch {}
-  showSetup();
 });
-handle('toggle-fullscreen', () => {
+handle('retry-load', ['setup'], async () => {
+  // Until the website answers the page stays as it is: someone may be holding the way out.
+  const answered = await net.fetch(siteUrl(), { method: 'HEAD', signal: AbortSignal.timeout(10_000) }).then((res) => res.ok, () => false);
+  if (answered && setupPageShown && !waiting) loadPhotobooth();
+});
+handle('toggle-fullscreen', ['booth'], () => {
   if (!mainWindow) return false;
   if (!KIOSK) mainWindow.setFullScreen(!mainWindow.isFullScreen());
   return mainWindow.isFullScreen();
 });
-handle('quit-app', () => {
+handle('quit-app', ['booth', 'setup'], () => {
   allowQuit = true;
   app.quit();
 });
-handle('check-for-update', () => checkForUpdates());
-handle('install-update', () => {
+handle('check-for-update', ['booth'], () => checkForUpdates());
+handle('install-update', ['booth'], () => {
   if (updateState.status !== 'ready' || updaterBlocked()) return false;
   // Silent on Windows, and the app starts again once installed.
   allowQuit = true;
   setImmediate(() => autoUpdater.quitAndInstall(true, true));
-  return true;
-});
-handle('get-camera-status', async () => ({
-  permission: await ensureMacCameraAccess()
-}));
-handle('kill-ptp-camera', () => {
-  releaseApplePTPLock();
   return true;
 });

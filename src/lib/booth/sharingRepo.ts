@@ -3,7 +3,8 @@ import { toSharingLook, type SharingLook } from '@/lib/sharing';
 import { ownerDocs } from './ownerDocs';
 import type { LocalPairing } from './pairing';
 
-const docs = ownerDocs<SharingLook>('sharing', toSharingLook);
+/** The record named after the Owner is theirs. Another one may only say so. */
+const docs = ownerDocs<SharingLook>('sharing', (d) => (d.id === d.ownerId ? toSharingLook(d) : null));
 const pathOf = (ownerId: string) => `sharing/${ownerId}`;
 
 /** Guest pages: the Owner's look, or null for the default one. */

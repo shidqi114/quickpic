@@ -3,9 +3,9 @@ import { toBioPage, type BioPage } from './bio';
 
 const pathOf = (slug: string) => `bioPages/${slug}`;
 
-/** Public page: null when there is none, or when it can't be read. */
+/** Public page: null when there is none. Throws when it can't be read. */
 export async function getBioPage(slug: string): Promise<BioPage | null> {
-  return toBioPage(await storeOf('firestore').get<DocData>(pathOf(slug)).catch(() => null), slug);
+  return toBioPage(await storeOf('firestore').get<DocData>(pathOf(slug)), slug);
 }
 
 /** The Owner's page, if they made one. */

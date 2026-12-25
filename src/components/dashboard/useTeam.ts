@@ -20,10 +20,8 @@ export function useTeam(): Loaded<Team> {
   const isOwner = !user.ownerId;
   return useLoad(
     useCallback(async () => {
-      const [members, invites, records, roles] = await Promise.all([listMembers(ownerId), listInvites(ownerId), listStaff(ownerId, manages), listRoles(ownerId)]);
-      const users = mergeTeam({ owner: isOwner && email ? { uid, email } : null, members, invites, records });
-      // Other Roles can't read whose PIN record it is, so one without an account is left out.
-      return { roles, users: manages ? users : users.filter((u) => u.status !== 'none') };
+      const [members, invites, records, roles] = await Promise.all([listMembers(ownerId), listInvites(ownerId), manages ? listStaff(ownerId) : [], listRoles(ownerId)]);
+      return { roles, users: mergeTeam({ owner: isOwner && email ? { uid, email } : null, members, invites, records }) };
     }, [ownerId, isOwner, uid, email, manages])
   );
 }

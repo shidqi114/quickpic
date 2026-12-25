@@ -1,8 +1,11 @@
 import { localStore, ownerStore, stripUndefined, type DocData, type DocStore } from '@/lib/cloud';
-import { generatePairingCode, newBoothId, PAIRING_TTL_MS, type BoothDoc } from '@/lib/booth/pairing';
+import { generatePairingCode, newBoothId, PAIRING_TTL_MS, toBooth, type BoothDoc } from '@/lib/booth/pairing';
 import { followPrices, toPrices, type Prices } from '@/lib/booth/pricing';
 import { stampFields, toConfig, type BoothConfig } from '@/lib/booth/settings';
-import { MAIN_OUTLET, mergeTemplates, templateOutletIds } from '@/lib/booth/templates';
+import { MAIN_OUTLET, mergeTemplates, templateOutletIds, toTemplate } from '@/lib/booth/templates';
+import { mapIn, textIn, type Raw } from '@/lib/clean';
+import { timeNow } from '@/lib/clock';
+import { GoneError, problemOf } from '@/lib/problem';
 import type { OutletEvent } from '@/types/photobooth';
 
 /** A booth as the dashboard lists it. `kind` says where it is saved: in the cloud, or only in this browser. */
@@ -12,7 +15,7 @@ export type PairingCode = { code: string; expiresAt: number };
 export async function listBooths(ownerId: string): Promise<BoothRow[]> {
   const rows = new Map<string, BoothRow>();
   for (const s of [localStore(), ownerStore()]) {
-    for (const b of await s.list<BoothDoc>('booths', [['ownerId', ownerId]])) rows.set(b.id, { ...b, kind: s.kind });
+    for (const b of await s.list<Raw>('booths', [['ownerId', ownerId]])) rows.set(b.id, { ...toBooth(b), kind: s.kind });
   }
   return [...rows.values()].sort((a, b) => a.createdAt - b.createdAt);
 }
@@ -20,7 +23,7 @@ export async function listBooths(ownerId: string): Promise<BoothRow[]> {
 /** A new code for pairing a device with the booth. It works once, for 15 minutes. */
 export async function newPairingCode({ id, ownerId, outletId, kind }: BoothRow): Promise<PairingCode> {
   const code = generatePairingCode();
-  const expiresAt = Date.now() + PAIRING_TTL_MS;
+  const expiresAt = timeNow() + PAIRING_TTL_MS;
   await ownerStore(kind).set(`pairingCodes/${code}`, { boothId: id, ownerId, outletId, expiresAt });
   return { code, expiresAt };
 }
@@ -30,7 +33,7 @@ export async function createBooth(ownerId: string, name: string): Promise<BoothR
   const store = ownerStore();
   const id = newBoothId();
   const fields = stampFields(followPrices(await generalPrices(ownerId)));
-  const booth: BoothDoc = { ownerId, outletId: MAIN_OUTLET, name, createdAt: Date.now(), fields };
+  const booth: BoothDoc = { ownerId, outletId: MAIN_OUTLET, name, createdAt: timeNow(), fields };
   await store.set(`booths/${id}`, { ...booth });
   return { ...booth, id, kind: store.kind };
 }
@@ -41,12 +44,33 @@ export async function updateBooth(booth: BoothRow, change: { name?: string; loca
   const patch: DocData = stripUndefined(rest);
   const fields = stampFields(config, booth.fields);
   if (Object.keys(config).length) patch.fields = fields;
-  if (Object.keys(patch).length) await ownerStore(booth.kind).set(`booths/${booth.id}`, patch, { merge: true });
+  if (Object.keys(patch).length) {
+    await ownerStore(booth.kind)
+      .set(`booths/${booth.id}`, patch, { merge: true })
+      .catch(async (err) => {
+        // The cloud answers the same for a photobox that was deleted meanwhile.
+        const gone = problemOf(err) === 'denied' && !(await listBooths(booth.ownerId)).some((b) => b.id === booth.id);
+        throw gone ? new GoneError() : err;
+      });
+  }
   return { ...booth, ...patch, fields: { ...booth.fields, ...fields } };
 }
 
+/** Changes the settings of several photoboxes, and answers them as they are now. One that was deleted meanwhile drops out. */
+export async function updateBooths(booths: BoothRow[], config: (booth: BoothRow) => Partial<BoothConfig>): Promise<BoothRow[]> {
+  const rows = await Promise.all(
+    booths.map((b) =>
+      updateBooth(b, { config: config(b) }).catch((err) => {
+        if (err instanceof GoneError) return null;
+        throw err;
+      })
+    )
+  );
+  return rows.filter((b) => b !== null);
+}
+
 export async function unpairBooth({ id, kind }: BoothRow) {
-  await ownerStore(kind).set(`booths/${id}`, { unpairedAt: Date.now(), deviceUid: '' }, { merge: true });
+  await ownerStore(kind).set(`booths/${id}`, { unpairedAt: timeNow(), deviceUid: '' }, { merge: true });
 }
 
 export async function deleteBooth({ id, kind }: BoothRow) {
@@ -60,7 +84,7 @@ const mainOf = (ownerId: string) => `${outletsOf(ownerId)}/${MAIN_OUTLET}`;
 
 /** The price list of every photobox without a price of its own. */
 export async function generalPrices(ownerId: string): Promise<Prices> {
-  return toPrices((await ownerStore().get<{ prices?: Partial<Prices> }>(mainOf(ownerId)))?.prices);
+  return toPrices(mapIn((await ownerStore().get<Raw>(mainOf(ownerId)))?.prices));
 }
 
 /**
@@ -69,19 +93,17 @@ export async function generalPrices(ownerId: string): Promise<Prices> {
  */
 export async function saveGeneralPrices(ownerId: string, prices: Prices, booths: BoothRow[], followers: string[]): Promise<BoothRow[]> {
   await ownerStore().set(mainOf(ownerId), { prices }, { merge: true });
-  return Promise.all(
-    booths.map((b) => {
-      const now = toConfig(b.fields);
-      if (followers.includes(b.id)) return updateBooth(b, { config: followPrices(prices, now) });
-      return now.priceFrom === 'general' ? updateBooth(b, { config: { priceFrom: 'own' } }) : b;
-    })
-  );
+  return updateBooths(booths, (b) => {
+    const now = toConfig(b.fields);
+    if (followers.includes(b.id)) return followPrices(prices, now);
+    return now.priceFrom === 'general' ? { priceFrom: 'own' } : {};
+  });
 }
 
 /** Outlet names by id. Only older vouchers still point at an outlet. */
 export async function outletNames(ownerId: string): Promise<Map<string, string>> {
-  const outlets = await ownerStore().list<{ name?: string }>(outletsOf(ownerId));
-  return new Map(outlets.map((o) => [o.id, o.name ?? o.id]));
+  const outlets = await ownerStore().list<Raw>(outletsOf(ownerId));
+  return new Map(outlets.map((o) => [o.id, textIn(o.name) || o.id]));
 }
 
 /** All templates of the Owner, newest first. Older accounts filed them under several outlets. */
@@ -90,13 +112,13 @@ export async function listTemplates(ownerId: string, booths: BoothRow[]): Promis
   const outlets = await store.list(outletsOf(ownerId));
   const ids = templateOutletIds(outlets.map((o) => o.id), booths);
   const lists = await Promise.all(
-    ids.map(async (outletId) => (await store.list<OutletEvent>(eventsOf(ownerId, outletId))).map((e) => ({ ...e, outletId })))
+    ids.map(async (outletId) => (await store.list<Raw>(eventsOf(ownerId, outletId))).map((e) => toTemplate(e, outletId)))
   );
   return mergeTemplates(lists);
 }
 
 export async function saveTemplate(ownerId: string, template: OutletEvent) {
-  await ownerStore().set(`${eventsOf(ownerId, template.outletId)}/${template.id}`, stripUndefined({ ...template, updatedAt: Date.now() }));
+  await ownerStore().set(`${eventsOf(ownerId, template.outletId)}/${template.id}`, stripUndefined({ ...template, updatedAt: timeNow() }));
 }
 
 export async function deleteTemplate(ownerId: string, template: OutletEvent) {

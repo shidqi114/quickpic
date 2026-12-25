@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { guestSlides, isExpired, slideAt } from '../src/lib/guestGallery.ts';
+import { guestSlides, isExpired, linkedStrip, slideAt } from '../src/lib/guestGallery.ts';
 
 test('slides: strip, poses, then GIF or video per boomerang', () => {
   const slides = guestSlides({
@@ -12,6 +12,22 @@ test('slides: strip, poses, then GIF or video per boomerang', () => {
   });
   assert.deepEqual(slides.map((s) => s.name), ['strip.jpg', 'pose-1.jpg', 'pose-3.png', 'live-1.gif', 'live-2.webm']);
   assert.equal(slides[4].kind, 'video');
+});
+
+test('a guest\'s link shows only the strip of its own session, in our own storage', () => {
+  const strip = 'https://res.cloudinary.com/ours/image/upload/v17/quickpic/o1/ev/session_ab/strip';
+  assert.equal(linkedStrip(strip, 'session_ab', 'ours'), strip);
+  assert.equal(linkedStrip(`${strip}.png`, 'session_ab', 'ours'), `${strip}.png`);
+  for (const [bad, why] of [
+    [strip.replace('ours', 'theirs'), 'another account'],
+    [strip.replace('session_ab', 'session_cd'), 'another session'],
+    [strip.replace('strip', 'shot-01'), 'another file'],
+    [strip.replace('res.cloudinary.com', 'evil.example'), 'another site'],
+    ['javascript:alert(1)//res.cloudinary.com/ours/x/session_ab/strip', 'a script'],
+    ['', 'nothing'],
+    [null, 'no address'],
+  ] as const) assert.equal(linkedStrip(bad, 'session_ab', 'ours'), '', why);
+  assert.equal(linkedStrip(strip, 'session_ab', ''), '');
 });
 
 test('expiry', () => {

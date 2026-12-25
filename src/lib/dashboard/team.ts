@@ -5,6 +5,7 @@ import { normalizeUserId, isStaffPin } from '../booth/staff.ts';
 
 export const ADMIN = 'admin';
 export const STAFF = 'staff';
+export const MAX_USER_ID = 40;
 /** Taken by the "add user" route. */
 export const RESERVED_IDS = ['new'];
 
@@ -98,7 +99,13 @@ export function mergeTeam(input: { owner: { uid: string; email: string } | null;
   const owner = input.owner ?? input.records.find((r) => r.roleId === ADMIN && r.email && !known.has(lower(r.email)));
   if (owner) add({ email: owner.email, role: ADMIN, status: 'owner', uid: input.owner?.uid, isOwner: true });
   for (const m of input.members) add({ email: m.email, role: m.role, status: 'active', uid: m.uid, isOwner: false });
-  for (const i of input.invites) add({ email: i.email, role: i.role, status: 'invited', isOwner: false });
+  // An invite can be there twice, or stay behind after its person joined.
+  const shown = new Set(out.map((u) => lower(u.email)));
+  for (const i of input.invites) {
+    if (shown.has(lower(i.email))) continue;
+    shown.add(lower(i.email));
+    add({ email: i.email, role: i.role, status: 'invited', isOwner: false });
+  }
   // Records that no account claimed. Reserve their ids first so accounts above kept theirs.
   for (const r of left) {
     let userId = r.userId;
@@ -124,13 +131,13 @@ export function userProblem(
   opts: { emailLocked?: boolean } = {}
 ): UserProblem | null {
   const id = normalizeUserId(form.userId);
-  if (id.length < 2 || RESERVED_IDS.includes(id)) return 'userId';
+  if (id.replace(/[^a-z0-9]/g, '').length < 2 || id.length > MAX_USER_ID || RESERVED_IDS.includes(id)) return 'userId';
   if (others.some((o) => o.userId === id)) return 'userTaken';
   if (form.pin && !isStaffPin(form.pin)) return 'pin';
   if (form.pin && others.some((o) => o.pin === form.pin)) return 'pinTaken';
   if (!opts.emailLocked) {
     const email = lower(form.email);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'email';
+    if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(email) || email.length > 254) return 'email';
     if (others.some((o) => lower(o.email) === email)) return 'emailTaken';
   }
   if (!roleIds.includes(form.role)) return 'role';

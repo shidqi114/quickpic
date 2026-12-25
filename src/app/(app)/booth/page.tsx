@@ -7,30 +7,31 @@ import { PackagePaymentModal } from '@/components/Payment/PackagePaymentModal';
 import { ConsentModal } from '@/components/ConsentModal';
 import { ResultModal } from '@/components/ResultModal';
 import { ProcessingScreen, ProcessingStage } from '@/components/ux/ProcessingScreen';
-import { dueUploads, enqueue, markDone, markFailed, parseQueue, QueuedUpload, UPLOAD_QUEUE_KEY } from '@/lib/booth/uploadQueue';
-import { deleteMedia, getMedia, putMedia } from '@/lib/booth/mediaStore';
-import { forgetIfDeleted, useDeletedSessions } from '@/lib/booth/deletedSessions';
-import { uploadSession } from '@/lib/booth/sessionUpload';
+import { useDeletedSessions } from '@/lib/booth/deletedSessions';
+import { expiresAt } from '@/lib/booth/sessionAssets';
+import { useUploads } from '@/lib/booth/useUploads';
 import { StartScreen, startLook } from '@/components/ux/StartScreen';
 import { CameraSessionPanel } from '@/components/ux/CameraSessionPanel';
 import { PhotoPickSlots } from '@/components/ux/PhotoPickSlots';
 import { FramePicker } from '@/components/ux/FramePicker';
 import { SplitFrameEditor } from '@/components/ux/SplitFrameEditor';
 import { FramePreview } from '@/components/ui/FramePreview';
-import { OwnLook } from '@/components/ui/kiosk';
+import { Kiosk, OwnLook } from '@/components/ui/kiosk';
 import type { FrameTemplate, SlotAdjustment, SocialConsent, LivePhotoMedia, WelcomeLanguage } from '@/types/photobooth';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { framesFor } from '@/lib/booth/eventLook';
 import { useOwnerFrames } from '@/lib/booth/frameRepo';
 import { useOwnerFilters } from '@/lib/booth/filterRepo';
-import { useOwnerVouchers } from '@/lib/booth/voucherRepo';
+import { freshVoucher, useOwnerVouchers } from '@/lib/booth/voucherRepo';
 import { useOwnerSharing } from '@/lib/booth/sharingRepo';
 import { renderStrip } from '@/lib/compositor';
 import { frameAspect } from '@/lib/booth/printSize';
 import { DEFAULT_BOOTH_CONFIG } from '@/lib/booth/settings';
 import { photoboothAudio } from '@/lib/audio';
-import { isEmptied, type SavedSession } from '@/lib/sessions';
+import type { SavedSession } from '@/lib/sessionRecord';
+import { checkClock, timeNow } from '@/lib/clock';
 import { dayKey } from '@/lib/day';
+import { guestGalleryUrl } from '@/lib/routes';
 import { livePhotoRecorder } from '@/lib/livephoto';
 import { recordPrint } from '@/lib/booth/sessionNotes';
 import { printPicture, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
@@ -42,17 +43,18 @@ import { useCameraExposure } from '@/lib/booth/useCameraExposure';
 import { useBoothUpdate } from '@/lib/booth/useBoothUpdate';
 import { useLeftAlone, WAIT_SECONDS } from '@/lib/booth/useLeftAlone';
 import { boothPackages, needsPayment } from '@/lib/booth/pricing';
-import { freeSession, paidSession, printsNow, typedSession, type Purchase } from '@/lib/booth/purchase';
+import { freeSession, nextSession, paidSession, printsNow, typedSession, type Purchase } from '@/lib/booth/purchase';
 import { firstStep, shotsAllowed, stepAfter, stepBefore } from '@/lib/booth/flow';
-import { makeTransaction, type Customer } from '@/lib/booth/transaction';
-import { countVoucherUse, flushUnsent, logBypass, logTransaction } from '@/lib/booth/repo';
+import { makeTransaction, type Customer, type TxInput } from '@/lib/booth/transaction';
+import { countVoucherUse, flushUnsent, logBypass, logTransaction, noteSale, saveNotedSale } from '@/lib/booth/repo';
+import { repeat } from '@/lib/booth/repeat';
 import { readStaff, useOwnerStaff } from '@/lib/booth/staffRepo';
-import { kioskColors } from '@/lib/booth/kioskColors';
 import { CustomerForm } from '@/components/ux/CustomerForm';
 import { secondsLeft } from '@/lib/booth/sessionClock';
 import { fillSlotDefaults, takenShots, timeoutConsent } from '@/lib/booth/timeout';
 import { SessionClock } from '@/components/ux/SessionClock';
 import { makeBypassEntry } from '@/lib/booth/bypass';
+import { NoPhotos } from '@/components/ux/NoPhotos';
 import { BoothPairingScreen } from '@/components/ux/BoothPairingScreen';
 import { StaffCorner, StaffPinPad, StaffMenu } from '@/components/ux/StaffAccess';
 import { PayStaff } from '@/components/ux/StaffPrice';
@@ -68,21 +70,16 @@ type KioskStep =
   | 'PHOTO_PICK_SLOTS'
   | 'SPLIT_FRAME_EDITOR'
   | 'CONSENT_MODAL'
+  | 'NO_PHOTOS'
   | 'RESULT_QR';
 
-export default function BoothPage() {
-  const { pairing, booth, setPairing } = useBoothPairing();
-  if (pairing) return <PhotoboothKiosk key={pairing.boothId} pairing={pairing} booth={booth} />;
-  return <Kiosk colors={DEFAULT_BOOTH_CONFIG}>{pairing === null && <BoothPairingScreen onPaired={setPairing} />}</Kiosk>;
-}
+const HOUR_MS = 3_600_000;
 
-/** The whole screen of the booth's computer, in the Owner's colours. */
-function Kiosk({ colors, children }: { colors: Parameters<typeof kioskColors>[0]; children: React.ReactNode }) {
-  return (
-    <main className="kiosk relative h-screen w-screen overflow-hidden bg-stage text-stage-ink font-display select-none touch-manipulation" style={kioskColors(colors) as React.CSSProperties}>
-      {children}
-    </main>
-  );
+export default function BoothPage() {
+  const { pairing, booth, revoked, leave, setPairing } = useBoothPairing();
+  useEffect(() => repeat(HOUR_MS, checkClock), []);
+  if (pairing) return <PhotoboothKiosk key={pairing.boothId} pairing={pairing} booth={booth} onLeave={revoked ? leave : undefined} />;
+  return <Kiosk colors={DEFAULT_BOOTH_CONFIG}>{pairing === null && <BoothPairingScreen onPaired={setPairing} />}</Kiosk>;
 }
 
 /** A built-in frame, or one of the Owner's with its place and dates. */
@@ -91,7 +88,14 @@ const CLOCK_STEPS: KioskStep[] = ['CAMERA_SESSION', 'FRAME_PICK', 'PHOTO_PICK_SL
 /** Before the session clock starts. */
 const EARLY_STEPS: KioskStep[] = ['CUSTOMER_FORM', 'PACKAGE_PAYMENT'];
 
-function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: BoothDoc | null }) {
+interface PhotoboothKioskProps {
+  pairing: LocalPairing;
+  booth: BoothDoc | null;
+  /** Given once the dashboard has unpaired this booth. A guest who is busy can still finish. */
+  onLeave?: () => void;
+}
+
+function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   const [currentStep, setCurrentStep] = useState<KioskStep>('WELCOME');
   const [guestLanguage, setGuestLanguage] = useState<WelcomeLanguage>('en');
 
@@ -109,9 +113,12 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     if (currentStep === 'WELCOME') {
       setGuestLanguage(boothConfig.language);
       setChoice({});
-      void flushUnsent(pairing);
+      void saveNotedSale().then(() => flushUnsent(pairing));
     }
   }, [currentStep, boothConfig.language, pairing]);
+  useEffect(() => {
+    if (idle) onLeave?.();
+  }, [idle, onLeave]);
   const cameraExposure = useCameraExposure(pairing, booth, boothConfig);
   useBoothHealth(pairing, booth, boothConfig);
   const appUpdate = useBoothUpdate(currentStep, staff !== null);
@@ -191,7 +198,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
   // Consent & Output state
   const [processing, setProcessing] = useState<ProcessingStage | null>(null);
   const [currentSession, setCurrentSession] = useState<SavedSession | null>(null);
-  const [guestUrl, setGuestUrl] = useState<string>('');
+  const uploads = useUploads(pairing, boothConfig.retentionDays);
 
   // Active timers & sequence control
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -220,15 +227,15 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
 
   // One session clock from the first shot to the QR.
   const [sessionStartedAt, setSessionStartedAt] = useState<number | null>(null);
-  const [clockNow, setClockNow] = useState(() => Date.now());
+  const [clockNow, setClockNow] = useState(() => performance.now());
   const clockRunning = CLOCK_STEPS.includes(currentStep);
   useEffect(() => {
     if (currentStep === 'WELCOME') setSessionStartedAt(null);
-    else if (clockRunning) setSessionStartedAt((t) => t ?? Date.now());
+    else if (clockRunning) setSessionStartedAt((t) => t ?? performance.now());
   }, [currentStep, clockRunning]);
   useEffect(() => {
     if (!clockRunning) return;
-    const id = setInterval(() => setClockNow(Date.now()), 250);
+    const id = setInterval(() => setClockNow(performance.now()), 250);
     return () => clearInterval(id);
   }, [clockRunning]);
   const clockLeft = sessionStartedAt === null ? boothConfig.sessionSeconds : secondsLeft(sessionStartedAt, boothConfig.sessionSeconds, clockNow);
@@ -403,10 +410,13 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       }, Math.max(0, count * 1000 - DSLR_SHUTTER_LEAD_MS));
     });
 
-    const video = document.querySelector('video') as HTMLVideoElement | null;
-    if (video && video.srcObject) {
-      livePhotoRecorder.startRecording(video.srcObject as MediaStream);
-    }
+    const startClip = () => {
+      const video = document.querySelector('video') as HTMLVideoElement | null;
+      if (video && video.srcObject) {
+        livePhotoRecorder.startRecording(video.srcObject as MediaStream);
+      }
+    };
+    startClip();
 
     if (settingsNow.current.playAudioCues) {
       photoboothAudio.playCountdownBeep(false);
@@ -416,6 +426,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
       count -= 1;
       if (count > 0) {
         setCountdown(count);
+        // The first pose counts down while this screen's camera is still starting.
+        if (!livePhotoRecorder.recording) startClip();
         if (settingsNow.current.playAudioCues) {
           photoboothAudio.playCountdownBeep(false);
         }
@@ -590,11 +602,15 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     else afterDetails();
   };
 
-  /** A Bypass and a voucher are noted at once; the sale itself when the session is done. */
+  const saleOf = (bought: Purchase, picked: Pick<TxInput, 'frame' | 'consent'> = {}) =>
+    makeTransaction({ ...bought, ...picked, pairing, mode: boothConfig.mode, extraPrintPrice: boothConfig.extraPrintPrice, customer });
+
+  /** A Bypass and a voucher count at once. The sale is saved when the session is done, with what the guest picked. */
   const beginPaid = (bought: Purchase) => {
     const { payment, pkg, staffId } = bought;
     if (payment?.status === 'bypassed') void logBypass(makeBypassEntry(pairing, 'payment', payment.amount, { packageId: pkg.id, by: staffId }));
     if (payment?.voucherApplied) void countVoucherUse(pairing, payment.voucherApplied.code);
+    noteSale(saleOf(bought));
     beginSession(bought);
   };
 
@@ -620,35 +636,38 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     windowIds.forEach((id, i) => adjust([id], { photoIndex: order[i % order.length].index }));
   };
 
-  // Finalize Session, Render Strip with Filters & Stickers, Spool Print, Save Cloud
-  const guestLanguageRef = useRef(guestLanguage);
-  guestLanguageRef.current = guestLanguage;
-  const withGuestParams = (base: string, imageUrl?: string) => {
-    let url = base;
-    if (imageUrl) url = `${url}${url.includes('?') ? '&' : '?'}img=${encodeURIComponent(imageUrl)}`;
-    return `${url}${url.includes('?') ? '&' : '?'}lang=${guestLanguageRef.current}`;
+  /** The guest's link works at once, and shows the photos as they come online. With the strip's address it works without the database too. */
+  const guestLink = (sessionId: string) => {
+    const link = new URL(guestGalleryUrl(sessionId, uploads.newest.id === sessionId ? uploads.newest.strip : ''));
+    link.searchParams.set('lang', guestLanguage);
+    return link.toString();
   };
 
-  const queueUpload = async (session: SavedSession) => {
-    await putMedia(session.id, session);
-    const q = enqueue(parseQueue(localStorage.getItem(UPLOAD_QUEUE_KEY)), session.id, Date.now());
-    localStorage.setItem(UPLOAD_QUEUE_KEY, JSON.stringify(q));
-  };
-
+  // Draw the strip with its filters and stickers, print it, and hand the photos on to be uploaded.
   const handleFinalizeSession = async (consent: SocialConsent) => {
     setCurrentStep('RESULT_QR');
-    setGuestUrl('');
     setProcessing('compose');
 
     try {
-      const validPhotos = capturedPhotos.map((p) => p || '');
-      const compositeUrl = await renderStrip(validPhotos, selectedTemplate, fillSlotDefaults(windowIds, capturedPhotos, slotAdjustments), footer, ownerFilters);
+      // One sale per purchase; later sessions of a bundle are free.
+      if (!purchase.recorded) {
+        void logTransaction(saleOf(purchase, { frame: { id: selectedTemplate.id, name: selectedTemplate.name }, consent: consent.granted }));
+      }
 
-      const sessionId = 'session_' + crypto.randomUUID().replace(/-/g, '');
+      const validPhotos = capturedPhotos.map((p) => p || '');
+      const draw = () => renderStrip(validPhotos, selectedTemplate, fillSlotDefaults(windowIds, capturedPhotos, slotAdjustments), footer, ownerFilters);
+      // Without a strip the guest still gets the photos, and staff help with the print.
+      const compositeUrl = await draw().catch(draw).catch((err) => {
+        console.error('Strip not drawn:', err);
+        return '';
+      });
+
+      const { sessionId } = purchase;
       const prints = printsNow(purchase);
+      const createdAt = timeNow();
       const session: SavedSession = {
         id: sessionId,
-        createdAt: Date.now(),
+        createdAt,
         eventId: boothConfig.activeEventId || 'quickpic',
         boothId: boothId,
         ...(booth?.name ? { boothName: booth.name } : {}),
@@ -665,20 +684,17 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         selectedTemplateId: selectedTemplate.id,
         payment: purchase.payment ?? { method: 'cash_bypass', amount: 0, transactionId: 'DIRECT_' + sessionId, status: 'settled' },
         consent,
-        expiresAt: Date.now() + boothConfig.retentionDays * 24 * 60 * 60 * 1000,
+        expiresAt: expiresAt(createdAt, boothConfig.retentionDays),
         printStatus: prints ? 'queued' : 'not_requested',
         prints,
+        synced: false,
       };
 
-      // Print first: a guest who paid gets the strip even if the upload is slow.
       if (prints) {
         setProcessing('print');
-        const printed = await printPicture({
-          daemonUrl: boothConfig.daemonUrl,
-          printer: boothConfig.printerName,
-          image: compositeUrl,
-          copies: prints,
-        });
+        const printed = compositeUrl
+          ? await printPicture({ daemonUrl: boothConfig.daemonUrl, printer: boothConfig.printerName, image: compositeUrl, copies: prints })
+          : { ok: false as const, reason: 'image' };
         if (!printed.ok) {
           console.warn('Print failed:', printed.reason);
           session.printStatus = 'failed';
@@ -686,90 +702,21 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         recordPrint(sessionId, printed.ok, prints);
       }
 
+      setPurchase({ ...purchase, recorded: true });
       setCurrentSession(session);
-      currentSessionIdRef.current = session.id;
-
-      // One sale per purchase; later sessions of a bundle are free.
-      if (!purchase.recorded) {
-        setPurchase({ ...purchase, recorded: true });
-        void logTransaction(
-          makeTransaction({
-            ...purchase,
-            pairing,
-            sessionId,
-            mode: boothConfig.mode,
-            frame: { id: selectedTemplate.id, name: selectedTemplate.name },
-            extraPrintPrice: boothConfig.extraPrintPrice,
-            customer,
-            consent: consent.granted,
-          })
-        );
-      }
-
-      setProcessing('upload');
-      const up = await uploadSession({ ...session, assets: [] }, boothId, boothConfig.retentionDays);
-      if (up.stripUrl) setGuestUrl(withGuestParams(up.guestUrl, up.stripUrl));
-      // Anything left (offline, a failed shot, the GIF) retries in the background.
-      if (!up.complete) await queueUpload(up.session);
-
+      void uploads.add(session);
       if (operatorSettings.playAudioCues) {
         photoboothAudio.playSuccessChime();
       }
     } catch (err) {
       console.error('Finalize session error:', err);
-      // Without a picture there is nothing to show.
-      if (!currentSessionIdRef.current) handleResetKiosk();
+      handleResetKiosk();
     } finally {
       setProcessing(null);
     }
   };
 
   useDeletedSessions(currentStep === 'WELCOME' || (currentStep === 'RESULT_QR' && !processing));
-
-  // Retry queued uploads every 15 s and as soon as the network returns.
-  const currentSessionIdRef = useRef<string | null>(null);
-  const retentionRef = useRef(boothConfig.retentionDays);
-  retentionRef.current = boothConfig.retentionDays;
-  const retryingRef = useRef(false);
-  useEffect(() => {
-    const read = () => parseQueue(localStorage.getItem(UPLOAD_QUEUE_KEY));
-    const write = (q: QueuedUpload[]) => localStorage.setItem(UPLOAD_QUEUE_KEY, JSON.stringify(q));
-    const retry = async () => {
-      if (retryingRef.current || !navigator.onLine) return;
-      retryingRef.current = true;
-      try {
-        for (const item of dueUploads(read(), Date.now())) {
-          if (await forgetIfDeleted(item.sessionId)) continue;
-          const session = await getMedia<SavedSession>(item.sessionId);
-          if (!session) {
-            write(markDone(read(), item.sessionId));
-            continue;
-          }
-          const up = await uploadSession(session, session.boothId, retentionRef.current).catch(() => null);
-          if (isEmptied(item.sessionId)) continue;
-          if (up?.stripUrl && currentSessionIdRef.current === item.sessionId) {
-            setGuestUrl(withGuestParams(up.guestUrl, up.stripUrl));
-          }
-          if (up?.complete) {
-            write(markDone(read(), item.sessionId));
-            await deleteMedia(item.sessionId);
-          } else {
-            if (up) await putMedia(item.sessionId, up.session);
-            write(markFailed(read(), item.sessionId, Date.now()));
-          }
-        }
-      } finally {
-        retryingRef.current = false;
-      }
-    };
-    void retry();
-    const t = setInterval(retry, 15_000);
-    window.addEventListener('online', retry);
-    return () => {
-      clearInterval(t);
-      window.removeEventListener('online', retry);
-    };
-  }, []);
 
   // Clock ran out: finish with whatever the guest has, defaults for the rest.
   const expiredRef = useRef(false);
@@ -782,9 +729,11 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     expiredRef.current = true;
     clearAllActiveTimers();
     setIsCapturing(false);
+    if (capturedPhotosRef.current.some(Boolean)) return void handleFinalizeSession(timeoutConsent());
     // Someone tapped Start and left. Nothing was paid, so there is nothing to print or keep.
-    if (!purchase.payment && !capturedPhotosRef.current.some(Boolean)) return handleResetKiosk();
-    void handleFinalizeSession(timeoutConsent());
+    if (!purchase.payment) return handleResetKiosk();
+    if (!purchase.recorded) void logTransaction(saleOf(purchase));
+    setCurrentStep('NO_PHOTOS');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clockRunning, clockLeft]);
 
@@ -799,15 +748,14 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
     setIsCapturing(false);
     setCountdown(null);
     setCurrentSession(null);
-    currentSessionIdRef.current = null;
-    setGuestUrl('');
     setCustomer(null);
     setSlotAdjustments({});
   };
 
   const beforePayment = () => (boothConfig.customerForm ? setCurrentStep('CUSTOMER_FORM') : handleResetKiosk());
+  const moreSessions = currentSession !== null && purchase.sessionsLeft > 0;
   // A guest who walked away, or staff who left their screen open.
-  const leavingIn = useLeftAlone(staff !== null || EARLY_STEPS.includes(currentStep), () => (staff ? setStaff(null) : handleResetKiosk()));
+  const leavingIn = useLeftAlone(staff !== null || EARLY_STEPS.includes(currentStep) || currentStep === 'NO_PHOTOS' || moreSessions, () => (staff ? setStaff(null) : handleResetKiosk()));
   const isAfterCamera = (step: 'FRAME_PICK' | 'PHOTO_PICK_SLOTS') => stepBefore(boothConfig.flow, step) === 'CAMERA_SESSION';
 
   // Per screen background and title set from the dashboard.
@@ -876,6 +824,7 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
             outletId={pairing.outletId}
             location={booth ? booth.location ?? '' : undefined}
             vouchers={ownerVouchers}
+            freshVoucher={(code) => freshVoucher(pairing, code)}
             onBack={beforePayment}
             onPaymentSuccess={(pkg, payment, extraPrints, staffId) => beginPaid(paidSession(pkg, payment, extraPrints, boothConfig.extraPrintPrice, staffId))}
           />
@@ -961,6 +910,8 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
           <ConsentModal language={guestLanguage} onConfirmConsent={handleFinalizeSession} body={ownerSharing?.consentText} prints={printsNow(purchase) > 0} strip={strip} />
         )}
 
+        {currentStep === 'NO_PHOTOS' && <NoPhotos language={guestLanguage} onDone={handleResetKiosk} />}
+
         {currentStep === 'RESULT_QR' && processing && (
           <ProcessingScreen stage={processing} language={guestLanguage} prints={printsNow(purchase) > 0} aspect={frameAspect(selectedTemplate)} strip={strip} />
         )}
@@ -968,15 +919,16 @@ function PhotoboothKiosk({ pairing, booth }: { pairing: LocalPairing; booth: Boo
         {currentSession && !processing && (
           <ResultModal
             session={currentSession}
-            guestUrl={guestUrl}
+            guestUrl={guestLink(currentSession.id)}
+            stuck={uploads.newest.stuck && !uploads.newest.strip}
             language={guestLanguage}
-            more={purchase.sessionsLeft > 0}
+            more={moreSessions}
             onReset={() => {
               handleResetKiosk();
               // The rest of a bundle: straight to the next session, no new payment.
-              if (purchase.sessionsLeft > 0) {
+              if (moreSessions) {
                 setSessionStartedAt(null);
-                beginSession({ ...purchase, sessionsLeft: purchase.sessionsLeft - 1 });
+                beginSession(nextSession(purchase));
               }
             }}
           />

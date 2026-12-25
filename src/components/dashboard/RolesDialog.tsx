@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Lock, Plus } from 'lucide-react';
+import { timeNow } from '@/lib/clock';
 import { NAV } from '@/lib/dashboard/access';
 import { newRoleId, roleProblem, type Role } from '@/lib/dashboard/roles';
 import { saveRole } from '@/lib/dashboard/rolesRepo';
@@ -40,7 +41,7 @@ export function RolesDialog({ team, data: { roles, users }, onClose }: { team: L
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = draft.name.trim();
-    const createdAt = saved ? saved.createdAt : Date.now();
+    const createdAt = saved ? saved.createdAt : timeNow();
     // Left at its own name, Staff keeps following the dashboard's language.
     const role: Role = { id: draft.id, name: draft.id === STAFF && name === t('users.staff') ? '' : name, pages: draft.pages, createdAt };
     await act(async () => {

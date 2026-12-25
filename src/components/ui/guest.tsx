@@ -37,7 +37,8 @@ export function GuestLogo({ look, className }: { look?: Look | null; className: 
 
 const LOCALE: Record<WelcomeLanguage, string> = { en: 'en-GB', id: 'id-ID' };
 
-export const guestDate = (at: number, language: WelcomeLanguage) => new Date(at).toLocaleDateString(LOCALE[language], { day: 'numeric', month: 'long', year: 'numeric' });
+/** A day in words, empty for a record without a time. */
+export const guestDate = (at: number, language: WelcomeLanguage) => (at > 0 ? new Date(at).toLocaleDateString(LOCALE[language], { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 
 /** The Owner's logo, and where and when the photos were taken. */
 export function GuestHeader({ look, boothName, when }: { look?: Look | null; boothName?: string; when: string }) {

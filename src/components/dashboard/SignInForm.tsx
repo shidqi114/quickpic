@@ -1,16 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { createAccount, sendPasswordReset, signInWithEmail } from '@/lib/account';
+import { createAccount, sendPasswordReset, signInWithEmail, type Account } from '@/lib/account';
 import { FramePreview } from '@/components/ui/FramePreview';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
 import { authProblem } from '@/lib/problem';
 import { PAGES, type PageKey } from '@/lib/site/pages';
-import type { UserProfile } from '@/types/photobooth';
 import { ui } from './ui';
 
-export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => void }) {
+export function SignInForm({ onSignedIn }: { onSignedIn: (u: Account) => void }) {
   const { t, lang } = useDashT();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

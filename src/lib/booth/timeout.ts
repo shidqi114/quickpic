@@ -1,6 +1,7 @@
 // What a session gets when its clock runs out: every pick the guest
 // didn't make falls back to the first frame, shots in order, Original filter.
 import type { SlotAdjustment } from '../../types/photobooth.ts';
+import { timeNow } from '../clock.ts';
 
 type Shots = (string | null | undefined)[];
 
@@ -23,6 +24,6 @@ export function fillSlotDefaults(slotIds: string[], photos: Shots, current: Reco
 }
 
 /** No answer on the consent screen means no consent. */
-export function timeoutConsent(now = Date.now()) {
+export function timeoutConsent(now = timeNow()) {
   return { granted: false, timestamp: now };
 }

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { Layers, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useDash } from '@/components/dashboard/DashContext';
+import { useDash, useUnsaved } from '@/components/dashboard/DashContext';
 import { ExcelButton, type Column } from '@/components/dashboard/DataTable';
 import { Field, NumberField, SearchField, SelectField } from '@/components/dashboard/fields';
 import { useFeedback } from '@/components/dashboard/Feedback';
@@ -13,7 +13,7 @@ import { listFrames } from '@/lib/booth/frameRepo';
 import { rupiah } from '@/lib/booth/pricing';
 import { boothLocations } from '@/lib/booth/templates';
 import { createVoucher, deleteVoucher, listVouchers, saveVoucher } from '@/lib/booth/voucherRepo';
-import { makeCodes, normalizeCode, sameLocation, voucherStatus, type OwnerVoucher, type VoucherStatus, type VoucherType } from '@/lib/booth/vouchers';
+import { makeCodes, normalizeCode, sameLocation, typedCode, voucherStatus, type OwnerVoucher, type VoucherStatus, type VoucherType } from '@/lib/booth/vouchers';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { listBooths, outletNames } from '@/lib/dashboard/boothRepo';
 import { useLoad } from '@/lib/dashboard/useLoad';
@@ -202,6 +202,7 @@ function VoucherForm({ edit, many, taken, frames, places, oldPlace, onSave, onCl
 }) {
   const { t } = useDashT();
   const { ownerId } = useDash();
+  const { ask } = useFeedback();
   const [code, setCode] = useState('');
   const [prefix, setPrefix] = useState('');
   const [count, setCount] = useState(20);
@@ -220,14 +221,19 @@ function VoucherForm({ edit, many, taken, frames, places, oldPlace, onSave, onCl
         usageCount: 0,
       }
   );
+  const [start] = useState(draft);
   const set = (change: Partial<OwnerVoucher>) => setDraft((d) => ({ ...d, ...change }));
+  const dirty = code !== '' || prefix !== '' || JSON.stringify(draft) !== JSON.stringify(start);
+  useUnsaved(dirty);
+  const leave = async () => {
+    if (!dirty || (await ask({ text: t('common.unsaved'), action: t('common.leave') }))) onClose();
+  };
 
-  const clean = normalizeCode(code);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     const voucher = { ...draft, description: draft.description.trim() || discountText(draft, t) };
-    const codes = edit ? [edit.code] : many ? makeCodes(prefix, count, taken) : [clean];
+    const codes = edit ? [edit.code] : many ? makeCodes(prefix, count, taken) : [code];
     if (await onSave(codes.map((c) => ({ ...voucher, code: c })), !edit)) onClose();
     else setSaving(false);
   };
@@ -236,12 +242,12 @@ function VoucherForm({ edit, many, taken, frames, places, oldPlace, onSave, onCl
   const listed = draft.location && !places.some((l) => sameLocation(l, draft.location!)) ? [draft.location, ...places] : places;
 
   return (
-    <Dialog shape="wide" title={edit ? `${t('voucher.editTitle')} ${edit.code}` : t(many ? 'voucher.bulk' : 'voucher.add')} onClose={onClose}>
+    <Dialog shape="wide" title={edit ? `${t('voucher.editTitle')} ${edit.code}` : t(many ? 'voucher.bulk' : 'voucher.add')} onClose={() => void leave()}>
       <form onSubmit={(e) => void save(e)} className="grid gap-5">
         <div className={ui.fields}>
           {many ? (
             <>
-              <Field autoFocus label={t('voucher.prefix')} maxLength={12} value={prefix} onChange={(v) => setPrefix(v.toUpperCase())} />
+              <Field autoFocus label={t('voucher.prefix')} maxLength={12} value={prefix} onChange={(v) => setPrefix(typedCode(v))} />
               <NumberField label={t('voucher.howMany')} value={count} min={1} max={MAX_MANY} onChange={setCount} />
             </>
           ) : (
@@ -249,12 +255,11 @@ function VoucherForm({ edit, many, taken, frames, places, oldPlace, onSave, onCl
               <Field
                 autoFocus
                 required
-                pattern=".*\S.*"
                 maxLength={30}
                 label={t('voucher.code')}
                 value={code}
-                problem={taken.includes(clean) && t('voucher.taken', { code: clean })}
-                onChange={(v) => setCode(v.toUpperCase())}
+                problem={taken.includes(code) && t('voucher.taken', { code })}
+                onChange={(v) => setCode(typedCode(v))}
               />
             )
           )}
@@ -302,7 +307,7 @@ function VoucherForm({ edit, many, taken, frames, places, oldPlace, onSave, onCl
           <Field label={t('voucher.note')} maxLength={80} value={draft.description} placeholder={discountText(draft, t)} onChange={(description) => set({ description })} className="col-span-full" />
         </div>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={ui.second}>
+          <button type="button" onClick={() => void leave()} className={ui.second}>
             {t('common.cancel')}
           </button>
           <button type="submit" disabled={saving} className={ui.primary}>

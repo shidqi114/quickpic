@@ -4,11 +4,15 @@ import { useMemo, useState } from 'react';
 import { Loader2, Minus, Plus, Printer } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PushButton, Screen } from '@/components/ui/kiosk';
-import { getLocalSessions, type SavedSession } from '@/lib/sessions';
+import { timeNow } from '@/lib/clock';
+import { startOfDay } from '@/lib/day';
+import type { SavedSession } from '@/lib/sessionRecord';
+import { getLocalSessions } from '@/lib/sessions';
 import { guestGalleryUrl } from '@/lib/routes';
 import { printPicture } from '@/lib/hardware/daemon-client';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { rupiah } from '@/lib/booth/pricing';
+import { MAX_EXTRA_PRINTS } from '@/lib/booth/purchase';
 import { hasPhotos } from '@/lib/booth/sessionAssets';
 import { logBypass, logTransaction, type LocalPairing } from '@/lib/booth/repo';
 import { failedPrints, latePrices, printFailureText, recordLatePrice, recordPrint } from '@/lib/booth/sessionNotes';
@@ -18,16 +22,11 @@ import { makeLatePrice, makeReprint } from '@/lib/booth/transaction';
 import { StaffPinPad } from './StaffAccess';
 import { StaffPrice } from './StaffPrice';
 
-const MAX_REPRINTS = 10;
-
-const startOfToday = () => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
+/** After midnight the evening's sessions are still there. */
+const EVENING_MS = 12 * 3_600_000;
 
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const galleryUrl = (s: SavedSession) => s.guestDownloadUrl || guestGalleryUrl(s.id, s.compositeUrl);
+const galleryUrl = (s: SavedSession) => s.guestDownloadUrl || guestGalleryUrl(s.id);
 /** An event session. A Bypass is not free: its payment was skipped. */
 const wasFree = ({ payment }: SavedSession) => payment.method === 'cash_bypass' && payment.status === 'settled';
 
@@ -55,7 +54,7 @@ function Code({ value }: { value: string }) {
 /** Today's sessions on this booth, with the guest QR, Reprints and prices typed later. */
 export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: StaffSessionsProps) {
   const sessions = useMemo(() => {
-    const from = startOfToday();
+    const from = Math.min(startOfDay(), timeNow() - EVENING_MS);
     return Object.values(getLocalSessions())
       .filter(hasPhotos)
       .filter((s) => s.createdAt >= from)
@@ -153,7 +152,7 @@ export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: S
                 <Minus className="w-7 h-7" />
               </button>
               <span className="poster w-12 text-center text-[2.25rem] tabular-nums">{prints}</span>
-              <button type="button" aria-label="One more" disabled={prints >= MAX_REPRINTS} onClick={() => setPrints(prints + 1)} className={round}>
+              <button type="button" aria-label="One more" disabled={prints >= MAX_EXTRA_PRINTS} onClick={() => setPrints(prints + 1)} className={round}>
                 <Plus className="w-7 h-7" />
               </button>
             </div>

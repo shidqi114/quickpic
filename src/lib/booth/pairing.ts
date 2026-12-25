@@ -1,8 +1,10 @@
 /** Pure pairing helpers. No Firebase or `@/` imports: unit tests load this file directly. */
 
-import type { BoothHealth } from './health.ts';
-import type { CameraExposure } from '../hardware/exposure.ts';
-import type { FieldMap } from './settings.ts';
+import { isMap, textIn, timeIn, type RawDoc } from '../clean.ts';
+import { timeNow } from '../clock.ts';
+import { parseExposure, type CameraExposure } from '../hardware/exposure.ts';
+import { toHealth, type BoothHealth } from './health.ts';
+import { toFields, type FieldMap } from './settings.ts';
 
 export const PAIRING_TTL_MS = 15 * 60 * 1000;
 const ID_ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -33,7 +35,7 @@ export interface PairingCodeDoc {
   expiresAt: number;
 }
 
-export function isCodeExpired(code: Pick<PairingCodeDoc, 'expiresAt'>, now = Date.now()): boolean {
+export function isCodeExpired(code: Pick<PairingCodeDoc, 'expiresAt'>, now = timeNow()): boolean {
   return now >= code.expiresAt;
 }
 
@@ -52,6 +54,26 @@ export interface BoothDoc {
   camera?: CameraExposure & { at: number };
   /** Printer and waiting uploads, reported by the booth. */
   health?: BoothHealth;
+}
+
+/** A booth's record as anyone may have written it. */
+export function toBooth(raw: RawDoc): BoothDoc & { id: string } {
+  const at = (key: 'pairedAt' | 'unpairedAt' | 'lastSeenAt') => (timeIn(raw[key]) ? { [key]: timeIn(raw[key]) } : {});
+  const health = toHealth(raw.health);
+  return {
+    id: raw.id,
+    ownerId: textIn(raw.ownerId),
+    outletId: textIn(raw.outletId),
+    name: textIn(raw.name).trim() || 'Photobox',
+    location: textIn(raw.location),
+    createdAt: timeIn(raw.createdAt),
+    fields: toFields(raw.fields),
+    ...at('pairedAt'),
+    ...at('unpairedAt'),
+    ...at('lastSeenAt'),
+    ...(isMap(raw.camera) ? { camera: { ...parseExposure(raw.camera), at: timeIn(raw.camera.at) } } : {}),
+    ...(health ? { health } : {}),
+  };
 }
 
 export interface LocalPairing {

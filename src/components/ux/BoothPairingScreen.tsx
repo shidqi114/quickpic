@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { HoldButton } from '@/components/ui/kiosk';
+import { electron } from '@/lib/booth/electron';
 import { redeemCode, type LocalPairing, type RedeemError } from '@/lib/booth/repo';
 import { useDigitKeys } from '@/lib/booth/useDigitKeys';
 import { problemOf } from '@/lib/problem';
@@ -14,6 +16,8 @@ const ERRORS: Record<RedeemError, string> = {
 };
 
 export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) => void }) {
+  // The desktop app locks the screen, and before pairing there is no staff PIN to leave it with.
+  const app = electron();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -65,6 +69,7 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
       </p>
 
       <KeyPad onPress={press} />
+      {app && <HoldButton onHeld={() => void app.quitApp()}>Hold to exit</HoldButton>}
     </section>
   );
 }

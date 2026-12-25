@@ -38,6 +38,10 @@ input:focus { outline: 0.3rem solid rgb(255 255 255 / 0.4); }
 button { border-radius: 1.25rem; box-shadow: 0 0.4rem 0 #afc0f4; cursor: pointer; }
 button:active { translate: 0 0.3rem; box-shadow: 0 0.1rem 0 #afc0f4; }
 button:disabled { opacity: 0.5; }
+#exit { position: fixed; left: 2rem; bottom: 2rem; width: auto; height: 3.75rem; padding: 0 1.5rem; overflow: hidden; border: 0.15rem solid; border-radius: 1rem; background: none; box-shadow: none; color: #fff; font-size: 1.3rem; touch-action: none; user-select: none; }
+#exit:active { translate: none; }
+#exit::before { content: ""; position: absolute; inset: 0; background: rgb(255 255 255 / 0.3); scale: 0 1; transform-origin: left; }
+#exit.held::before { scale: 1 1; transition: scale 3s linear; }
 </style>
 </head>
 <body>
@@ -47,6 +51,7 @@ button:disabled { opacity: 0.5; }
   <label>Website address<input value="${escapeHtml(url)}" autocomplete="off" spellcheck="false" required></label>
   <button>Connect</button>
 </form>
+<button id="exit" type="button">Hold to exit</button>
 <script>
 const input = document.querySelector('input'), button = document.querySelector('button'), problem = document.querySelector('p');
 document.querySelector('form').addEventListener('submit', async (e) => {
@@ -56,6 +61,19 @@ document.querySelector('form').addEventListener('submit', async (e) => {
   button.disabled = false;
   problem.textContent = 'Use an address that starts with https://';
 });
+// Before a staff PIN is known, holding the button is the only way out of the locked screen, for example to set up the Wi-Fi.
+const exit = document.querySelector('#exit');
+let held;
+exit.addEventListener('pointerdown', () => {
+  exit.classList.add('held');
+  held = setTimeout(() => window.electronAPI?.quitApp?.(), 3000);
+});
+for (const end of ['pointerup', 'pointerleave', 'pointercancel'])
+  exit.addEventListener(end, () => {
+    exit.classList.remove('held');
+    clearTimeout(held);
+  });
+exit.addEventListener('contextmenu', (e) => e.preventDefault());
 // A photobooth that lost its connection keeps trying, but not while someone types.
 ${problem ? "setInterval(() => input.value === input.defaultValue && window.electronAPI?.retryLoad?.(), 15000);" : ''}
 </script>

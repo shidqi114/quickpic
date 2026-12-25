@@ -5,7 +5,9 @@ const pathOf = (ownerId: string, id: string) => `roles/${roleDocId(ownerId, id)}
 
 export async function listRoles(ownerId: string): Promise<Role[]> {
   const docs = await ownerStore().list<DocData>('roles', [['ownerId', ownerId]]);
-  return withBuiltins(docs.map(toRole).filter((r): r is Role => r !== null));
+  // Only the Owner's own team can save under this name.
+  const own = docs.filter((d) => d.id === roleDocId(ownerId, String(d.roleId)));
+  return withBuiltins(own.map(toRole).filter((r): r is Role => r !== null));
 }
 
 export async function saveRole(ownerId: string, { id, name, pages, createdAt }: Role) {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Loader2, Search, X } from 'lucide-react';
 import { isColor } from '@/lib/color';
 import { shrinkImage, uploadPicture, uploadProblem } from '@/lib/dashboard/imageUpload';
@@ -116,11 +116,16 @@ export function ImageField({ label, value, kind, onChange }: { label: string; va
   const { tell } = useFeedback();
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  /** The form may have changed while the picture was on its way. */
+  const latest = useRef(onChange);
+  useEffect(() => {
+    latest.current = onChange;
+  });
 
   const pick = async (f: File) => {
     setBusy(true);
     try {
-      onChange(await uploadPicture(await (kind === 'logo' ? shrinkImage(f, 512, 'image/png') : shrinkImage(f, 1920, 'image/jpeg')), 'brand'));
+      latest.current(await uploadPicture(await (kind === 'logo' ? shrinkImage(f, 512, 'image/png') : shrinkImage(f, 1920, 'image/jpeg')), 'brand'));
     } catch (err) {
       tell(t(uploadProblem(err)), true);
     }

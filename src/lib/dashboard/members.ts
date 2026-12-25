@@ -3,12 +3,16 @@
 /** 'admin', 'staff', or the id of a role the owner made (starts with r_). */
 export type MemberRole = string;
 
-/** An invite waits under the invited email until that person creates an account. */
+/** An invite waits until the person with that email signs in and answers it. */
 export interface Invite {
+  /** The name of its record, once there is one. */
+  id?: string;
   email: string;
   ownerId: string;
   role: MemberRole;
   createdAt: number;
+  /** The email of whoever sent it. Older ones have none. */
+  by?: string;
 }
 
 export interface Member {
@@ -27,7 +31,14 @@ const isRole = (r: unknown): r is MemberRole => r === 'admin' || r === 'staff' |
 export function toInvite(raw: Record<string, unknown>): Invite | null {
   const email = typeof raw.email === 'string' ? normalizeEmail(raw.email) : '';
   if (!email || typeof raw.ownerId !== 'string' || !isRole(raw.role)) return null;
-  return { email, ownerId: raw.ownerId, role: raw.role, createdAt: Number(raw.createdAt) || 0 };
+  return {
+    email,
+    ownerId: raw.ownerId,
+    role: raw.role,
+    createdAt: Number(raw.createdAt) || 0,
+    ...(typeof raw.id === 'string' ? { id: raw.id } : {}),
+    ...(typeof raw.by === 'string' && raw.by ? { by: raw.by } : {}),
+  };
 }
 
 /** Removed members keep their owner id with role "removed", so they can't fall back to owning an account. */

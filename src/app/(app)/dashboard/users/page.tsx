@@ -16,7 +16,7 @@ import { dashboardHref } from '@/lib/routes';
 
 export default function UsersPage() {
   const { t } = useDashT();
-  const { user, ownerId, manages } = useDash();
+  const { user, ownerId, manages, can } = useDash();
   const { ask, act } = useFeedback();
   const roleLabel = useRoleLabel();
   const team = useTeam();
@@ -78,15 +78,17 @@ export default function UsersPage() {
                             {t('staff.pin')}
                           </th>
                         )}
-                        <th scope="col" className={`${ui.th} hidden sm:table-cell`}>
-                          {t('staff.bypass')}
-                        </th>
+                        {manages && (
+                          <th scope="col" className={`${ui.th} hidden sm:table-cell`}>
+                            {t('staff.bypass')}
+                          </th>
+                        )}
                         <th />
                       </tr>
                     </thead>
                     <tbody>
                       {rows.map((u) => (
-                        <Row key={u.userId} user={u} manages={manages} onDelete={manages && !u.isOwner && u.uid !== user.uid ? () => void remove(u) : undefined} />
+                        <Row key={u.userId} user={u} manages={manages} history={SALES.some(can)} onDelete={manages && !u.isOwner && u.uid !== user.uid ? () => void remove(u) : undefined} />
                       ))}
                     </tbody>
                   </table>
@@ -100,8 +102,11 @@ export default function UsersPage() {
   );
 }
 
+/** Whoever opens one of these pages may read the sales that a User's history is made of. */
+const SALES = ['home', 'income', 'analytics', 'excel'] as const;
+
 /** One User. Nobody deletes the Owner or themselves, so those rows have no `onDelete`. */
-function Row({ user, manages, onDelete }: { user: TeamUser; manages: boolean; onDelete?: () => void }) {
+function Row({ user, manages, history, onDelete }: { user: TeamUser; manages: boolean; history: boolean; onDelete?: () => void }) {
   const { t } = useDashT();
   const [open, setOpen] = useState(false);
   const pin = user.pin ? (
@@ -124,12 +129,14 @@ function Row({ user, manages, onDelete }: { user: TeamUser; manages: boolean; on
         {manages && <div className="sm:hidden">{pin}</div>}
       </td>
       {manages && <td className={`${ui.td} hidden sm:table-cell`}>{pin ?? '—'}</td>}
-      <td className={`${ui.td} hidden sm:table-cell`}>{t(user.canBypass ? 'photobox.on' : 'photobox.off')}</td>
+      {manages && <td className={`${ui.td} hidden sm:table-cell`}>{t(user.canBypass ? 'photobox.on' : 'photobox.off')}</td>}
       <td className={ui.td}>
         <div className="flex justify-end">
-          <DashLink href={page('/history')} aria-label={`${t('users.history')} ${user.userId}`} title={t('users.history')} className={ui.icon}>
-            <History className="w-4 h-4" />
-          </DashLink>
+          {history && (
+            <DashLink href={page('/history')} aria-label={`${t('users.history')} ${user.userId}`} title={t('users.history')} className={ui.icon}>
+              <History className="w-4 h-4" />
+            </DashLink>
+          )}
           {manages && (
             <DashLink href={page()} aria-label={`${t('common.edit')} ${user.userId}`} title={t('common.edit')} className={ui.icon}>
               <Pencil className="w-4 h-4" />

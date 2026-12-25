@@ -17,14 +17,14 @@ export function useLeftAlone(watching: boolean, onLeft: () => void): number | nu
   });
   useEffect(() => {
     if (!watching) return;
-    let touched = Date.now();
+    let touched = performance.now();
     const look = () => {
       const now = secondsLeft(touched, WAIT_SECONDS);
       setLeft(now);
       if (now === 0) leave.current();
     };
     const touch = () => {
-      touched = Date.now();
+      touched = performance.now();
       look();
     };
     const id = setInterval(look, 1000);

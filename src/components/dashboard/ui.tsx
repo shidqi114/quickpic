@@ -81,6 +81,11 @@ export function Dialog({ title, onClose, children, shape = 'small', plain = fals
   const { t } = useDashT();
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  /** The backdrop counts as the window itself, and so does its scrollbar. Only the backdrop lies outside its edges. */
+  const beside = (e: React.MouseEvent) => {
+    const box = ref.current!.getBoundingClientRect();
+    return e.target === ref.current && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom);
+  };
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();
   });
@@ -94,7 +99,7 @@ export function Dialog({ title, onClose, children, shape = 'small', plain = fals
         onClose();
       }}
       onMouseDown={(e) => {
-        if (e.target === ref.current) onClose();
+        if (beside(e)) onClose();
       }}
       className={`${SHAPES[shape]} overflow-y-auto overscroll-contain bg-paper text-ink backdrop:bg-ink/40`}
     >

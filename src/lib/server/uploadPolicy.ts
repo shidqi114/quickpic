@@ -1,6 +1,7 @@
 /** What the upload and delete routes accept. Pure: the routes and the tests share it. */
-import { sessionFiles, sessionFolder } from '../booth/sessionAssets.ts';
+import { boundedExpiryTag, sessionFiles, sessionFolder, shotsTag } from '../booth/sessionAssets.ts';
 import { MAX_UNLIMITED } from '../booth/settings.ts';
+import type { NavKey } from '../dashboard/access.ts';
 
 export const MAX_IMAGE_CHARS = 14 * 1024 * 1024; // ~10 MB of image as base64
 export const MAX_VIDEO_CHARS = 60 * 1024 * 1024;
@@ -8,50 +9,77 @@ export const MAX_VIDEO_CHARS = 60 * 1024 * 1024;
 const IMAGE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 const VIDEO = /^data:video\/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+$/;
 const SEGMENT = /^[A-Za-z0-9_-]{1,80}$/;
-const TAG = /^[A-Za-z0-9_:-]{1,64}$/;
-
-export interface UploadRequest {
-  image: string;
-  video: boolean;
-  /** Under the caller's own folder. */
-  folder: string;
-  publicId?: string;
-  tags: string[];
-}
-
-export type UploadRefusal = 'image' | 'size' | 'folder' | 'publicId' | 'tags';
-
-/** `root` is where this caller may write, e.g. `quickpic/{ownerId}`. */
-export function checkUpload(body: Record<string, unknown>, root: string): UploadRequest | UploadRefusal {
-  const image = body.image;
-  const video = body.resourceType === 'video';
-  if (typeof image !== 'string' || !(video ? VIDEO : IMAGE).test(image)) return 'image';
-  if (image.length > (video ? MAX_VIDEO_CHARS : MAX_IMAGE_CHARS)) return 'size';
-
-  const sub = body.folder === undefined || body.folder === '' ? [] : typeof body.folder === 'string' ? body.folder.split('/') : null;
-  if (!sub || sub.length > 4 || !sub.every((s) => SEGMENT.test(s))) return 'folder';
-
-  const publicId = body.publicId;
-  if (publicId !== undefined && !(typeof publicId === 'string' && SEGMENT.test(publicId))) return 'publicId';
-
-  const tags = body.tags === undefined ? [] : body.tags;
-  if (!Array.isArray(tags) || tags.length > 10 || !tags.every((t) => typeof t === 'string' && TAG.test(t))) return 'tags';
-
-  return { image, video, folder: [root, ...sub].join('/'), publicId: publicId as string | undefined, tags: tags as string[] };
-}
-
-export const SHOTS_TAG = /^qp_shots_[A-Za-z0-9_]{6,64}$/;
-
-export function checkGif(body: Record<string, unknown>, root: string) {
-  const r = checkUpload({ image: 'data:image/png;base64,AA==', folder: body.folder, publicId: body.publicId, tags: body.tags }, root);
-  if (typeof r === 'string') return r;
-  if (typeof body.shotsTag !== 'string' || !SHOTS_TAG.test(body.shotsTag)) return 'tags' as const;
-  return { shotsTag: body.shotsTag, folder: r.folder, publicId: r.publicId, tags: r.tags };
-}
 
 export interface StoredFile {
   publicId: string;
   video: boolean;
+}
+
+/** A file to store, with its full name. Without one it gets a name of its own in `folder`. */
+export interface Upload {
+  image: string;
+  video: boolean;
+  folder: string;
+  name?: string;
+  tags: string[];
+  /** A person needs a Role that opens one of these. */
+  pages?: NavKey[];
+}
+
+export type UploadRefusal = 'image' | 'size' | 'folder' | 'publicId';
+
+function badFile(image: unknown, video: boolean): UploadRefusal | null {
+  if (typeof image !== 'string' || !(video ? VIDEO : IMAGE).test(image)) return 'image';
+  return image.length > (video ? MAX_VIDEO_CHARS : MAX_IMAGE_CHARS) ? 'size' : null;
+}
+
+/** The session's folder that a booth names, or null when it isn't one. */
+function sessionIn(folder: unknown): { id: string; sub: string } | null {
+  const parts = typeof folder === 'string' ? folder.split('/') : [];
+  return parts.length === 2 && parts.every((p) => SEGMENT.test(p)) ? { id: parts[1], sub: parts.join('/') } : null;
+}
+
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string') : []);
+const FILES = new Map(sessionFiles(MAX_UNLIMITED).map((f) => [f.name, f.video]));
+
+/** A booth stores the files of a session, each under its own name. The tags are ours: they decide when a file is deleted. */
+export function checkBoothUpload(body: Record<string, unknown>, ownerId: string, now = Date.now()): Upload | UploadRefusal {
+  const session = sessionIn(body.folder);
+  if (!session) return 'folder';
+  const name = body.publicId;
+  const video = typeof name === 'string' ? FILES.get(name) : undefined;
+  if (typeof name !== 'string' || video === undefined || name === 'gif') return 'publicId';
+  const bad = badFile(body.image, video);
+  if (bad) return bad;
+  const tags = [boundedExpiryTag(strings(body.tags), now), `qp_s_${session.id}`, ...(name.startsWith('shot-') ? [shotsTag(session.id)] : [])];
+  return { image: body.image as string, video, folder: `quickpic/${ownerId}/${session.sub}`, name, tags };
+}
+
+/** The GIF of a session, made from the shots that are already stored. */
+export function checkGif(body: Record<string, unknown>, ownerId: string, now = Date.now()): (Pick<Upload, 'folder' | 'name' | 'tags'> & { shotsTag: string }) | UploadRefusal {
+  const session = sessionIn(body.folder);
+  if (!session) return 'folder';
+  return {
+    shotsTag: shotsTag(session.id),
+    folder: `quickpic/${ownerId}/${session.sub}`,
+    name: 'gif',
+    tags: [boundedExpiryTag(strings(body.tags), now), `qp_s_${session.id}`],
+  };
+}
+
+/** The dashboard stores the Owner's frames, logos and backgrounds. */
+export function checkBrandUpload(body: Record<string, unknown>, ownerId: string): Upload | UploadRefusal {
+  const frame = body.folder === 'quickpic_frames';
+  if (!frame && body.folder) return 'folder';
+  const bad = badFile(body.image, false);
+  if (bad) return bad;
+  return {
+    image: body.image as string,
+    video: false,
+    folder: `quickpic_brand/${ownerId}${frame ? '/quickpic_frames' : ''}`,
+    tags: [frame ? 'frame' : 'brand'],
+    pages: frame ? ['frames'] : ['photobox', 'sharing'],
+  };
 }
 
 /** The files of one session of this Owner, each by its exact name. Nothing in the request can point outside the Owner's folder. */

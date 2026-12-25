@@ -3,6 +3,8 @@
  * The money pages read these.
  * Pure module: unit tests import it directly.
  */
+import { countIn, isMap, textIn, timeIn, type RawDoc } from '../clean.ts';
+import { timeNow } from '../clock.ts';
 
 /** 'cash' is a price that a User typed and took themselves. */
 export type TxMethod = 'qris' | 'cash' | 'voucher' | 'bypass' | 'event';
@@ -41,6 +43,34 @@ export interface Transaction {
   consent?: boolean;
 }
 
+const METHODS: TxMethod[] = ['qris', 'cash', 'voucher', 'bypass', 'event'];
+const MORE = ['voucherCode', 'frameId', 'frameName', 'packageId', 'staffId'] as const;
+
+/** A sale's record as anyone may have written it. */
+export function toTransaction(raw: RawDoc): Transaction & { id: string } {
+  const { customer, corrected } = raw;
+  return {
+    id: raw.id,
+    boothId: textIn(raw.boothId),
+    ownerId: textIn(raw.ownerId),
+    outletId: textIn(raw.outletId),
+    sessionId: textIn(raw.sessionId),
+    at: timeIn(raw.at),
+    method: METHODS.find((m) => m === raw.method) ?? 'qris',
+    amount: countIn(raw.amount),
+    discount: countIn(raw.discount),
+    sessions: typeof raw.sessions === 'number' ? countIn(raw.sessions) : 1,
+    prints: countIn(raw.prints),
+    extraPrints: countIn(raw.extraPrints),
+    extraAmount: countIn(raw.extraAmount),
+    ...Object.fromEntries(MORE.flatMap((key) => (textIn(raw[key]) ? [[key, textIn(raw[key])]] : []))),
+    ...(raw.late === true ? { late: true } : {}),
+    ...(typeof raw.consent === 'boolean' ? { consent: raw.consent } : {}),
+    ...(isMap(corrected) ? { corrected: { from: countIn(corrected.from), by: textIn(corrected.by), at: timeIn(corrected.at) } } : {}),
+    ...(isMap(customer) ? { customer: { whatsapp: textIn(customer.whatsapp), ...(textIn(customer.name) ? { name: textIn(customer.name) } : {}) } } : {}),
+  };
+}
+
 export interface TxInput {
   pairing: { boothId: string; ownerId: string; outletId: string };
   sessionId: string;
@@ -75,7 +105,7 @@ export function makeTransaction(i: TxInput): Transaction {
     ownerId: i.pairing.ownerId,
     outletId: i.pairing.outletId,
     sessionId: i.sessionId,
-    at: i.at ?? Date.now(),
+    at: i.at ?? timeNow(),
     method,
     amount,
     discount: method === 'event' ? 0 : gross - amount,
@@ -103,7 +133,7 @@ interface LaterSale {
   at?: number;
 }
 
-const later = ({ boothId, ownerId, outletId }: TxInput['pairing'], { sessionId, prints, amount, at = Date.now() }: LaterSale) => ({ boothId, ownerId, outletId, sessionId, at, amount, discount: 0, prints });
+const later = ({ boothId, ownerId, outletId }: TxInput['pairing'], { sessionId, prints, amount, at = timeNow() }: LaterSale) => ({ boothId, ownerId, outletId, sessionId, at, amount, discount: 0, prints });
 
 /** Who took the cash. The booth's own PIN names nobody. */
 export interface Cash {
@@ -132,7 +162,7 @@ export const makeLatePrice = (pairing: TxInput['pairing'], sale: LaterSale, cash
 });
 
 /** Puts a typed price right. What the User typed first stays on the record. */
-export const correctPrice = (sale: Transaction, amount: number, by: string, at = Date.now()): Pick<Transaction, 'amount' | 'extraAmount' | 'corrected'> => ({
+export const correctPrice = (sale: Transaction, amount: number, by: string, at = timeNow()): Pick<Transaction, 'amount' | 'extraAmount' | 'corrected'> => ({
   amount,
   // All the money of a Reprint is for extra prints.
   extraAmount: sale.sessions ? sale.extraAmount : amount,
@@ -153,9 +183,12 @@ export function cleanWhatsapp(raw: string): string | null {
   return t.startsWith('+') ? `+${digits}` : digits;
 }
 
+/** Longer names don't fit a table, or the message that goes with a guest's photos. */
+export const MAX_NAME = 60;
+
 export function validateCustomer(name: string, whatsapp: string): { ok: true; customer: Customer } | { ok: false; error: 'whatsapp' } {
   const wa = cleanWhatsapp(whatsapp);
   if (!wa) return { ok: false, error: 'whatsapp' };
-  const n = name.trim();
+  const n = name.trim().slice(0, MAX_NAME);
   return { ok: true, customer: n ? { name: n, whatsapp: wa } : { whatsapp: wa } };
 }

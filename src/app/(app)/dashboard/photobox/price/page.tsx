@@ -11,7 +11,7 @@ import { mergeFrames } from '@/lib/booth/customFrames';
 import { listFrames } from '@/lib/booth/frameRepo';
 import { frameCategories } from '@/lib/booth/frames';
 import type { Prices } from '@/lib/booth/pricing';
-import { toConfig } from '@/lib/booth/settings';
+import { fillGaps, toConfig } from '@/lib/booth/settings';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { generalPrices, listBooths, saveGeneralPrices, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { useLoad } from '@/lib/dashboard/useLoad';
@@ -66,8 +66,9 @@ function PriceForm({ prices, booths, categories, onSaved }: Setup & { onSaved: (
     e.preventDefault();
     setSaving(true);
     await act(async () => {
+      const next = fillGaps(draft, prices);
       const followers = booths.filter(ticked).map((b) => b.id);
-      onSaved({ prices: draft, booths: await saveGeneralPrices(ownerId, draft, booths, followers) });
+      onSaved({ prices: next, booths: await saveGeneralPrices(ownerId, next, booths, followers) });
       reset();
     }, t('common.saved'));
     setSaving(false);

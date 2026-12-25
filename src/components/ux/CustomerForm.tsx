@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { PushButton, Screen } from '@/components/ui/kiosk';
-import { validateCustomer, type Customer } from '@/lib/booth/transaction';
+import { MAX_NAME, validateCustomer, type Customer } from '@/lib/booth/transaction';
 import type { WelcomeLanguage } from '@/types/photobooth';
 import { KeyPad, LetterKeys } from './KeyPad';
 
@@ -25,9 +25,10 @@ export function CustomerForm({ language, typed, onSubmit, onBack }: {
   const [wa, setNumber] = useState(typed?.whatsapp ?? '');
   const [bad, setBad] = useState(false);
   const setWa = (value: string) => {
-    setNumber(value);
+    setNumber(value.slice(0, 20));
     setBad(false);
   };
+  const typeName = (value: string) => setName(value.slice(0, MAX_NAME));
   const field = (id: typeof at, label: string, value: string, onChange: (v: string) => void) => (
     <label className="grid gap-3 text-[1.4rem] font-medium">
       {label}
@@ -68,11 +69,11 @@ export function CustomerForm({ language, typed, onSubmit, onBack }: {
                 {copy.waBad}
               </p>
             )}
-            {field('name', copy.name, name, setName)}
+            {field('name', copy.name, name, typeName)}
           </div>
           {/* A tap on a key must not take the cursor out of the field. */}
           <div className="grid justify-items-center" onPointerDown={(e) => e.preventDefault()}>
-            {at === 'wa' ? <KeyPad left="+" onPress={(k) => setWa(k === 'del' ? wa.slice(0, -1) : wa + k)} /> : <LetterKeys value={name} onChange={setName} caps="words" />}
+            {at === 'wa' ? <KeyPad left="+" onPress={(k) => setWa(k === 'del' ? wa.slice(0, -1) : wa + k)} /> : <LetterKeys value={name} onChange={typeName} caps="words" />}
           </div>
         </div>
       </Screen>

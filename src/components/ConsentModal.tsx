@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { PushButton, Screen } from '@/components/ui/kiosk';
 import { LetterKeys } from '@/components/ux/KeyPad';
+import { MAX_NAME } from '@/lib/booth/transaction';
+import { timeNow } from '@/lib/clock';
 import type { SocialConsent, WelcomeLanguage } from '@/types/photobooth';
 
 const COPY: Record<WelcomeLanguage, { title: string; body: string; handle: string; keep: string; share: string; note: string }> = {
@@ -40,7 +42,8 @@ export function ConsentModal({ language, onConfirmConsent, body, prints, strip }
   const copy = COPY[language];
   const [handle, setHandle] = useState('');
   const [typing, setTyping] = useState(false);
-  const answer = (granted: boolean) => onConfirmConsent({ granted, ...(granted ? { customerHandle: handle } : {}), timestamp: Date.now() });
+  const type = (value: string) => setHandle(value.slice(0, MAX_NAME));
+  const answer = (granted: boolean) => onConfirmConsent({ granted, ...(granted ? { customerHandle: handle } : {}), timestamp: timeNow() });
 
   return (
     <Screen pop title={copy.title}>
@@ -49,7 +52,7 @@ export function ConsentModal({ language, onConfirmConsent, body, prints, strip }
           {typing ? (
             // A tap on a key must not take the cursor out of the field.
             <div className="contents" onPointerDown={(e) => e.preventDefault()}>
-              <LetterKeys value={handle} onChange={setHandle} signs="@._" />
+              <LetterKeys value={handle} onChange={type} signs="@._" />
             </div>
           ) : (
             <div className="h-full -rotate-2 drop-shadow-[0_1rem_2rem_rgb(0_0_0/0.35)]">{strip}</div>
@@ -64,7 +67,7 @@ export function ConsentModal({ language, onConfirmConsent, body, prints, strip }
             inputMode="none"
             autoComplete="off"
             value={handle}
-            onChange={(e) => setHandle(e.target.value)}
+            onChange={(e) => type(e.target.value)}
             onFocus={() => setTyping(true)}
             onBlur={() => setTyping(false)}
             placeholder={copy.handle}

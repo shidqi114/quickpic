@@ -1,4 +1,6 @@
-import { ownerStore, stripUndefined } from '@/lib/cloud';
+import { ownerStore, storeOf, stripUndefined, type DocData } from '@/lib/cloud';
+import { within } from '@/lib/problem';
+import type { LocalPairing } from './pairing';
 import { isUntouchedStarter, toOwnerVoucher, voucherDocId, type OwnerVoucher } from './vouchers';
 import { ownerDocs } from './ownerDocs';
 
@@ -8,6 +10,12 @@ const pathOf = (ownerId: string, code: string) => `vouchers/${voucherDocId(owner
 
 /** Booth: the Owner's vouchers. */
 export const useOwnerVouchers = docs.useDocs;
+
+/** Booth: a voucher as it is now, for a code that another booth may just have used up. Null without an answer. */
+export async function freshVoucher({ ownerId, source }: LocalPairing, code: string): Promise<OwnerVoucher | null> {
+  const found = await within(4_000, storeOf(source).get<DocData>(pathOf(ownerId, code))).catch(() => null);
+  return found && toOwnerVoucher({ ...found, id: voucherDocId(ownerId, code) });
+}
 
 /** Saving a change merges, so a field that was taken off is written empty. */
 const EMPTY = { validFrom: '', maxUses: 0, frameId: '', outletId: '', location: '' };

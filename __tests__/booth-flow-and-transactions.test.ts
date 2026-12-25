@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { firstStep, flowOrder, shotsAllowed, stepAfter, stepBefore } from '../src/lib/booth/flow.ts';
 import { boothPackages, sessionsIn } from '../src/lib/booth/pricing.ts';
 import { cleanWhatsapp, correctPrice, makeLatePrice, makeReprint, makeTransaction, newTransactionId, validateCustomer } from '../src/lib/booth/transaction.ts';
-import { DEFAULT_BOOTH_CONFIG, setField, toConfig } from '../src/lib/booth/settings.ts';
+import { DEFAULT_BOOTH_CONFIG, MAX_PRICE, stampFields, toConfig } from '../src/lib/booth/settings.ts';
 
 test('photo first shoots, then picks a frame; frame first picks, then shoots', () => {
   assert.deepEqual(flowOrder('photo_first'), ['CAMERA_SESSION', 'FRAME_PICK', 'PHOTO_PICK_SLOTS']);
@@ -35,15 +35,11 @@ test('category pricing offers one package per priced category', () => {
 });
 
 test('new settings fields round-trip and bad values fall back', () => {
-  let f = setField({}, 'flow', 'frame_first');
-  f = setField(f, 'accentColor', '#ff0000');
-  f = setField(f, 'inkColor', 'red');
-  f = setField(f, 'categoryPrices', { Wedding: 50000.4, Bad: Number.NaN } as never);
-  const c = toConfig(f);
+  const c = toConfig(stampFields({ flow: 'frame_first', accentColor: '#ff0000', inkColor: 'red', categoryPrices: { Wedding: 50000.4, Bad: Number.NaN, Huge: 1e15 } }));
   assert.equal(c.flow, 'frame_first');
   assert.equal(c.accentColor, '#ff0000');
   assert.equal(c.inkColor, '');
-  assert.deepEqual(c.categoryPrices, { Wedding: 50000 });
+  assert.deepEqual(c.categoryPrices, { Wedding: 50000, Huge: MAX_PRICE });
   assert.equal(toConfig({}).flow, 'photo_first');
 });
 

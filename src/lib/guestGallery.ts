@@ -1,7 +1,9 @@
 // Slides and helpers for the guest's phone gallery (/g/[id]).
 // Pure module: unit tests import it directly.
 
+import { safeSegment } from './booth/sessionAssets.ts';
 import { extOf, type GallerySession } from './dashboard/gallery.ts';
+import { trustedImageUrl } from './safeUrl.ts';
 
 export interface Slide {
   url: string;
@@ -25,6 +27,13 @@ export function guestSlides(s: GallerySession): Slide[] {
     else add(l.videoUrl, 'video', `live-${i + 1}`, 'mp4');
   });
   return out;
+}
+
+/** The strip a guest's link carries. Only that session's own, in our storage `cloud`: anything else could be put under our address. */
+export function linkedStrip(raw: string | null, id: string, cloud: string): string {
+  const url = trustedImageUrl(raw);
+  const path = url ? new URL(url).pathname.split('/') : [];
+  return path[1] === cloud && path.at(-2) === safeSegment(id, '') && path.at(-1)?.split('.')[0] === 'strip' ? url : '';
 }
 
 export const isExpired = (s: { expiresAt?: number }, now: number) =>

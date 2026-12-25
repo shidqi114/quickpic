@@ -1,6 +1,6 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkVoucher, discountFor, isUntouchedStarter, makeCodes, normalizeCode, toOwnerVoucher, voucherDocId, voucherStatus } from '../src/lib/booth/vouchers.ts';
+import { checkVoucher, discountFor, isUntouchedStarter, makeCodes, normalizeCode, toOwnerVoucher, typedCode, voucherDocId, voucherStatus } from '../src/lib/booth/vouchers.ts';
 
 const base = { description: '', isActive: true, usageCount: 0, validUntil: '2026-12-31' };
 const list = [
@@ -63,6 +63,13 @@ describe('vouchers', () => {
     assert.deepEqual(v, { ownerId: 'o', code: 'SALE5', type: 'percentage', value: 7, description: '', validUntil: '', isActive: true, usageCount: 0 });
     assert.equal(voucherDocId('o', 'sale5'), 'o_SALE5');
     assert.equal(normalizeCode(' a b '), 'AB');
+    // Saved under another Owner's name.
+    assert.equal(toOwnerVoucher({ id: 'x_FREE', ownerId: 'o', code: 'FREE', type: 'free' }), null);
+  });
+
+  it('takes only letters, digits and hyphens in a code', () => {
+    assert.equal(typedCode(' summer/50%_ off-1 '), 'SUMMER50OFF-1');
+    assert.equal(typedCode('x'.repeat(99)).length, 40);
   });
 });
 

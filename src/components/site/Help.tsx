@@ -290,7 +290,7 @@ const QUESTIONS: Record<Lang, Topic[]> = {
         [
           'How do I close QuickPic?',
           <>
-            Tap the top-left corner of the start screen, type your PIN and press <b>Exit</b>.
+            Tap the top-left corner of the start screen, type your PIN and press <b>Exit</b>. Before it’s paired, hold <b>Hold to exit</b> on the first screen for three seconds.
           </>,
         ],
       ],
@@ -413,7 +413,7 @@ const QUESTIONS: Record<Lang, Topic[]> = {
         [
           'Bagaimana menutup QuickPic?',
           <>
-            Tekan pojok kiri atas layar awal, ketik PIN Anda, lalu tekan <b>Exit</b>.
+            Tekan pojok kiri atas layar awal, ketik PIN Anda, lalu tekan <b>Exit</b>. Sebelum dipasangkan, tahan <b>Hold to exit</b> di layar pertama selama tiga detik.
           </>,
         ],
       ],

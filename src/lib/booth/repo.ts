@@ -1,13 +1,14 @@
 // What a booth reads and writes: its pairing, its own record, and the sales it makes.
+import { checkClock, timeNow } from '@/lib/clock';
+import type { Raw } from '@/lib/clean';
 import { localStore, ownerStore, storeOf, type DocStore } from '@/lib/cloud';
 import { deviceFirebase } from '@/lib/cloud/device';
 import type { CameraExposure } from '@/lib/hardware/exposure';
-import { problemOf } from '@/lib/problem';
 import { newBypassId, type BypassEntry } from './bypass';
 import type { BoothHealth } from './health';
 import { createOutbox } from './outbox';
-import { isCodeExpired, isPairingCode, type BoothDoc, type LocalPairing, type PairingCodeDoc } from './pairing';
-import type { FieldMap } from './settings';
+import { isCodeExpired, isPairingCode, toBooth, type BoothDoc, type LocalPairing, type PairingCodeDoc } from './pairing';
+import { toFields, type FieldMap } from './settings';
 import { newTransactionId, type Transaction } from './transaction';
 import { voucherDocId } from './vouchers';
 
@@ -26,8 +27,17 @@ export function getLocalPairing(): LocalPairing | null {
 }
 
 export function setLocalPairing(p: LocalPairing | null) {
-  if (p) localStorage.setItem(PAIRING_KEY, JSON.stringify(p));
+  if (p) keep(PAIRING_KEY, p);
   else localStorage.removeItem(PAIRING_KEY);
+}
+
+/** With full storage the booth runs on, and the next start needs the cloud. */
+function keep(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.warn('Not kept on this computer:', key, err);
+  }
 }
 
 export type RedeemError = 'format' | 'notFound' | 'expired';
@@ -36,27 +46,18 @@ export type RedeemError = 'format' | 'notFound' | 'expired';
 export async function redeemCode(code: string): Promise<LocalPairing | RedeemError> {
   if (!isPairingCode(code)) return 'format';
   const s = ownerStore();
-  const found = await s.get<PairingCodeDoc>(`pairingCodes/${code}`);
+  const [found] = await Promise.all([s.get<PairingCodeDoc>(`pairingCodes/${code}`), checkClock()]);
   if (!found) return 'notFound';
   if (isCodeExpired(found)) {
     await s.remove(`pairingCodes/${code}`).catch(() => {});
     return 'expired';
   }
-  const pairedAt = Date.now();
+  const pairedAt = timeNow();
   const { boothId, ownerId, outletId } = found;
-  let bound = false;
   const uid = await deviceFirebase()?.ready;
-  if (uid) {
-    try {
-      await s.set(`devices/${uid}`, { boothId, ownerId, outletId, pairCode: code, pairedAt });
-      await s.set(`booths/${boothId}`, { deviceUid: uid, pairedAt }, { merge: true });
-      bound = true;
-    } catch (err) {
-      // Rules from before device binding refuse this: pair the old way.
-      if (problemOf(err) !== 'denied') throw err;
-    }
-  }
-  if (!bound) await s.set(`booths/${boothId}`, { pairedAt }, { merge: true });
+  // The demo has no devices to tell apart.
+  if (uid) await s.set(`devices/${uid}`, { boothId, ownerId, outletId, pairCode: code, pairedAt });
+  await s.set(`booths/${boothId}`, { ...(uid ? { deviceUid: uid } : {}), pairedAt }, { merge: true });
   await s.remove(`pairingCodes/${code}`).catch(() => {});
   const pairing: LocalPairing = { boothId, ownerId, outletId, pairedAt, source: s.kind };
   setLocalPairing(pairing);
@@ -64,17 +65,17 @@ export async function redeemCode(code: string): Promise<LocalPairing | RedeemErr
 }
 
 export function watchBooth(id: string, kind: DocStore['kind'], cb: (b: BoothDoc | null) => void, onDenied?: () => void) {
-  return storeOf(kind).watch<BoothDoc>(`booths/${id}`, cb, onDenied);
+  return storeOf(kind).watch<Raw>(`booths/${id}`, (raw) => cb(raw && toBooth({ ...raw, id })), onDenied);
 }
 
 /** Booth: marks itself online. The dashboard counts a booth as online for a few minutes after. */
 export async function touchBooth(id: string, kind: DocStore['kind']) {
-  await storeOf(kind).set(`booths/${id}`, { lastSeenAt: Date.now() }, { merge: true });
+  await storeOf(kind).set(`booths/${id}`, { lastSeenAt: timeNow() }, { merge: true });
 }
 
 /** Booth: tells the dashboard what its camera offers. */
 export async function reportCamera(id: string, kind: DocStore['kind'], camera: CameraExposure) {
-  await storeOf(kind).set(`booths/${id}`, { camera: { ...camera, at: Date.now() } }, { merge: true });
+  await storeOf(kind).set(`booths/${id}`, { camera: { ...camera, at: timeNow() } }, { merge: true });
 }
 
 /** Booth: tells the dashboard about its printer and waiting uploads. */
@@ -82,8 +83,9 @@ export async function reportHealth(id: string, kind: DocStore['kind'], health: B
   await storeOf(kind).set(`booths/${id}`, { health }, { merge: true });
 }
 
-export async function getBooth(id: string, kind: DocStore['kind']) {
-  return storeOf(kind).get<BoothDoc>(`booths/${id}`);
+export async function getBooth(id: string, kind: DocStore['kind']): Promise<BoothDoc | null> {
+  const raw = await storeOf(kind).get<Raw>(`booths/${id}`);
+  return raw && toBooth({ ...raw, id });
 }
 
 /** Writes changed settings fields. Firestore merges nested maps, so other fields are untouched. */
@@ -97,14 +99,14 @@ const fieldsKey = (id: string) => `quickpic_booth_fields_${id}`;
 
 export function readCachedFields(id: string): FieldMap {
   try {
-    return JSON.parse(localStorage.getItem(fieldsKey(id)) || '{}') as FieldMap;
+    return toFields(JSON.parse(localStorage.getItem(fieldsKey(id)) || '{}'));
   } catch {
     return {};
   }
 }
 
 export function replaceCachedFields(id: string, fields: FieldMap) {
-  localStorage.setItem(fieldsKey(id), JSON.stringify(fields));
+  keep(fieldsKey(id), fields);
 }
 
 let outbox: ReturnType<typeof createOutbox> | undefined;
@@ -114,7 +116,29 @@ const unsent = () => (outbox ??= createOutbox(localStore(), storeOf('firestore')
 export const logBypass = (entry: BypassEntry) => unsent().add(`bypassLog/${newBypassId(entry.at)}`, { ...entry });
 
 /** Booth: saves the sale of a session or a Reprint. */
-export const logTransaction = (tx: Transaction) => unsent().add(`transactions/${newTransactionId(tx)}`, { ...tx });
+export async function logTransaction(tx: Transaction) {
+  await unsent().add(`transactions/${newTransactionId(tx)}`, { ...tx });
+  if (notedSale()?.sessionId === tx.sessionId) localStorage.removeItem(NOTED_SALE);
+}
+
+const NOTED_SALE = 'quickpic_noted_sale';
+
+const notedSale = (): Transaction | null => {
+  try {
+    return JSON.parse(localStorage.getItem(NOTED_SALE) ?? 'null') as Transaction | null;
+  } catch {
+    return null;
+  }
+};
+
+/** Booth: notes a sale as it is paid, before the session has ended. */
+export const noteSale = (tx: Transaction) => keep(NOTED_SALE, tx);
+
+/** Booth: saves the sale of a session that never ended, because the power went, say. */
+export async function saveNotedSale() {
+  const tx = notedSale();
+  if (tx) await logTransaction(tx);
+}
 
 /** Booth: counts one use of a voucher. */
 export const countVoucherUse = ({ ownerId, boothId }: LocalPairing, code: string) =>

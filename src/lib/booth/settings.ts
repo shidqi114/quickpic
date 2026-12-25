@@ -3,6 +3,8 @@
  * when two copies meet, the newer value of each field wins.
  * Pure module: unit tests import it directly.
  */
+import { isMap, mapIn } from '../clean.ts';
+import { timeNow } from '../clock.ts';
 import { isColor } from '../color.ts';
 
 export interface BoothConfig {
@@ -138,6 +140,8 @@ export const MAX_PRICE = 10_000_000;
 export const MAX_SHOTS = 12;
 /** The most photos a session can have, with the flow set to unlimited. */
 export const MAX_UNLIMITED = 50;
+/** Longest that photos stay online, in days. */
+export const MAX_RETENTION_DAYS = 90;
 
 export interface Stamped {
   v: unknown;
@@ -145,30 +149,30 @@ export interface Stamped {
 }
 export type FieldMap = Partial<Record<string, Stamped>>;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** The settings on a booth's record. A field without a proper stamp is left out. */
+export const toFields = (raw: unknown): FieldMap => Object.fromEntries(Object.entries(mapIn(raw)).filter(([, s]) => isMap(s) && Number.isSafeInteger(s.at))) as FieldMap;
 
 export function mergeFields(a: FieldMap = {}, b: FieldMap = {}): FieldMap {
   const out: FieldMap = { ...a };
-  for (const [k, sb] of Object.entries(b)) {
-    if (!sb) continue;
-    const sa = out[k];
-    // A stamp far in the future would win every later edit.
-    if (sb.at > Date.now() + DAY_MS) continue;
-    if (!sa || sb.at > sa.at) out[k] = sb;
-  }
+  for (const [k, sb] of Object.entries(b)) if (sb && !(out[k] && out[k].at >= sb.at)) out[k] = sb;
   return out;
-}
-
-export function setField<K extends BoothField>(map: FieldMap, key: K, value: BoothConfig[K], at = Date.now()): FieldMap {
-  return { ...map, [key]: { v: value, at } };
 }
 
 /**
  * Plain values as stamped fields that win over what the booth has now, also when that was stamped
- * by a booth whose clock runs ahead.
+ * by a computer whose clock runs ahead.
  */
-export function stampFields(values: Partial<BoothConfig>, current: FieldMap = {}, now = Date.now()): FieldMap {
+export function stampFields(values: Partial<BoothConfig>, current: FieldMap = {}, now = timeNow()): FieldMap {
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, { v, at: Math.max(now, (current[k]?.at ?? 0) + 1) }]));
+}
+
+/** What a form saves. A number field that was emptied and then hidden holds NaN: the saved number stays. */
+export function fillGaps<T extends object>(typed: T, saved: Partial<T>): T {
+  const keep = (key: string, v: unknown) => {
+    const before = saved[key as keyof T];
+    return Number.isNaN(v) ? before ?? 0 : isMap(v) ? fillGaps(v, mapIn(before)) : v;
+  };
+  return Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, keep(k, v)])) as T;
 }
 
 /** Fields in `local` that are newer than in `remote`: the ones still to push. */
@@ -188,14 +192,10 @@ export function clampInt(n: unknown, min: number, max: number, fallback: number)
   return Math.min(max, Math.max(min, x));
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
 function cleanRecord(v: Record<string, unknown>, kind: 'number' | 'string') {
   const out: Record<string, number | string> = {};
   for (const [k, x] of Object.entries(v)) {
-    if (kind === 'number' && typeof x === 'number' && Number.isFinite(x)) out[k] = Math.max(0, Math.round(x));
+    if (kind === 'number' && typeof x === 'number' && Number.isFinite(x)) out[k] = clampInt(x, 0, MAX_PRICE, 0);
     if (kind === 'string' && typeof x === 'string') out[k] = x;
   }
   return out as Record<string, never>;
@@ -207,8 +207,8 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
     const s = map[key];
     if (!s) continue;
     const def = DEFAULT_BOOTH_CONFIG[key];
-    if (isRecord(def)) {
-      if (isRecord(s.v)) (c as unknown as Record<string, unknown>)[key] = cleanRecord(s.v, key === 'categoryPrices' ? 'number' : 'string');
+    if (isMap(def)) {
+      if (isMap(s.v)) (c as unknown as Record<string, unknown>)[key] = cleanRecord(s.v, key === 'categoryPrices' ? 'number' : 'string');
     } else if (Array.isArray(def)) {
       if (Array.isArray(s.v)) (c as unknown as Record<string, unknown>)[key] = s.v.filter((x) => typeof x === 'string');
     } else if (typeof s.v === typeof def) (c as unknown as Record<string, unknown>)[key] = s.v;
@@ -226,7 +226,7 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.extraPrintPrice = clampInt(c.extraPrintPrice, 0, MAX_PRICE, DEFAULT_BOOTH_CONFIG.extraPrintPrice);
   c.bundlePrints = clampInt(c.bundlePrints, 0, 10, 0);
   c.bundlePrice = clampInt(c.bundlePrice, 0, MAX_PRICE, 0);
-  c.retentionDays = clampInt(c.retentionDays, 1, 90, DEFAULT_BOOTH_CONFIG.retentionDays);
+  c.retentionDays = clampInt(c.retentionDays, 1, MAX_RETENTION_DAYS, DEFAULT_BOOTH_CONFIG.retentionDays);
   c.bundle2Price = clampInt(c.bundle2Price, 0, MAX_PRICE, 0);
   c.bundle3Price = clampInt(c.bundle3Price, 0, MAX_PRICE, 0);
   c.unlimitedMax = clampInt(c.unlimitedMax, 2, MAX_UNLIMITED, DEFAULT_BOOTH_CONFIG.unlimitedMax);

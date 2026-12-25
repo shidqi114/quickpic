@@ -20,7 +20,7 @@ interface Feedback {
   act: (work: () => Promise<unknown>, done?: string) => Promise<boolean>;
 }
 
-const NOT_SAVED: Record<Problem, DashKey> = { offline: 'common.offline', denied: 'common.denied', failed: 'common.notSaved' };
+const NOT_SAVED: Record<Problem, DashKey> = { offline: 'common.offline', denied: 'common.denied', gone: 'photobox.gone', failed: 'common.notSaved' };
 
 const Context = createContext<Feedback | null>(null);
 
@@ -40,6 +40,8 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   const tell = useCallback((text: string, bad = false) => setNote((n) => ({ text, bad, id: (n?.id ?? 0) + 1 })), []);
   const act = useCallback(
     async (work: () => Promise<unknown>, done?: string) => {
+      // What went wrong the last time no longer counts.
+      setNote(null);
       try {
         await work();
       } catch (err) {

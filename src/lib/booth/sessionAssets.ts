@@ -1,6 +1,7 @@
 // Which files a session uploads, where, how they are named and tagged, and when they expire.
 // Pure module: unit tests import it directly.
 import type { SessionAsset } from '../../types/photobooth.ts';
+import { MAX_RETENTION_DAYS, MAX_UNLIMITED } from './settings.ts';
 
 const DAY = 86_400_000;
 
@@ -31,6 +32,14 @@ export function expiryTag(createdAt: number, retentionDays: number): string {
   return `qp_exp_${ymd(expiresAt(createdAt, retentionDays))}`;
 }
 
+/** The expiry tag among a file's tags. Without one, or with one too far ahead, the last day that photos can stay. */
+export function boundedExpiryTag(tags: string[], now: number): string {
+  const last = expiryTag(now, MAX_RETENTION_DAYS);
+  const asked = tags.find((t) => /^qp_exp_\d{8}$/.test(t));
+  // Written year first, so the days compare as text.
+  return asked && asked < last ? asked : last;
+}
+
 /** Expiry tags for days already past, newest first. */
 export function pastExpiryTags(now: number, lookbackDays = 120): string[] {
   const out: string[] = [];
@@ -48,7 +57,7 @@ export function assetName(kind: SessionAsset['kind'], index?: number): string {
 }
 
 /** A folder name the upload routes accept. */
-const safeSegment = (s: string, fallback: string) => s.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80) || fallback;
+export const safeSegment = (s: string, fallback: string) => s.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80) || fallback;
 
 /** Where a session's files are, inside its Owner's folder. */
 export const sessionFolder = (s: { id: string; eventId?: string }) => `${safeSegment(s.eventId || '', 'default')}/${safeSegment(s.id, 'session')}`;
@@ -66,7 +75,7 @@ export function sessionFiles(shots: number): Array<{ name: string; video: boolea
 
 /** How many photos a session took. A clip can have a higher number than the photos that were kept. */
 export const shotsTaken = (s: { rawPhotos?: string[]; livePhotos?: Array<{ photoIndex: number }>; assets?: SessionAsset[] }) =>
-  Math.max(s.rawPhotos?.length ?? 0, ...(s.livePhotos ?? []).map((l) => l.photoIndex + 1), ...(s.assets ?? []).map((a) => (a.index ?? -1) + 1));
+  Math.min(MAX_UNLIMITED, Math.ceil(Math.max(s.rawPhotos?.length ?? 0, ...(s.livePhotos ?? []).map((l) => l.photoIndex + 1), ...(s.assets ?? []).map((a) => (a.index ?? -1) + 1))));
 
 export function plannedAssets(session: SessionLike): PlannedAsset[] {
   const out: PlannedAsset[] = [];
@@ -79,6 +88,13 @@ export function plannedAssets(session: SessionLike): PlannedAsset[] {
     if (src) out.push({ kind: 'live', index: l.photoIndex, src });
   });
   return out;
+}
+
+/** The session without a file that can't go online, so the rest still gets there. */
+export function withoutAsset<T extends SessionLike>(session: T, { kind, index }: Pick<PlannedAsset, 'kind' | 'index'>): T {
+  if (kind === 'strip') return { ...session, compositeUrl: '' };
+  if (kind === 'shot') return { ...session, rawPhotos: session.rawPhotos.map((src, i) => (i === index ? '' : src)) };
+  return { ...session, livePhotos: session.livePhotos?.filter((l) => l.photoIndex !== index) };
 }
 
 const same = (a: { kind: string; index?: number }, b: { kind: string; index?: number }) =>

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { QRCodeSVG } from 'qrcode.react';
 import { PhotoGrid, Print, PushButton, Screen, Tabs, TILE } from '@/components/ui/kiosk';
-import type { SavedSession } from '@/lib/sessions';
+import type { SavedSession } from '@/lib/sessionRecord';
 import type { WelcomeLanguage } from '@/types/photobooth';
 
 type Tab = 'live' | 'gif' | 'frame' | 'photos';
@@ -12,10 +12,10 @@ type Tab = 'live' | 'gif' | 'frame' | 'photos';
 /** Then the screen returns to start on its own. */
 const DONE_SECONDS = 60;
 
-const COPY: Record<WelcomeLanguage, { title: string; waiting: string; printing: string; printFailed: string; done: string; more: string; tabs: Record<Tab, string>; alt: string }> = {
+const COPY: Record<WelcomeLanguage, { title: string; stuck: string; printing: string; printFailed: string; done: string; more: string; tabs: Record<Tab, string>; alt: string }> = {
   en: {
     title: 'Scan to get your photos',
-    waiting: 'The QR appears once the booth is back online.',
+    stuck: 'Your photos appear once the booth is back online.',
     printing: 'Your print is on its way.',
     printFailed: 'Your print didn’t come out. Please call staff.',
     done: 'Done',
@@ -25,7 +25,7 @@ const COPY: Record<WelcomeLanguage, { title: string; waiting: string; printing: 
   },
   id: {
     title: 'Pindai untuk mendapat foto',
-    waiting: 'QR muncul setelah booth kembali online.',
+    stuck: 'Foto muncul setelah booth kembali online.',
     printing: 'Cetakan Anda segera keluar.',
     printFailed: 'Foto gagal dicetak. Silakan panggil staf.',
     done: 'Selesai',
@@ -52,25 +52,30 @@ function GifLoop({ frames }: { frames: string[] }) {
 
 interface ResultModalProps {
   session: SavedSession;
-  /** Empty until the session has uploaded. */
   guestUrl: string;
+  /** The photos can't go online for now. */
+  stuck: boolean;
   language: WelcomeLanguage;
-  /** True when the guest paid for one more session. */
+  /** The guest paid for one more session, so the screen waits for them. */
   more: boolean;
   onReset: () => void;
 }
 
 /** Loaded for one session at a time: a countdown that ran out must not close the next guest's screen. */
-export function ResultModal({ session, guestUrl, language, more, onReset }: ResultModalProps) {
+export function ResultModal({ session, guestUrl, stuck, language, more, onReset }: ResultModalProps) {
   const copy = COPY[language];
-  const [tab, setTab] = useState<Tab>('frame');
+  const [tab, setTab] = useState<Tab>(session.compositeUrl ? 'frame' : 'photos');
   const [left, setLeft] = useState(DONE_SECONDS);
 
   useEffect(() => {
     void confetti({ particleCount: 140, spread: 100, startVelocity: 55, scalar: 1.6, origin: { y: 0.7 }, colors: ['#1a4be0', '#ffffff', '#111111'], disableForReducedMotion: true });
+  }, []);
+
+  useEffect(() => {
+    if (more) return;
     const t = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [more]);
 
   useEffect(() => {
     if (left === 0) onReset();
@@ -78,7 +83,7 @@ export function ResultModal({ session, guestUrl, language, more, onReset }: Resu
 
   const shots = session.rawPhotos.filter(Boolean);
   const clips = (session.livePhotos || []).map((l) => l.videoUrl || l.gifUrl).filter(Boolean);
-  const tabs: Tab[] = ['frame', ...(shots.length ? (['photos'] as const) : []), ...(shots.length > 1 ? (['gif'] as const) : []), ...(clips.length ? (['live'] as const) : [])];
+  const tabs: Tab[] = [...(session.compositeUrl ? (['frame'] as const) : []), ...(shots.length ? (['photos'] as const) : []), ...(shots.length > 1 ? (['gif'] as const) : []), ...(clips.length ? (['live'] as const) : [])];
   const failed = session.printStatus === 'failed';
 
   return (
@@ -112,14 +117,17 @@ export function ResultModal({ session, guestUrl, language, more, onReset }: Resu
 
         <div className="grid gap-6 content-between portrait:grid-cols-[17rem_1fr] portrait:gap-x-8">
           <div className="portrait:row-span-2 aspect-square p-7 rounded-[2rem] bg-white text-ink grid place-items-center">
-            {guestUrl ? <QRCodeSVG value={guestUrl} level="M" className="w-full h-full animate-pop-in" /> : <p className="text-[1.4rem] text-center text-muted">{copy.waiting}</p>}
+            <QRCodeSVG value={guestUrl} level="M" className="w-full h-full" />
           </div>
-          <p role={failed ? 'alert' : undefined} className={`self-start text-[1.5rem] leading-[1.25] font-medium ${failed ? 'px-5 py-4 rounded-2xl bg-white text-negative' : ''}`}>
-            {failed ? copy.printFailed : session.prints ? copy.printing : ''}
-          </p>
+          <div className="self-start grid gap-4 text-[1.5rem] leading-[1.25] font-medium">
+            <p role={failed ? 'alert' : undefined} className={failed ? 'px-5 py-4 rounded-2xl bg-white text-negative' : ''}>
+              {failed ? copy.printFailed : session.prints ? copy.printing : ''}
+            </p>
+            {stuck && <p role="status">{copy.stuck}</p>}
+          </div>
           <PushButton tone="main" onClick={onReset} className="self-end">
             {more ? copy.more : copy.done}
-            <span className="tabular-nums opacity-60">{left}</span>
+            {!more && <span className="tabular-nums opacity-60">{left}</span>}
           </PushButton>
         </div>
       </div>

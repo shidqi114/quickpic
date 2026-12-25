@@ -9,12 +9,16 @@ export class OfflineError extends Error {
   }
 }
 
-export type Problem = 'offline' | 'denied' | 'failed';
+/** What was to be changed has been deleted meanwhile. */
+export class GoneError extends Error {}
+
+export type Problem = 'offline' | 'denied' | 'gone' | 'failed';
 
 const codeOf = (err: unknown) => String((err as { code?: unknown } | null | undefined)?.code ?? '');
 
 export function problemOf(err: unknown): Problem {
   const code = codeOf(err);
+  if (err instanceof GoneError) return 'gone';
   if (code === 'permission-denied') return 'denied';
   if (err instanceof OfflineError || code === 'unavailable' || code === 'deadline-exceeded') return 'offline';
   return 'failed';

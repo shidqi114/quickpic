@@ -2,6 +2,7 @@
  * Link-in-Bio pages: one public page per owner at /l/<slug>.
  * Pure module: unit tests import it directly.
  */
+import { isMap, listIn, mapIn, textIn } from './clean.ts';
 import { isHttp, profileUrl } from './sharing.ts';
 
 export interface BioLink {
@@ -74,14 +75,14 @@ export function shownLinks(links: BioLink[], look: { instagram?: string; tiktok?
   return [...links, ...profiles.filter((p) => p.url && !listed.has(place(p.url)))];
 }
 
-export function toBioPage(raw: Record<string, unknown> | null | undefined, id = ''): BioPage | null {
-  if (!raw || typeof raw.ownerId !== 'string' || !raw.ownerId) return null;
-  const slug = normalizeSlug(typeof raw.slug === 'string' ? raw.slug : id);
+export function toBioPage(raw: unknown, id = ''): BioPage | null {
+  if (!isMap(raw) || !textIn(raw.ownerId)) return null;
+  const slug = normalizeSlug(textIn(raw.slug) || id);
   if (!slug) return null;
   return {
     slug,
-    ownerId: raw.ownerId,
-    title: typeof raw.title === 'string' ? raw.title.trim() : '',
-    links: cleanLinks(Array.isArray(raw.links) ? (raw.links as Array<{ label?: string; url?: string }>) : []),
+    ownerId: textIn(raw.ownerId),
+    title: textIn(raw.title).trim(),
+    links: cleanLinks(listIn(raw.links, (l) => ({ label: textIn(mapIn(l).label), url: textIn(mapIn(l).url) }))),
   };
 }

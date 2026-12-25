@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { boothPackages, followPrices, needsPayment, paymentTotal, priceChoice, pricesIn, startPrice, toPrices } from '../src/lib/booth/pricing.ts';
-import { DEFAULT_BOOTH_CONFIG, mergeFields, setField, stampFields, toConfig } from '../src/lib/booth/settings.ts';
+import { DEFAULT_BOOTH_CONFIG, mergeFields, stampFields, toConfig } from '../src/lib/booth/settings.ts';
 import { makeBypassEntry } from '../src/lib/booth/bypass.ts';
 
 describe('booth pricing', () => {
@@ -18,14 +18,14 @@ describe('booth pricing', () => {
 
   it('uses the booth price, and adds a bundle only when set', () => {
     assert.deepEqual(boothPackages(DEFAULT_BOOTH_CONFIG).map((p) => p.price), [35000]);
-    const c = toConfig(setField(setField(setField({}, 'bundlePrints', 4, 1), 'bundlePrice', 60000, 1), 'printEnabled', true, 1));
+    const c = toConfig(stampFields({ bundlePrints: 4, bundlePrice: 60000, printEnabled: true }));
     const sold = (config: typeof c) => boothPackages(config).map((p) => [p.id, p.price, p.physicalPrintsCount]);
     assert.deepEqual(sold(c), [['session', 35000, 1], ['bundle', 60000, 4]]);
     assert.deepEqual(sold({ ...c, printEnabled: false }), [['session', 35000, 0]]);
   });
 
   it('sells priced categories guests can pick from, else one session', () => {
-    const c = toConfig(setField(setField({}, 'pricingModel', 'category', 1), 'categoryPrices', { strip: 30000, Wedding: 50000, '4r': 0 }, 1));
+    const c = toConfig(stampFields({ pricingModel: 'category', categoryPrices: { strip: 30000, Wedding: 50000, '4r': 0 } }));
     const names = (categories?: string[]) => boothPackages(c, categories).map((p) => [p.name, p.price, p.category]);
     assert.deepEqual(names(), [['strip', 30000, 'strip'], ['Wedding', 50000, 'Wedding']]);
     assert.deepEqual(names(['strip', '4r']), [['strip', 30000, 'strip']]);

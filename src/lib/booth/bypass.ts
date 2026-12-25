@@ -4,6 +4,8 @@
  * Pure module: unit tests import it directly.
  */
 
+import { countIn, textIn, timeIn, type RawDoc } from '../clean.ts';
+import { timeNow } from '../clock.ts';
 import { secureRandom } from '../random.ts';
 
 export type BypassKind = 'payment' | 'reprint';
@@ -22,7 +24,21 @@ export interface BypassEntry {
   at: number;
 }
 
-export function newBypassId(at = Date.now(), rand = secureRandom) {
+/** A Bypass's record as anyone may have written it. */
+export function toBypass(raw: RawDoc): BypassEntry & { id: string } {
+  const entry = {
+    id: raw.id,
+    boothId: textIn(raw.boothId),
+    ownerId: textIn(raw.ownerId),
+    outletId: textIn(raw.outletId),
+    kind: raw.kind === 'reprint' ? ('reprint' as const) : ('payment' as const),
+    amount: countIn(raw.amount),
+    at: timeIn(raw.at),
+  };
+  return { ...entry, ...Object.fromEntries((['sessionId', 'packageId', 'by'] as const).flatMap((key) => (textIn(raw[key]) ? [[key, textIn(raw[key])]] : []))) };
+}
+
+export function newBypassId(at = timeNow(), rand = secureRandom) {
   return `byp_${at.toString(36)}_${Math.floor(rand() * 36 ** 6).toString(36).padStart(6, '0')}`;
 }
 
@@ -31,7 +47,7 @@ export function makeBypassEntry(
   kind: BypassKind,
   amount: number,
   about: Pick<BypassEntry, 'sessionId' | 'packageId' | 'by'>,
-  at = Date.now()
+  at = timeNow()
 ): BypassEntry {
   const e: BypassEntry = {
     boothId: pairing.boothId,

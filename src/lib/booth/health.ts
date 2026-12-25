@@ -1,5 +1,6 @@
 // What a booth reports about itself so the Owner sees trouble from the dashboard.
 // Pure module: unit tests import it directly.
+import { countIn, isMap, timeIn } from '../clean.ts';
 import type { PrinterState } from '../hardware/daemon-client.ts';
 
 export interface BoothHealth {
@@ -8,6 +9,14 @@ export interface BoothHealth {
   /** Sessions still waiting to upload. */
   uploads: number;
   at: number;
+}
+
+const PRINTERS: BoothHealth['printer'][] = ['ready', 'offline', 'paper', 'stopped', 'missing', 'off'];
+
+/** The report on a booth's record, if there is one. */
+export function toHealth(raw: unknown): BoothHealth | undefined {
+  if (!isMap(raw)) return undefined;
+  return { printer: PRINTERS.find((p) => p === raw.printer) ?? 'off', uploads: countIn(raw.uploads), at: timeIn(raw.at) };
 }
 
 export const sameHealth = (a: BoothHealth | undefined, b: Pick<BoothHealth, 'printer' | 'uploads'>) =>

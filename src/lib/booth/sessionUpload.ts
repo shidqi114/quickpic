@@ -1,9 +1,10 @@
 // Uploads a session's files to Cloudinary and saves its record.
 // Picks up where a failed attempt stopped: done files are listed in session.assets.
-import { isEmptied, savePhotoSession, type SavedSession } from '@/lib/sessions';
-import type { SessionAsset } from '@/types/photobooth';
 import { authHeader } from '@/lib/authHeader';
 import { MAX_UPLOAD_CHARS, shrinkPicture } from '@/lib/picture';
+import type { SavedSession } from '@/lib/sessionRecord';
+import { isEmptied, sendRecord } from '@/lib/sessions';
+import type { SessionAsset } from '@/types/photobooth';
 import {
   applyAssets,
   assetName,
@@ -14,105 +15,110 @@ import {
   remainingAssets,
   sessionFolder,
   shotsTag,
-  uploadComplete,
-} from '@/lib/booth/sessionAssets';
+  withoutAsset,
+  type PlannedAsset,
+} from './sessionAssets';
 
 /** The gallery keeps pictures at this size, so the booth sends no more. The print uses the full picture. */
 const GALLERY_EDGE = 2000;
+/** The website itself waits less than this for Cloudinary. */
+const PATIENCE_MS = { picture: 45_000, clip: 100_000 };
 
 const pictureToSend = (src: string) => (src.startsWith('data:') ? shrinkPicture(src, GALLERY_EDGE, 'image/jpeg').catch(() => src) : src);
 
-/** A clip as a data URL. Null when it did not survive a restart, or is too large for the website. */
-async function clipToSend(src: string): Promise<string | null> {
-  if (!src.startsWith('blob:')) return src;
-  try {
-    const blob = await (await fetch(src)).blob();
-    const data = await new Promise<string>((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result as string);
-      r.onerror = () => reject(r.error);
-      r.readAsDataURL(blob);
-    });
-    return data.length > MAX_UPLOAD_CHARS ? null : data;
-  } catch {
-    return null;
-  }
-}
+/** Only a clip that the website takes. */
+const clipToSend = (src: string) => (src.startsWith('data:') && src.length <= MAX_UPLOAD_CHARS ? src : null);
 
-async function post(path: string, body: unknown): Promise<{ url?: string; publicId?: string } | null> {
+type Sent = { url: string; publicId: string } | 'refused' | 'later';
+
+/** The website's answers to a file that it will not take the next time either. */
+const REFUSED = [400, 413, 422];
+
+async function post(path: string, body: { folder: string; publicId: string } & Record<string, unknown>, patience: number): Promise<Sent> {
   try {
     const res = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(patience),
     });
-    const data = await res.json().catch(() => null);
-    return data?.url ? data : null;
+    if (REFUSED.includes(res.status)) return 'refused';
+    const { url, publicId } = (await res.json()) as { url?: string | null; publicId?: string };
+    return url ? { url, publicId: publicId || `${body.folder}/${body.publicId}` } : 'later';
   } catch {
-    return null;
+    return 'later';
   }
 }
 
 export interface UploadOutcome {
   session: SavedSession;
-  /** Gallery link; empty until the strip is up. */
-  guestUrl: string;
-  stripUrl?: string;
+  /** Nothing is left to send. */
   complete: boolean;
 }
 
-export async function uploadSession(
-  input: SavedSession,
-  boothId: string | undefined,
-  retentionDays: number,
-): Promise<UploadOutcome> {
+/** `onStrip` hears the strip's address, as soon as a guest can open it. */
+export async function uploadSession(input: SavedSession, retentionDays: number, onStrip: (url: string) => void): Promise<UploadOutcome> {
   // The server adds the Owner's own folder in front.
   const folder = sessionFolder(input);
-  const expiry = expiryTag(input.createdAt, retentionDays);
-  const assets: SessionAsset[] = [...(input.assets || [])];
-  let session = { ...input, expiresAt: expiresAt(input.createdAt, retentionDays) };
+  const tags = [expiryTag(input.createdAt, retentionDays), `qp_s_${input.id}`];
+  let session: SavedSession = { ...input, expiresAt: expiresAt(input.createdAt, retentionDays) };
 
-  if (navigator.onLine !== false) {
-    for (const item of remainingAssets(plannedAssets(session), assets)) {
-      // Its photos can be deleted in the dashboard while the rest is still on its way.
-      if (isEmptied(input.id)) break;
-      const data = await (item.kind === 'live' ? clipToSend(item.src) : pictureToSend(item.src));
-      if (!data) {
-        // Without that clip the session can still complete.
-        session = { ...session, livePhotos: session.livePhotos?.filter((l) => l.photoIndex !== item.index) };
-        continue;
-      }
-      const name = assetName(item.kind, item.index);
-      const up = await post('/api/upload', {
-        image: data,
+  const stateOf = (uploading: boolean) => `${session.assets?.length ?? 0} ${uploading}`;
+  let saved = input.synced ? stateOf(true) : '';
+  /** Only when there is something new in it: a failed try must not cost a write. False when it may not have arrived. */
+  const save = async (uploading: boolean): Promise<boolean> => {
+    if (stateOf(uploading) === saved) return true;
+    session = { ...session, synced: true };
+    saved = stateOf(uploading);
+    return sendRecord({ ...session, uploading });
+  };
+  const add = (asset: SessionAsset) => {
+    session = applyAssets(session, [...(session.assets ?? []), asset]);
+  };
+
+  const sendFile = async ({ kind, index, src }: PlannedAsset): Promise<Sent> => {
+    const image = await (kind === 'live' ? clipToSend(src) : pictureToSend(src));
+    if (!image) return 'refused';
+    return post(
+      '/api/upload',
+      {
+        image,
         folder,
-        publicId: name,
-        resourceType: item.kind === 'live' ? 'video' : 'image',
-        tags: [expiry, `qp_s_${input.id}`, ...(item.kind === 'shot' ? [shotsTag(input.id)] : [])],
-      });
-      if (!up?.url) break; // offline or failing: try again later
-      assets.push({ kind: item.kind, index: item.index, url: up.url, publicId: up.publicId || `${folder}/${name}` });
+        publicId: assetName(kind, index),
+        resourceType: kind === 'live' ? 'video' : 'image',
+        tags: kind === 'shot' ? [...tags, shotsTag(input.id)] : tags,
+      },
+      kind === 'live' ? PATIENCE_MS.clip : PATIENCE_MS.picture
+    );
+  };
+
+  for (const file of remainingAssets(plannedAssets(session), session.assets)) {
+    // Its photos can be deleted in the dashboard while the rest is still on its way.
+    if (isEmptied(input.id)) return { session, complete: true };
+    const sent = await sendFile(file);
+    if (sent === 'later') {
+      void save(true);
+      return { session, complete: false };
     }
-
-    session = applyAssets(session, assets);
-    if (gifDue(session) && !isEmptied(input.id)) {
-      const gif = await post('/api/upload/gif', {
-        shotsTag: shotsTag(input.id),
-        folder,
-        publicId: 'gif',
-        tags: [expiry, `qp_s_${input.id}`],
-      });
-      if (gif?.url) session = applyAssets(session, [...assets, { kind: 'gif', url: gif.url, publicId: gif.publicId || `${folder}/gif` }]);
+    if (sent === 'refused') {
+      session = withoutAsset(session, file);
+      continue;
+    }
+    add({ kind: file.kind, index: file.index, ...sent });
+    if (file.kind === 'strip') {
+      void save(true);
+      onStrip(sent.url);
     }
   }
 
-  const done = applyAssets(session, session.assets || assets);
-  const stripUrl = done.assets.find((a) => a.kind === 'strip')?.url;
-  const guestUrl = savePhotoSession(done, boothId);
-  return {
-    session: done,
-    guestUrl: stripUrl ? guestUrl : '',
-    stripUrl,
-    complete: uploadComplete(done),
-  };
+  if (gifDue(session)) {
+    const gif = await post('/api/upload/gif', { shotsTag: shotsTag(input.id), folder, publicId: 'gif', tags }, PATIENCE_MS.clip);
+    if (gif === 'later') {
+      void save(true);
+      return { session, complete: false };
+    }
+    if (gif !== 'refused') add({ kind: 'gif', ...gif });
+  }
+  // Without its record nobody finds the photos.
+  return { complete: await save(false), session };
 }

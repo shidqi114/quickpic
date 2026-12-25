@@ -41,10 +41,12 @@ test('the same PIN under another owner does not match', async () => {
   assert.equal(await matchStaff([{ ...other, ownerId: 'o1' }], '111111'), null);
 });
 
-test('stored staff without a hash or owner are ignored', () => {
-  assert.equal(toStaff({ id: 'x', ownerId: 'o1', userId: 'rina' }), null);
-  assert.equal(toStaff({ id: 'x', userId: 'rina', pinHash: 'h' }), null);
-  assert.deepEqual(toStaff({ id: 'x', ownerId: 'o1', userId: 'Rina', pinHash: 'h', canBypass: true, createdAt: 5 }), { ownerId: 'o1', userId: 'rina', pinHash: 'h', canBypass: true, createdAt: 5 });
+test('stored staff without a hash or owner, or under another name, are ignored', () => {
+  assert.equal(toStaff({ id: 'o1__rina', ownerId: 'o1', userId: 'rina' }), null);
+  assert.equal(toStaff({ id: 'o1__rina', userId: 'rina', pinHash: 'h' }), null);
+  assert.equal(toStaff({ id: 'o2__rina', ownerId: 'o1', userId: 'rina', pinHash: 'h' }), null);
+  assert.equal(toStaff({ id: 'x', ownerId: 'o1', userId: 'rina', pinHash: 'h' }), null);
+  assert.deepEqual(toStaff({ id: 'o1__rina', ownerId: 'o1', userId: 'Rina', pinHash: 'h', canBypass: true, createdAt: 5 }), { ownerId: 'o1', userId: 'rina', pinHash: 'h', canBypass: true, createdAt: 5 });
 });
 
 test('the PIN pad reads the Users again before refusing a PIN', async () => {

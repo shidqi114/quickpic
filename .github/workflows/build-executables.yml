@@ -169,19 +169,10 @@ jobs:
           prerelease: ${{ inputs.prerelease || false }}
           generate_release_notes: true
           body: |
-            ## 📸 QuickPic Photobooth Desktop Release
+            - Windows: download the `.exe` with `Setup` in its name.
+            - macOS: download the `.dmg`.
 
-            Official desktop application release for QuickPic Photobooth:
-            - **Windows**: Download the `.exe` installer (NSIS setup) or portable `.exe` below.
-            - **macOS**: Download the `.dmg` installer below.
-            - Installed apps (not the portable `.exe`) update themselves between sessions.
-
-            ### Included Features
-            - Camera ISO, shutter, aperture & white balance from booth and dashboard
-            - Native Canon DSLR direct USB tethering & live viewfinder control
-            - DNP dye-sublimation printer spooling
-            - Auto-update from GitHub releases (installs between sessions)
-            - Auto-reconnect & offline tolerance
+            Installed photobooths update themselves between sessions. The portable `.exe` doesn't.
           files: release-files/**/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

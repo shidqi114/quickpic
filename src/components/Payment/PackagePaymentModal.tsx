@@ -1,16 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, KeyRound, Minus, Plus, Ticket, X } from 'lucide-react';
+import { Check, KeyRound, Loader2, Minus, Plus, Ticket, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PushButton, Screen } from '@/components/ui/kiosk';
 import { LetterKeys, PadScreen } from '@/components/ux/KeyPad';
 import { StaffPinPad } from '@/components/ux/StaffAccess';
 import { categoryName } from '@/lib/booth/frames';
 import { paymentTotal, rupiah, sessionsIn } from '@/lib/booth/pricing';
-import { newPaymentId } from '@/lib/booth/purchase';
+import { MAX_EXTRA_PRINTS, newPaymentId } from '@/lib/booth/purchase';
 import type { StaffMember } from '@/lib/booth/staff';
-import { checkVoucher, discountFor } from '@/lib/booth/vouchers';
+import { checkVoucher, discountFor, type VoucherCheck } from '@/lib/booth/vouchers';
 import { generateDynamicQRIS } from '@/lib/payments';
 import type { PaymentDetails, PhotoboothPackage, VoucherCode, WelcomeLanguage } from '@/types/photobooth';
 
@@ -26,6 +26,8 @@ interface PackagePaymentModalProps {
   /** This booth's typed location. Undefined while the booth record hasn't loaded. */
   location?: string;
   vouchers: VoucherCode[];
+  /** A voucher as it is now, or null without an answer. */
+  freshVoucher: (code: string) => Promise<VoucherCode | null>;
   onBack: () => void;
   onPaymentSuccess: (packageSelected: PhotoboothPackage, payment: PaymentDetails, extraCopies: number, staffId?: string) => void;
 }
@@ -92,20 +94,31 @@ const COPY: Record<WelcomeLanguage, {
 const round = 'w-14 h-14 rounded-2xl bg-stage-3 grid place-items-center cursor-pointer disabled:opacity-40 disabled:cursor-default';
 
 /** Loaded for one guest at a time: a voucher or extra print must not reach the next one. */
-export function PackagePaymentModal({ language, packages, extraPrintPrice, pin, staff, reloadStaff, outletId, location, vouchers, onBack, onPaymentSuccess }: PackagePaymentModalProps) {
+export function PackagePaymentModal({ language, packages, extraPrintPrice, pin, staff, reloadStaff, outletId, location, vouchers, freshVoucher, onBack, onPaymentSuccess }: PackagePaymentModalProps) {
   const copy = COPY[language];
   const [pkg, setPkg] = useState(packages[0]);
   const [extraPrints, setExtraPrints] = useState(0);
   const [voucher, setVoucher] = useState<VoucherCode | null>(null);
   const [open, setOpen] = useState<null | 'voucher' | 'pin'>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
   // The QR shown and the payment sent on confirm carry the same ID.
   const [transactionId] = useState(newPaymentId);
 
   const gross = paymentTotal(pkg.price, extraPrints, extraPrintPrice);
-  const discount = voucher ? discountFor(voucher, gross) : 0;
+  // A voucher is for the session. Extra prints are always paid.
+  const discount = voucher ? discountFor(voucher, pkg.price) : 0;
   const total = gross - discount;
   const qris = generateDynamicQRIS(total, transactionId);
   const voucherApplied = voucher ?? undefined;
+
+  /** Another booth can have used up a code with a limited number of uses since this screen opened. */
+  const check = async (code: string): Promise<VoucherCheck> => {
+    const look = (list: VoucherCode[]) => checkVoucher(list, code, pkg.price, undefined, { outletId, location });
+    const found = look(vouchers);
+    const fresh = found.valid && found.voucher.maxUses ? await freshVoucher(code) : null;
+    return fresh ? look([fresh]) : found;
+  };
 
   const bypass = (who: StaffMember | null) =>
     onPaymentSuccess(
@@ -114,7 +127,19 @@ export function PackagePaymentModal({ language, packages, extraPrintPrice, pin, 
       extraPrints,
       who?.userId
     );
-  const paid = () => onPaymentSuccess(pkg, { method: 'qris_midtrans', amount: total, transactionId, qrisPayloadString: qris, status: 'settled', voucherApplied }, extraPrints);
+  const paid = async () => {
+    // Nobody has paid anything yet, so a code that is used up by now can still be refused.
+    if (voucher && total === 0) {
+      setBusy(true);
+      const now = await check(voucher.code);
+      setBusy(false);
+      if (!now.valid) {
+        setVoucher(null);
+        return setProblem(copy.voucherBad[now.reason]);
+      }
+    }
+    onPaymentSuccess(pkg, { method: 'qris_midtrans', amount: total, transactionId, qrisPayloadString: qris, status: 'settled', voucherApplied }, extraPrints);
+  };
 
   return (
     <>
@@ -122,14 +147,17 @@ export function PackagePaymentModal({ language, packages, extraPrintPrice, pin, 
         title={copy.title}
         back={
           <>
-            <PushButton onClick={onBack}>{copy.back}</PushButton>
-            <PushButton onClick={() => setOpen('pin')}>
+            <PushButton onClick={onBack} disabled={busy}>
+              {copy.back}
+            </PushButton>
+            <PushButton onClick={() => setOpen('pin')} disabled={busy}>
               <KeyRound className="w-6 h-6" /> {copy.staffPin}
             </PushButton>
           </>
         }
         next={
-          <PushButton tone="main" onClick={paid}>
+          <PushButton tone="main" onClick={() => void paid()} disabled={busy}>
+            {busy && <Loader2 className="w-7 h-7 animate-spin" />}
             {total > 0 ? copy.confirm : copy.start}
           </PushButton>
         }
@@ -166,7 +194,7 @@ export function PackagePaymentModal({ language, packages, extraPrintPrice, pin, 
                   <Minus className="w-7 h-7" />
                 </button>
                 <span className="poster w-12 text-center text-[2.25rem] tabular-nums">{extraPrints}</span>
-                <button type="button" aria-label={copy.more} onClick={() => setExtraPrints(extraPrints + 1)} className={round}>
+                <button type="button" aria-label={copy.more} disabled={extraPrints >= MAX_EXTRA_PRINTS} onClick={() => setExtraPrints(extraPrints + 1)} className={round}>
                   <Plus className="w-7 h-7" />
                 </button>
               </div>
@@ -185,8 +213,13 @@ export function PackagePaymentModal({ language, packages, extraPrintPrice, pin, 
               </div>
             ) : (
               vouchers.length > 0 && (
-                <button type="button" onClick={() => setOpen('voucher')} className="min-h-[4.5rem] px-7 rounded-3xl border-[0.15rem] border-dashed border-stage-line flex items-center gap-5 text-[1.6rem] font-semibold cursor-pointer">
+                <button type="button" onClick={() => setOpen('voucher')} disabled={busy} className="min-h-[4.5rem] px-7 rounded-3xl border-[0.15rem] border-dashed border-stage-line flex items-center gap-5 text-[1.6rem] font-semibold cursor-pointer">
                   <Ticket className="w-8 h-8" /> {copy.voucher}
+                  {problem && (
+                    <span role="alert" className="ml-auto text-[1.25rem] font-normal">
+                      {problem}
+                    </span>
+                  )}
                 </button>
               )
             )}
@@ -212,9 +245,10 @@ export function PackagePaymentModal({ language, packages, extraPrintPrice, pin, 
       {open === 'voucher' && (
         <VoucherPad
           copy={copy}
-          check={(code) => checkVoucher(vouchers, code, gross, undefined, { outletId, location })}
+          check={check}
           onUse={(v) => {
             setVoucher(v);
+            setProblem('');
             setOpen(null);
           }}
           onCancel={() => setOpen(null)}
@@ -224,9 +258,10 @@ export function PackagePaymentModal({ language, packages, extraPrintPrice, pin, 
   );
 }
 
-function VoucherPad({ copy, check, onUse, onCancel }: { copy: (typeof COPY)['en']; check: (code: string) => ReturnType<typeof checkVoucher>; onUse: (voucher: VoucherCode) => void; onCancel: () => void }) {
+function VoucherPad({ copy, check, onUse, onCancel }: { copy: (typeof COPY)['en']; check: (code: string) => Promise<VoucherCheck>; onUse: (voucher: VoucherCode) => void; onCancel: () => void }) {
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
   const type = (value: string) => {
     setCode(value.toUpperCase());
     setProblem('');
@@ -237,9 +272,12 @@ function VoucherPad({ copy, check, onUse, onCancel }: { copy: (typeof COPY)['en'
         className="w-full grid justify-items-center gap-6"
         onSubmit={(e) => {
           e.preventDefault();
-          const res = check(code);
-          if (res.valid) onUse(res.voucher);
-          else setProblem(copy.voucherBad[res.reason]);
+          setBusy(true);
+          void check(code).then((res) => {
+            setBusy(false);
+            if (res.valid) onUse(res.voucher);
+            else setProblem(copy.voucherBad[res.reason]);
+          });
         }}
       >
         <div className="w-full max-w-[46rem] flex items-stretch gap-4">
@@ -253,8 +291,8 @@ function VoucherPad({ copy, check, onUse, onCancel }: { copy: (typeof COPY)['en'
             aria-label={copy.voucher}
             className="poster min-w-0 flex-1 h-20 px-6 rounded-2xl bg-white text-ink text-[2.75rem] tracking-[0.04em] outline-none"
           />
-          <PushButton type="submit" tone="main" disabled={!code.trim()} className="h-20">
-            {copy.apply}
+          <PushButton type="submit" tone="main" disabled={!code.trim() || busy} className="h-20">
+            {busy ? <Loader2 className="w-7 h-7 animate-spin" /> : copy.apply}
           </PushButton>
         </div>
         <p role="alert" className="min-h-8 text-[1.4rem]">

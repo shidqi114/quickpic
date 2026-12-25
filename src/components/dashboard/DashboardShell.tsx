@@ -23,17 +23,19 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { signOutUser, subscribeToAuth } from '@/lib/account';
+import { signOutUser, subscribeToAuth, type Account as SignedIn } from '@/lib/account';
+import { checkClock } from '@/lib/clock';
 import { canOpen, dashRole, navFor, navKeyOf, type NavKey } from '@/lib/dashboard/access';
 import { pagesOf } from '@/lib/dashboard/roles';
 import { listRoles } from '@/lib/dashboard/rolesRepo';
-import { useLoad } from '@/lib/dashboard/useLoad';
+import { useEvery, useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import { setOperatorLang } from '@/lib/operatorLang';
 import { dashboardHref, DASHBOARD_PATH } from '@/lib/routes';
 import type { UserProfile } from '@/types/photobooth';
 import { DashLink, DashProvider } from './DashContext';
 import { FeedbackProvider } from './Feedback';
+import { InviteQuestion } from './InviteQuestion';
 import { SignInForm } from './SignInForm';
 import { LoadError, Loading, ui } from './ui';
 
@@ -60,8 +62,10 @@ const VENUE_SCREEN = `${DASHBOARD_PATH}/gallery/live`;
 
 /** The sign-in, the sidebar and the page access for everything under /dashboard. */
 export function DashboardShell({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null | undefined>(undefined);
+  const [user, setUser] = useState<SignedIn | null | undefined>(undefined);
   useEffect(() => subscribeToAuth(setUser), []);
+  useEffect(() => void checkClock(), []);
+  useEvery(60 * 60_000, () => void checkClock());
 
   if (!user)
     return (
@@ -70,11 +74,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         {user === null ? <SignInForm onSignedIn={setUser} /> : <main className="min-h-dvh" />}
       </>
     );
+  const signOut = () => void signOutUser().then(() => setUser(null));
+  const invite = user.invites?.[0];
   return (
     <FeedbackProvider>
-      <Shell user={user} signOut={() => void signOutUser().then(() => setUser(null))}>
-        {children}
-      </Shell>
+      {invite ? (
+        <InviteQuestion key={invite.id} user={user} invite={invite} onAnswered={setUser} signOut={signOut} />
+      ) : (
+        <Shell user={user} signOut={signOut}>
+          {children}
+        </Shell>
+      )}
     </FeedbackProvider>
   );
 }

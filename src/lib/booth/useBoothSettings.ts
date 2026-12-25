@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { mergeFields, pendingFields, setField, toConfig, type BoothConfig, type BoothField, type FieldMap } from './settings';
+import { mergeFields, pendingFields, stampFields, toConfig, type BoothConfig, type BoothField, type FieldMap } from './settings';
 import { getBooth, pushBoothFields, readCachedFields, replaceCachedFields, type BoothDoc, type LocalPairing } from './repo';
 
 /**
@@ -58,7 +58,7 @@ export function useBoothSettings(pairing: LocalPairing, booth: BoothDoc | null, 
 
   const update = useCallback(
     <K extends BoothField>(key: K, value: BoothConfig[K]) => {
-      const next = setField(fieldsRef.current, key, value);
+      const next = { ...fieldsRef.current, ...stampFields({ [key]: value }, fieldsRef.current) };
       commit(next);
       // Until the cloud's copy is known nothing is sent: the effect above does it once it is.
       if (booth) void push(next, booth.fields ?? {});

@@ -13,13 +13,13 @@ import { toConfig } from '@/lib/booth/settings';
 import { listBooths, listTemplates } from '@/lib/dashboard/boothRepo';
 import { deletePhotos } from '@/lib/dashboard/deletePhotos';
 import { dayCounts, eventShareHref, filterSessions, groupByDay, monthGrid, sessionAssets, type Asset } from '@/lib/dashboard/gallery';
-import { listSessions } from '@/lib/dashboard/records';
+import { forgetSessions, listSessions } from '@/lib/dashboard/records';
 import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import { addDays, dayKey } from '@/lib/day';
 import { downloadUrl, saveBlob } from '@/lib/download';
 import { dashboardHref, guestGalleryUrl } from '@/lib/routes';
-import type { SavedSession } from '@/lib/sessions';
+import type { ShownSession } from '@/lib/sessionRecord';
 import { zipStore } from '@/lib/zip';
 
 export default function GalleryPage() {
@@ -35,12 +35,14 @@ export default function GalleryPage() {
   const sessions = useLoad(useCallback(() => listSessions(ownerId), [ownerId]));
 
   const names = useMemo(() => new Map(booths.data?.map((b) => [b.id, b.name])), [booths.data]);
-  const boothName = (s: SavedSession) => names.get(s.boothId ?? '') ?? s.boothName ?? t('gallery.unknownBooth');
+  const boothName = (s: ShownSession) => names.get(s.boothId ?? '') ?? s.boothName ?? t('gallery.unknownBooth');
   const all = useMemo(() => filterSessions(sessions.data ?? [], { boothId, consentOnly }), [sessions.data, boothId, consentOnly]);
   const counts = useMemo(() => dayCounts(all), [all]);
   const listed = useMemo(() => filterSessions(all, { day }), [all, day]);
   const { shown, more } = useMore(listed, 60);
-  const open = sessions.data?.findIndex((s) => s.id === openId) ?? -1;
+  const open = sessions.data?.find((s) => s.id === openId);
+  /** Where the open session stands in the list on screen. One that is filtered out has no neighbours. */
+  const place = listed.findIndex((s) => s.id === openId);
   const keepDays = booths.data?.length ? Math.max(...booths.data.map((b) => toConfig(b.fields).retentionDays)) : null;
 
   const clock = (at: number) => new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
@@ -51,7 +53,15 @@ export default function GalleryPage() {
     <>
       <PageHeader title={t('nav.gallery')}>
         <div className="flex items-center gap-2">
-          <Refresh of={sessions} />
+          <Refresh
+            of={{
+              busy: sessions.busy,
+              reload: () => {
+                forgetSessions();
+                sessions.reload();
+              },
+            }}
+          />
           <DashLink href={dashboardHref('/gallery/live')} className={ui.second}>
             <MonitorPlay className="w-4 h-4" /> {t('gallery.live')}
           </DashLink>
@@ -115,14 +125,14 @@ export default function GalleryPage() {
         </div>
       </div>
 
-      {sessions.data && open >= 0 && (
+      {open && (
         <SessionPanel
-          key={sessions.data[open].id}
-          session={sessions.data[open]}
-          title={boothName(sessions.data[open])}
-          when={`${longDay(sessions.data[open].createdAt)} · ${clock(sessions.data[open].createdAt)}`}
-          newer={sessions.data[open - 1]?.id}
-          older={sessions.data[open + 1]?.id}
+          key={open.id}
+          session={open}
+          title={boothName(open)}
+          when={`${longDay(open.createdAt)} · ${clock(open.createdAt)}`}
+          newer={place > 0 ? listed[place - 1].id : undefined}
+          older={place >= 0 ? listed[place + 1]?.id : undefined}
           onOpen={setOpenId}
           onClose={() => setOpenId(null)}
           onDeleted={(id) => sessions.change((list) => list.filter((s) => s.id !== id))}
@@ -214,7 +224,7 @@ async function fetchBytes(url: string) {
 
 /** One session with every file it made. */
 function SessionPanel({ session, title, when, newer, older, onOpen, onClose, onDeleted }: {
-  session: SavedSession;
+  session: ShownSession;
   title: string;
   when: string;
   newer?: string;

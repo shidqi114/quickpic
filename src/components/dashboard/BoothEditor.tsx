@@ -6,7 +6,7 @@ import type { FilterDef } from '@/lib/booth/filters';
 import { frameCategories } from '@/lib/booth/frames';
 import { templateConfig } from '@/lib/booth/eventLook';
 import { followPrices, needsPayment, priceChoice, type PriceChoice, type Prices } from '@/lib/booth/pricing';
-import { isDaemonAddress, MAX_PRICE, MAX_SHOTS, MAX_UNLIMITED, PRICE_FIELDS, toConfig, type BoothConfig, type BoothField } from '@/lib/booth/settings';
+import { fillGaps, isDaemonAddress, MAX_PRICE, MAX_RETENTION_DAYS, MAX_SHOTS, MAX_UNLIMITED, PRICE_FIELDS, toConfig, type BoothConfig, type BoothField } from '@/lib/booth/settings';
 import { WELCOME_STYLES } from '@/lib/booth/welcomeStyles';
 import { updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
@@ -51,12 +51,17 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
 
   const saved = toConfig(booth.fields);
   // Another template brings its own look; what is typed after picking it wins.
-  const { activeEventId: picked, ...own } = edits;
-  const draft: BoothConfig = { ...saved, ...(picked === undefined ? {} : templateConfig(templates.find((e) => e.id === picked))), ...own };
+  const { activeEventId: picked, screenLook, ...own } = edits;
+  const draft: BoothConfig = {
+    ...saved,
+    ...(picked === undefined ? {} : templateConfig(templates.find((e) => e.id === picked))),
+    ...own,
+    screenLook: { ...saved.screenLook, ...screenLook },
+  };
   const template = templates.find((e) => e.id === draft.activeEventId);
-  const changed = (Object.keys(draft) as BoothField[]).filter((k) => JSON.stringify(draft[k]) !== JSON.stringify(saved[k]));
+  const changedIn = (c: BoothConfig) => (Object.keys(c) as BoothField[]).filter((k) => JSON.stringify(c[k]) !== JSON.stringify(saved[k]));
   const { name = booth.name, location = booth.location ?? '' } = place;
-  const dirty = changed.length > 0 || name.trim() !== booth.name || location.trim() !== (booth.location ?? '');
+  const dirty = changedIn(draft).length > 0 || name.trim() !== booth.name || location.trim() !== (booth.location ?? '');
 
   const set = <K extends BoothField>(key: K, value: BoothConfig[K]) => setEdits((e) => ({ ...e, [key]: value }));
 
@@ -91,7 +96,8 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
     e.preventDefault();
     setSaving(true);
     await act(async () => {
-      const config = Object.fromEntries(changed.map((k) => [k, draft[k]]));
+      const filled = fillGaps(draft, saved);
+      const config = Object.fromEntries(changedIn(filled).map((k) => [k, filled[k]]));
       onSaved(await updateBooth(booth, { name: name.trim(), location: location.trim(), config }));
       reset();
     }, t('common.saved'));
@@ -104,7 +110,7 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
     ['staff', t('price.staff')],
   ];
   const number = (key: KeyOf<number>, label: DashKey, min: number, max: number) => <NumberField label={t(label)} value={draft[key]} min={min} max={max} onChange={(n) => set(key, n)} />;
-  const text = (key: KeyOf<string>, label: DashKey) => <Field label={t(label)} value={draft[key]} onChange={(v) => set(key, v)} />;
+  const text = (key: KeyOf<string>, label: DashKey) => <Field maxLength={120} label={t(label)} value={draft[key]} onChange={(v) => set(key, v)} />;
   const check = (key: KeyOf<boolean>, label: DashKey) => (
     <div className="self-end">
       <Check label={t(label)} checked={draft[key]} onChange={(on) => set(key, on)} />
@@ -118,7 +124,7 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
   // An emptied text is saved as '', because saving never removes a key.
   const screenKey = (part: 'title' | 'backgroundUrl') => ({
     value: draft.screenLook[`${screen}.${part}`] ?? '',
-    onChange: (v: string) => set('screenLook', { ...draft.screenLook, [`${screen}.${part}`]: v }),
+    onChange: (v: string) => setEdits((e) => ({ ...e, screenLook: { ...e.screenLook, [`${screen}.${part}`]: v } })),
   });
 
   return (
@@ -210,7 +216,7 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
             </div>
             {screen !== 'welcome' ? (
               <React.Fragment key={screen}>
-                <Field label={t('photobox.title2')} {...screenKey('title')} />
+                <Field maxLength={120} label={t('photobox.title2')} {...screenKey('title')} />
                 <ImageField label={t('photobox.background')} kind="background" {...screenKey('backgroundUrl')} />
               </React.Fragment>
             ) : (
@@ -266,7 +272,7 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
             {number('countdownSeconds', 'booth.countdown', 1, 15)}
             {number('reviewSeconds', 'booth.review', 0, 15)}
             {number('sessionSeconds', 'booth.sessionTimer', 30, 900)}
-            {number('retentionDays', 'booth.retention', 1, 90)}
+            {number('retentionDays', 'booth.retention', 1, MAX_RETENTION_DAYS)}
             {check('playAudio', 'booth.audio')}
           </Group>
         </Section>

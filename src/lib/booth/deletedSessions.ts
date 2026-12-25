@@ -2,21 +2,20 @@
 
 // Photos deleted in the dashboard are deleted from the booth's computer too, also those it still had to upload.
 import { useEffect, useRef } from 'react';
+import { timeNow } from '@/lib/clock';
 import { storeOf } from '@/lib/cloud';
 import { within } from '@/lib/problem';
-import { emptyLocally, getLocalSessions, type AnySession } from '@/lib/sessions';
-import { deleteMedia } from './mediaStore';
+import type { AnySession } from '@/lib/sessionRecord';
+import { emptyLocally, getLocalSessions } from '@/lib/sessions';
 import { hasPhotos } from './sessionAssets';
-import { markDone, parseQueue, UPLOAD_QUEUE_KEY } from './uploadQueue';
+import { dropWaiting } from './waiting';
 
 const recordOf = (id: string) => `photo_sessions/${id}`;
 
 /** Drops a session's photos from this computer. */
-export async function forgetPhotos(id: string, at = Date.now()): Promise<void> {
+export async function forgetPhotos(id: string, at = timeNow()): Promise<void> {
   emptyLocally(id, at);
-  const queue = parseQueue(localStorage.getItem(UPLOAD_QUEUE_KEY));
-  if (queue.some((q) => q.sessionId === id)) localStorage.setItem(UPLOAD_QUEUE_KEY, JSON.stringify(markDone(queue, id)));
-  await deleteMedia(id);
+  await dropWaiting(id);
 }
 
 /** Asks the cloud whether a session's photos were deleted, and drops them here if so. Without an answer they stay. */

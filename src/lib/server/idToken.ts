@@ -33,19 +33,30 @@ function b64url(s: string): Uint8Array {
 
 const json = (s: string) => JSON.parse(new TextDecoder().decode(b64url(s))) as Record<string, unknown>;
 
+/** Which of Google's keys signed it. */
+function keyOf(head: string): string | null {
+  try {
+    const { alg, kid } = json(head);
+    return alg === 'RS256' && typeof kid === 'string' ? kid : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Null for a token that isn't good. Throws when Google's keys can't be read. */
 export async function verifyIdToken(
   token: string,
   projectId: string,
   fetchKeys: KeyFetcher = fetchGoogleKeys,
   now = Date.now(),
 ): Promise<TokenClaims | null> {
+  const parts = token.split('.');
+  if (parts.length !== 3 || !projectId) return null;
+  const kid = keyOf(parts[0]);
+  if (!kid) return null;
+  const jwk = (await fetchKeys()).keys.find((k) => k.kid === kid);
+  if (!jwk) return null;
   try {
-    const parts = token.split('.');
-    if (parts.length !== 3 || !projectId) return null;
-    const header = json(parts[0]);
-    if (header.alg !== 'RS256' || typeof header.kid !== 'string') return null;
-    const jwk = (await fetchKeys()).keys.find((k) => k.kid === header.kid);
-    if (!jwk) return null;
     const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     const ok = await crypto.subtle.verify(
       'RSASSA-PKCS1-v1_5',

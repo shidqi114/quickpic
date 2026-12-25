@@ -7,6 +7,7 @@ class FakeRecorder {
   static all: FakeRecorder[] = [];
   static isTypeSupported = () => true;
   state = 'inactive';
+  mimeType = 'video/webm;codecs=vp9';
   ondataavailable: ((e: { data: Blob }) => void) | null = null;
   onstop: (() => void) | null = null;
   constructor() {
@@ -27,18 +28,27 @@ class FakeRecorder {
 Object.assign(globalThis, { MediaRecorder: FakeRecorder });
 const stream = {} as MediaStream;
 
-const clips = new Map<string, Blob>();
-URL.createObjectURL = (blob) => {
-  const url = `clip-${clips.size}`;
-  clips.set(url, blob as Blob);
-  return url;
-};
+/** Node has no FileReader. */
+class FakeReader {
+  result: string | null = null;
+  error = null;
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  readAsDataURL(file: Blob) {
+    void file.arrayBuffer().then((bytes) => {
+      this.result = `data:${file.type};base64,${Buffer.from(bytes).toString('base64')}`;
+      this.onload?.();
+    });
+  }
+}
+Object.assign(globalThis, { FileReader: FakeReader });
+const clip = (text: string) => `data:video/webm;base64,${Buffer.from(text).toString('base64')}`;
 
 test('a pose gets its clip', async () => {
   const live = new LivePhotoRecorder();
   live.startRecording(stream);
   FakeRecorder.all.at(-1)!.give('pose 1');
-  assert.equal(await clips.get(await live.stopRecording())!.text(), 'pose 1');
+  assert.equal(await live.stopRecording(), clip('pose 1'));
 });
 
 test('a camera that closed during the recording means no clip, and never a wait', async () => {
@@ -58,5 +68,5 @@ test('shooting a pose again leaves the first try out of the clip', async () => {
   assert.equal(first.state, 'inactive');
   first.give('late');
   FakeRecorder.all.at(-1)!.give('second try');
-  assert.equal(await clips.get(await live.stopRecording())!.text(), 'second try');
+  assert.equal(await live.stopRecording(), clip('second try'));
 });

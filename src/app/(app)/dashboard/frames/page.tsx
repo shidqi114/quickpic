@@ -16,6 +16,7 @@ import { BadPicture, shrinkImage, uploadPicture } from '@/lib/dashboard/imageUpl
 import { useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
 import { dayKey } from '@/lib/day';
+import { problemOf } from '@/lib/problem';
 import { detectTemplateSlots } from '@/lib/slotDetector';
 import type { FrameTemplate } from '@/types/photobooth';
 
@@ -111,7 +112,10 @@ export default function FramesPage() {
       const names = (library.data?.groups ?? []).flatMap((g) => (g !== from ? [g] : to ? [to] : []));
       await Promise.all(changed.map(saveFrame));
       await saveGroups(ownerId, names);
-      if (can('photobox')) await moveCategoryPrice(ownerId, from, to);
+      await moveCategoryPrice(ownerId, from, to).catch((err) => {
+        // Older rules let only Roles with the Photobox page change a price.
+        if (can('photobox') || problemOf(err) !== 'denied') throw err;
+      });
       library.change((d) => ({ frames: d.frames.map((f) => changed.find((c) => c.id === f.id) ?? f), groups: names }));
       setGroup(to ?? null);
     });

@@ -1,10 +1,11 @@
 /**
  * Guest session clock: one deadline from the first shot to the QR.
+ * It counts on `performance.now()`, which goes on evenly when the computer's own clock is set right.
  * Pure module: unit tests import it directly.
  */
 
 /** Never more than the total: the clock's last tick can be from before the session. */
-export function secondsLeft(startedAt: number, totalSeconds: number, now = Date.now()) {
+export function secondsLeft(startedAt: number, totalSeconds: number, now = performance.now()) {
   return Math.min(totalSeconds, Math.max(0, Math.ceil((startedAt + totalSeconds * 1000 - now) / 1000)));
 }
 

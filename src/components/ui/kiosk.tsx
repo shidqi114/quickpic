@@ -1,7 +1,17 @@
 'use client';
 
-import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { bestGrid } from '@/lib/booth/grid';
+import { kioskColors } from '@/lib/booth/kioskColors';
+
+/** The whole screen of the booth's computer, in the Owner's colours. */
+export function Kiosk({ colors, children }: { colors: Parameters<typeof kioskColors>[0]; children: React.ReactNode }) {
+  return (
+    <main className="kiosk relative h-screen w-screen overflow-hidden bg-stage text-stage-ink font-display select-none touch-manipulation" style={kioskColors(colors) as React.CSSProperties}>
+      {children}
+    </main>
+  );
+}
 
 /** What an Owner set for a screen in the dashboard: a title in place of the screen's own, and a picture behind it. */
 export const OwnLook = createContext<{ title?: string; background?: string }>({});
@@ -21,6 +31,34 @@ export function PushButton({ tone = 'plain', className = '', ...button }: React.
       {...button}
       className={`push h-16 px-8 text-[1.5rem] font-semibold inline-flex items-center justify-center gap-3 whitespace-nowrap ${TONES[tone]} ${className}`}
     />
+  );
+}
+
+const HOLD_MS = 3_000;
+
+/** A quiet button in the corner that has to be held for three seconds, so a tap does nothing. */
+export function HoldButton({ onHeld, children }: { onHeld: () => void; children: React.ReactNode }) {
+  const [held, setHeld] = useState(false);
+  const done = useEffectEvent(onHeld);
+  useEffect(() => {
+    if (!held) return;
+    const timer = setTimeout(() => done(), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [held]);
+  const stop = () => setHeld(false);
+  return (
+    <button
+      type="button"
+      onPointerDown={() => setHeld(true)}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      className="absolute left-8 bottom-8 overflow-hidden h-14 px-6 rounded-2xl border-[0.15rem] text-[1.25rem] font-semibold cursor-pointer touch-none select-none"
+    >
+      <span aria-hidden className={`absolute inset-0 origin-left bg-current opacity-30 ease-linear ${held ? 'scale-x-100 transition-[scale] duration-3000' : 'scale-x-0'}`} />
+      {children}
+    </button>
   );
 }
 

@@ -17,9 +17,9 @@ test('ranges: today, yesterday, 7 and 30 days, custom', () => {
   assert.deepEqual(rangeDays({ range: 'custom', from: '2026-12-01', to: '2026-12-03' }, NOW), { from: '2026-12-01', to: '2026-12-03' });
 });
 
-test('a custom range takes its days in either order and waits for a whole year', () => {
+test('a custom range takes its days in either order, and either end may be open', () => {
   assert.deepEqual(rangeDays({ range: 'custom', from: '2026-12-09', to: '2026-12-03' }, NOW), { from: '2026-12-03', to: '2026-12-09' });
-  assert.deepEqual(rangeDays({ range: 'custom', from: '0002-12-01', to: '2026-12-03' }, NOW), { from: '', to: '2026-12-03' });
+  assert.deepEqual(rangeDays({ range: 'custom', from: '', to: '2026-12-03' }, NOW), { from: '', to: '2026-12-03' });
   assert.deepEqual(rangeDays({ range: 'custom', from: '', to: '' }, NOW), { from: '', to: '' });
 });
 
@@ -69,10 +69,16 @@ test('breakdown has one row per photobox, by location, biggest income first', ()
 });
 
 test('the trend has a point for every day, even empty ones', () => {
-  const t = trend([sale({ at: at(13) }), sale({ at: at(13), method: 'bypass', amount: 0 }), sale({ at: at(15), amount: 10000 })], { from: '2026-12-13', to: '2026-12-16' });
+  const t = trend([sale({ at: at(13) }), sale({ at: at(13), method: 'bypass', amount: 0 }), sale({ at: at(15), amount: 10000 })], { from: '2026-12-12', to: '2026-12-15' }, NOW);
   assert.equal(t.by, 'day');
-  assert.deepEqual(t.points.map((p) => [p.key, p.transactions, p.income, p.sessions]), [['2026-12-13', 1, 35000, 2], ['2026-12-14', 0, 0, 0], ['2026-12-15', 1, 10000, 1], ['2026-12-16', 0, 0, 0]]);
-  assert.deepEqual(trend([], { from: '2026-12-16', to: '2026-12-13' }).points, []);
+  assert.deepEqual(t.points.map((p) => [p.key, p.transactions, p.income, p.sessions]), [['2026-12-12', 0, 0, 0], ['2026-12-13', 1, 35000, 2], ['2026-12-14', 0, 0, 0], ['2026-12-15', 1, 10000, 1]]);
+  assert.deepEqual(trend([], { from: '2026-12-15', to: '2026-12-13' }, NOW).points, []);
+});
+
+test('the trend never draws days before the app or after today', () => {
+  const t = trend([sale({ at: at(15) }), sale({ at: 0 })], { from: '0002-01-01', to: '9999-12-31' }, NOW);
+  assert.deepEqual([t.points[0].key, t.points.at(-1)!.key, t.points.length], ['2020-01', '2026-12', 84]);
+  assert.deepEqual(trend([], { from: '2027-01-01', to: '2027-02-01' }, NOW).points, []);
 });
 
 test('a long trend goes by month and an open range starts at the first sale', () => {
@@ -95,4 +101,5 @@ test('a stored filter is read back; junk falls back to the default', () => {
   assert.equal(parseFilter(JSON.stringify({ range: 'nope', from: 'x' })).range, '7d');
   assert.deepEqual(parseFilter('{bad'), DEFAULT_FILTER);
   assert.deepEqual(parseFilter(null), DEFAULT_FILTER);
+  assert.deepEqual([parseFilter('{"range":"custom","from":"0002-12-01","to":"2026-12-03"}')].map((f) => [f.from, f.to]), [['', '2026-12-03']]);
 });

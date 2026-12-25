@@ -38,7 +38,22 @@ function isTrustedUrl(url, origins) {
   }
 }
 
+/**
+ * How long to wait before something that failed is started again: 2 seconds at first, up to a minute
+ * when it keeps failing. Five quiet minutes start the count over.
+ */
+function pauses(clock = Date.now) {
+  const steps = [2_000, 5_000, 15_000, 60_000];
+  let tries = 0;
+  let last = -Infinity;
+  return () => {
+    tries = clock() - last > 5 * 60_000 ? 0 : Math.min(tries + 1, steps.length - 1);
+    last = clock();
+    return steps[tries];
+  };
+}
+
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
-module.exports = { parseAppUrl, trustedOrigins, isTrustedUrl, escapeHtml };
+module.exports = { parseAppUrl, trustedOrigins, isTrustedUrl, pauses, escapeHtml };

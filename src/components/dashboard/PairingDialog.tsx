@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, Loader2 } from 'lucide-react';
 import { formatPairingCode } from '@/lib/booth/pairing';
+import { timeNow } from '@/lib/clock';
 import { newPairingCode, onPaired, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { useEvery, useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
@@ -15,8 +16,8 @@ export function PairingDialog({ booth, onClose }: { booth: BoothRow; onClose: ()
   const copy = useCopy();
   const code = useLoad(useCallback(() => newPairingCode(booth), [booth]));
   const [paired, setPaired] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  useEvery(1_000, () => setNow(Date.now()));
+  const [now, setNow] = useState(timeNow);
+  useEvery(1_000, () => setNow(timeNow()));
   useEffect(() => onPaired(booth, () => setPaired(true)), [booth]);
 
   const seconds = code.data ? Math.max(0, Math.ceil((code.data.expiresAt - now) / 1000)) : 0;

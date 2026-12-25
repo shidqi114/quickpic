@@ -67,6 +67,16 @@ test('invites appear as invited users', () => {
   assert.equal(u[0].status, 'invited');
 });
 
+test('a person is in the list once, whatever invites are left over', () => {
+  const u = mergeTeam({
+    owner: null,
+    members: [{ uid: 'u1', email: 'rina@x.com', role: 'staff' }],
+    invites: [{ email: 'new@x.com', role: 'admin' }, { email: 'New@x.com', role: 'staff' }, { email: 'rina@x.com', role: 'staff' }],
+    records: [rec('new', { email: 'new@x.com', pin: '222222' })],
+  });
+  assert.deepEqual(u.map((x) => [x.userId, x.status, x.role]), [['rina', 'active', 'staff'], ['new', 'invited', 'admin']]);
+});
+
 test('search matches User ID and email', () => {
   const u = mergeTeam({ owner: null, members: [{ uid: '1', email: 'rina@x.com', role: 'staff' }], invites: [], records: [] });
   assert.equal(searchUsers(u, 'RIN').length, 1);
@@ -84,7 +94,11 @@ test('problems: id, taken, pin, email, role', () => {
   assert.equal(userProblem({ ...ok, pin: '12' }, others, roles), 'pin');
   assert.equal(userProblem({ ...ok, pin: '111111' }, others, roles), 'pinTaken');
   assert.equal(userProblem({ ...ok, pin: '' }, others, roles), null);
+  assert.equal(userProblem({ ...ok, userId: '...' }, others, roles), 'userId');
+  assert.equal(userProblem({ ...ok, userId: 'x'.repeat(41) }, others, roles), 'userId');
+  assert.equal(userProblem({ ...ok, userId: 'x'.repeat(40) }, others, roles), null);
   assert.equal(userProblem({ ...ok, email: 'nope' }, others, roles), 'email');
+  assert.equal(userProblem({ ...ok, email: `${'x'.repeat(250)}@x.com` }, others, roles), 'email');
   assert.equal(userProblem({ ...ok, email: 'RINA@x.com' }, others, roles), 'emailTaken');
   assert.equal(userProblem({ ...ok, role: 'ghost' }, others, roles), 'role');
 });
