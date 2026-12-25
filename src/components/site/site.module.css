@@ -1,0 +1,179 @@
+/* Only for the website: its type while loading, its motion, and long texts. */
+
+/* The computer's own typefaces, made as wide as Bricolage. They stand in while it loads, so nothing moves once it's there.
+   Bricolage is drawn narrower the larger it is, so the largest headlines have their own. */
+@font-face {
+  font-family: "Text Arial";
+  src: local("Arial"), local("ArialMT");
+  font-weight: 200 500;
+  size-adjust: 104.1%;
+}
+@font-face {
+  font-family: "Text Arial";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 501 800;
+  size-adjust: 101%;
+}
+@font-face {
+  font-family: "Text Roboto";
+  src: local("Roboto"), local("Roboto-Regular");
+  font-weight: 200 500;
+  size-adjust: 104.3%;
+}
+@font-face {
+  font-family: "Text Roboto";
+  src: local("Roboto Bold"), local("Roboto-Bold"), local("Roboto");
+  font-weight: 501 800;
+  size-adjust: 107.2%;
+}
+@font-face {
+  font-family: "Poster Arial";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 800;
+  size-adjust: 76%;
+}
+@font-face {
+  font-family: "Poster Roboto";
+  src: local("Roboto Bold"), local("Roboto-Bold"), local("Roboto");
+  font-weight: 800;
+  size-adjust: 80.7%;
+}
+@font-face {
+  font-family: "Headline Arial";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 800;
+  size-adjust: 69.5%;
+}
+@font-face {
+  font-family: "Headline Roboto";
+  src: local("Roboto Bold"), local("Roboto-Bold"), local("Roboto");
+  font-weight: 800;
+  size-adjust: 73.8%;
+}
+body.site {
+  font-family: "Bricolage Grotesque", "Text Arial", "Text Roboto", system-ui, sans-serif;
+}
+.site :global(.poster),
+.text :is(h2, h3) {
+  font-family: "Bricolage Grotesque", "Poster Arial", "Poster Roboto", system-ui, sans-serif;
+}
+@media (min-width: 64rem) {
+  .site h1:global(.poster) {
+    font-family: "Bricolage Grotesque", "Headline Arial", "Headline Roboto", system-ui, sans-serif;
+  }
+}
+
+.site :focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
+/* The start screen, played once: the strip drops in, the camera flashes four times, and each photo lands on the strip. */
+.drop {
+  animation: drop 0.7s 0.2s cubic-bezier(0.3, 1.2, 0.5, 1) backwards;
+}
+.taken {
+  animation: develop 0.5s calc(1s + var(--shot) * 0.95s) ease-out backwards;
+}
+.pose {
+  animation: appear 1ms calc(0.5s + var(--shot) * 0.95s) backwards;
+}
+.flash {
+  opacity: 0;
+  animation: flash 0.95s 1s ease-out 4;
+}
+@keyframes drop {
+  from { translate: 0 -130%; }
+}
+@keyframes develop {
+  from { opacity: 0; filter: brightness(2.5); }
+}
+@keyframes appear {
+  from { visibility: hidden; }
+}
+@keyframes flash {
+  0% { opacity: 1; }
+  45%, 100% { opacity: 0; }
+}
+
+/* A strip that comes out of its slot while the page is scrolled. */
+@supports (animation-timeline: view()) {
+  .printed {
+    animation: printed linear both;
+    animation-timeline: view(block);
+    animation-range: entry 0% cover 55%;
+  }
+  @keyframes printed {
+    from { translate: 0 -78%; }
+    35%, 42% { translate: 0 -48%; }
+    68%, 74% { translate: 0 -20%; }
+    to { translate: 0 0; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop, .taken, .pose, .flash, .printed {
+    animation: none;
+  }
+}
+
+/* Long texts: guides, help, terms. */
+.text {
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+.text > * + * {
+  margin-top: 1.1rem;
+}
+.text h2 {
+  font-size: clamp(1.9rem, 3.4vw, 2.6rem);
+  margin-top: 3.4rem;
+  scroll-margin-top: 1.5rem;
+}
+.text h3 {
+  font-size: 1.5rem;
+  margin-top: 2.2rem;
+  scroll-margin-top: 1.5rem;
+}
+.text h2:first-child,
+.text h3:first-child {
+  margin-top: 0;
+}
+.text :is(h2, h3) {
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.text h2 + *,
+.text h3 + * {
+  margin-top: 0.8rem;
+}
+.text :is(p, ul, ol, dl) {
+  max-width: 42rem;
+}
+.text ul {
+  list-style: disc;
+  padding-left: 1.3rem;
+}
+.text ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+.text li + li {
+  margin-top: 0.45rem;
+}
+.text a:not([class]),
+.links dd a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.text strong {
+  font-weight: 700;
+}
+.text .ours {
+  padding: 1rem 1.25rem 1.1rem;
+  background: var(--color-paper-surface);
+}

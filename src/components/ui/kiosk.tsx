@@ -34,7 +34,7 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
           role="tab"
           aria-selected={v === value}
           onClick={() => onChange(v)}
-          className={`h-12 px-6 rounded-xl text-[1.25rem] font-semibold whitespace-nowrap flex items-center gap-2 cursor-pointer ${v === value ? 'bg-stage-ink text-stage' : 'text-stage-muted'}`}
+          className={`h-12 px-[min(1.5rem,4vw)] rounded-xl text-[1.25rem] font-semibold whitespace-nowrap flex items-center gap-2 cursor-pointer ${v === value ? 'bg-stage-ink text-stage' : 'text-stage-muted'}`}
         >
           {label}
         </button>
@@ -142,3 +142,23 @@ export function PhotoGrid({ count, children }: { count: number; children: React.
 
 /** One place in a PhotoGrid. */
 export const TILE = 'relative w-(--tile) aspect-[4/3] cursor-pointer';
+
+/** A number in a ring that runs out with it. */
+export function Countdown({ left, from }: { left: number; from: number }) {
+  return (
+    <div role="timer" className="relative w-40 h-40 rounded-full bg-accent text-accent-ink grid place-items-center shadow-[0_0.5rem_2rem_rgb(0_0_0/0.35)]">
+      <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" fill="none" stroke="currentColor" strokeWidth={6}>
+        <circle cx={50} cy={50} r={44} opacity={0.25} />
+        <circle cx={50} cy={50} r={44} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - (left - 1) / Math.max(1, from)} strokeLinecap="round" className="transition-[stroke-dashoffset] duration-1000 ease-linear" />
+      </svg>
+      <span key={left} className="poster text-[6rem] tabular-nums animate-tick">
+        {left}
+      </span>
+    </div>
+  );
+}
+
+/** A word of praise, between two photos. */
+export function Shout({ children }: { children: React.ReactNode }) {
+  return <span className="poster text-[4rem] px-6 py-3 bg-accent text-accent-ink -rotate-3 animate-pop-in shadow-[0_0.5rem_2rem_rgb(0_0_0/0.35)]">{children}</span>;
+}

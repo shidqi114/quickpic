@@ -6,11 +6,12 @@ import { FramePreview } from '@/components/ui/FramePreview';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
 import { authProblem } from '@/lib/problem';
+import { PAGES, type PageKey } from '@/lib/site/pages';
 import type { UserProfile } from '@/types/photobooth';
 import { ui } from './ui';
 
 export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => void }) {
-  const { t } = useDashT();
+  const { t, lang } = useDashT();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [signUp, setSignUp] = useState(false);
@@ -42,6 +43,12 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => voi
       setNote({ key: 'auth.resetSent', bad: false });
     });
   };
+
+  const sitePage = (key: PageKey) => (
+    <a href={PAGES[key].path[lang]} target="_blank" className="text-ink underline underline-offset-4">
+      {PAGES[key].name[lang]}
+    </a>
+  );
 
   return (
     <main className="min-h-dvh grid max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">
@@ -78,6 +85,11 @@ export function SignInForm({ onSignedIn }: { onSignedIn: (u: UserProfile) => voi
         <button type="submit" disabled={busy} className={`${ui.primary} h-12`}>
           {t(signUp ? 'auth.signUp' : 'auth.submit')}
         </button>
+        {signUp && (
+          <p className="text-[15px] text-muted">
+            {t('auth.agree')} {sitePage('terms')} {t('auth.and')} {sitePage('privacy')}.
+          </p>
+        )}
         <div className="flex flex-wrap justify-between gap-x-4">
           <button
             type="button"

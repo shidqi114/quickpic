@@ -56,3 +56,5 @@ Extra prints of a session that already printed. Paid by QRIS or in **Cash**, or 
 ## Flagged ambiguities
 
 - "staff" meant both kiosk PIN users and the Staff dashboard role. Resolved: everyone is a **User**; Staff is only a **Role**.
+- "photobooth" and "photobox" are the same machine. Resolved: the dashboard says photobox; the public website also says photobooth, the word people search for.
+- "the website" meant everything Vercel serves. Resolved: it is only the public pages at `/` and `/id`; the dashboard and the booth screens are the app.

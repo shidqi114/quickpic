@@ -56,6 +56,8 @@ const TEXT = {
   'auth.signOut': ['Sign out', 'Keluar'],
   'auth.signUpTitle': ['Create account', 'Buat akun'],
   'auth.signUp': ['Create account', 'Buat akun'],
+  'auth.agree': ['By signing up you agree to our', 'Dengan mendaftar, Anda menyetujui'],
+  'auth.and': ['and', 'dan'],
   'auth.newAccount': ['New here? Create an account', 'Belum punya akun? Buat akun'],
   'auth.haveAccount': ['Have an account? Sign in', 'Sudah punya akun? Masuk'],
   'auth.noAccess': ['This account can’t open the dashboard.', 'Akun ini tidak bisa membuka dasbor.'],

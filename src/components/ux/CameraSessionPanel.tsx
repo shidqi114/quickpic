@@ -3,7 +3,7 @@
 import { useContext, useEffect, useState } from 'react';
 import { Camera, FlipHorizontal2, RotateCcw } from 'lucide-react';
 import { CameraViewfinder } from '@/components/CameraViewfinder';
-import { behind, OwnLook, PhotoGrid, Print, PushButton, TILE } from '@/components/ui/kiosk';
+import { behind, Countdown, OwnLook, PhotoGrid, Print, PushButton, Shout, TILE } from '@/components/ui/kiosk';
 import type { WelcomeLanguage } from '@/types/photobooth';
 
 const COPY = {
@@ -215,23 +215,4 @@ export function CameraSessionPanel(p: CameraSessionPanelProps) {
       </footer>
     </section>
   );
-}
-
-/** A number in a ring that runs out with it. */
-function Countdown({ left, from }: { left: number; from: number }) {
-  return (
-    <div role="timer" className="relative w-40 h-40 rounded-full bg-accent text-accent-ink grid place-items-center shadow-[0_0.5rem_2rem_rgb(0_0_0/0.35)]">
-      <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" fill="none" stroke="currentColor" strokeWidth={6}>
-        <circle cx={50} cy={50} r={44} opacity={0.25} />
-        <circle cx={50} cy={50} r={44} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - (left - 1) / Math.max(1, from)} strokeLinecap="round" className="transition-[stroke-dashoffset] duration-1000 ease-linear" />
-      </svg>
-      <span key={left} className="poster text-[6rem] tabular-nums animate-tick">
-        {left}
-      </span>
-    </div>
-  );
-}
-
-function Shout({ children }: { children: React.ReactNode }) {
-  return <span className="poster text-[4rem] px-6 py-3 bg-accent text-accent-ink -rotate-3 animate-pop-in shadow-[0_0.5rem_2rem_rgb(0_0_0/0.35)]">{children}</span>;
 }

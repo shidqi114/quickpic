@@ -4,12 +4,13 @@ import { useRef, useState } from 'react';
 import { Download, Share2 } from 'lucide-react';
 import { slideAt, type Slide } from '@/lib/guestGallery';
 import { profileUrl } from '@/lib/sharing';
+import { pathOf } from '@/lib/site/pages';
 import type { WelcomeLanguage } from '@/types/photobooth';
 import { guestButton, guestDate, GuestHeader, GuestPage, type Look } from './guest';
 
-const COPY: Record<WelcomeLanguage, { save: string; saveAll: string; saving: string; share: string; copied: string; keptUntil: (day: string) => string; review: string }> = {
-  en: { save: 'Save', saveAll: 'Save all', saving: 'Saving…', share: 'Share', copied: 'Link copied', keptUntil: (d) => `Kept until ${d}.`, review: 'Review us on Google Maps' },
-  id: { save: 'Simpan', saveAll: 'Simpan semua', saving: 'Menyimpan…', share: 'Bagikan', copied: 'Tautan disalin', keptUntil: (d) => `Disimpan sampai ${d}.`, review: 'Beri ulasan di Google Maps' },
+const COPY: Record<WelcomeLanguage, { save: string; saveAll: string; saving: string; share: string; copied: string; keptUntil: (day: string) => string; privacy: string; review: string }> = {
+  en: { save: 'Save', saveAll: 'Save all', saving: 'Saving…', share: 'Share', copied: 'Link copied', keptUntil: (d) => `Kept until ${d}.`, privacy: 'Privacy', review: 'Review us on Google Maps' },
+  id: { save: 'Simpan', saveAll: 'Simpan semua', saving: 'Menyimpan…', share: 'Bagikan', copied: 'Tautan disalin', keptUntil: (d) => `Disimpan sampai ${d}.`, privacy: 'Privasi', review: 'Beri ulasan di Google Maps' },
 };
 
 interface GuestPhotosProps {
@@ -112,6 +113,9 @@ export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, sli
             </a>
           ))}
           {keptUntil > 0 && <span>{copy.keptUntil(guestDate(keptUntil, language))}</span>}
+          <a href={pathOf('privacy', language)} target="_blank" className="underline underline-offset-4">
+            {copy.privacy}
+          </a>
         </p>
       </div>
     </GuestPage>

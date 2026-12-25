@@ -52,11 +52,11 @@ export function GuestHeader({ look, boothName, when }: { look?: Look | null; boo
   );
 }
 
-const button = 'push px-5 text-center font-semibold flex items-center justify-center gap-2';
+const button = 'push text-center font-semibold flex items-center justify-center gap-2';
 
 export const guestButton = {
-  main: `${button} h-14 text-[18px] bg-accent text-accent-ink [--edge:var(--color-accent-press)]`,
-  plain: `${button} h-12 text-[16px] bg-paper-line text-ink [--edge:color-mix(in_srgb,var(--color-paper-line),black_18%)]`,
+  main: `${button} h-14 px-5 text-[18px] bg-accent text-accent-ink [--edge:var(--color-accent-press)]`,
+  plain: `${button} h-12 px-3 text-[16px] bg-paper-line text-ink [--edge:color-mix(in_srgb,var(--color-paper-line),black_18%)]`,
 };
 
 /** An Owner's Link-in-Bio page. */

@@ -12,6 +12,14 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-25',
+    title: { en: 'A website, with help and terms', id: 'Situs web, dengan bantuan dan ketentuan' },
+    body: {
+      en: 'QuickPic’s own address now opens a public website. It has a setup guide, answers for when something doesn’t work, and the terms of use and privacy policy. Sign in at the top of that page, or bookmark this dashboard.',
+      id: 'Alamat QuickPic kini membuka situs web untuk umum. Isinya panduan menyiapkan photobooth, jawaban saat ada masalah, serta ketentuan penggunaan dan kebijakan privasi. Masuk lewat bagian atas halaman itu, atau simpan dashboard ini sebagai bookmark.',
+    },
+  },
+  {
+    date: '2026-12-25',
     title: { en: 'A new look for the photobox', id: 'Tampilan baru photobox' },
     body: {
       en: 'Every screen your guests see is new, and while they pose all their photos are in view at once, up to 12. Photoboxes without a chosen style now start with Photo strip. The price is one choice in the photobox settings: Free, General price, Own price or Typed by staff. If staff mistype a price, correct it on the Income page. A screen nobody touches for five minutes goes back to the start.',

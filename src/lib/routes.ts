@@ -1,7 +1,7 @@
 /**
- * One place for the three apps' paths and base URLs.
+ * One place for the apps' paths and base URLs. The website's pages are in site/pages.ts.
  *
- * Today all three run on one deployment, so links stay relative. To move the
+ * Today everything runs on one deployment, so links stay relative. To move the
  * dashboard to its own subdomain, set NEXT_PUBLIC_DASHBOARD_URL.
  */
 
@@ -17,6 +17,13 @@ const DASHBOARD_BASE = trim(process.env.NEXT_PUBLIC_DASHBOARD_URL);
 export const PUBLIC_GALLERY_ORIGIN = trim(
   process.env.NEXT_PUBLIC_PUBLIC_GALLERY_URL ||
     process.env.NEXT_PUBLIC_APP_URL ||
+    'https://quickpic-olive.vercel.app'
+);
+
+/** The website's own address, for search engines and link previews. Vercel names the domain once a custom one is added. */
+export const SITE_ORIGIN = trim(
+  process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`) ||
     'https://quickpic-olive.vercel.app'
 );
 
@@ -38,7 +45,8 @@ export function guestGalleryUrl(sessionId: string, imageUrl?: string, origin = P
   return imageUrl ? `${base}?img=${encodeURIComponent(imageUrl)}` : base;
 }
 
-/** Where `/` sends a visitor: the kiosk app opens the booth, a browser the dashboard. */
-export function rootTarget(userAgent: string | null | undefined): string {
-  return /Electron/i.test(userAgent || '') ? BOOTH_PATH : DASHBOARD_PATH;
-}
+/** The desktop app. Its first versions open `/`, which is the website now, so they are sent on to the booth. */
+export const isDesktopApp = (userAgent: string | null | undefined) => /Electron/i.test(userAgent || '');
+
+/** Pages that stay out of search engines: the apps, and guests' photos. */
+export const isUnlisted = (pathname: string) => /^\/(booth|dashboard|g|e|api)(\/|$)/.test(pathname);

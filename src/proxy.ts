@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { BOOTH_PATH, isDesktopApp, isUnlisted } from '@/lib/routes';
 import { pageRules } from '@/lib/server/pageRules';
 
 const CSP = pageRules(process.env.NODE_ENV !== 'production');
@@ -6,7 +7,8 @@ const CSP = pageRules(process.env.NODE_ENV !== 'production');
 /** Security headers on every page and route; no caching for /api and /dashboard. */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const response = NextResponse.next();
+  const toBooth = pathname === '/' && isDesktopApp(request.headers.get('user-agent'));
+  const response = toBooth ? NextResponse.redirect(new URL(BOOTH_PATH, request.url)) : NextResponse.next();
 
   // Defense-in-depth HTTP security headers
   response.headers.set('X-Content-Type-Options', 'nosniff');
@@ -21,6 +23,9 @@ export function proxy(request: NextRequest) {
     'Permissions-Policy',
     'camera=(self), microphone=(), geolocation=(), display-capture=(self)'
   );
+
+  // A robots.txt block would keep search engines from reading this, and still let them list the address.
+  if (isUnlisted(pathname)) response.headers.set('X-Robots-Tag', 'noindex');
 
   // Prevent caching of sensitive API or Admin endpoints
   if (pathname.startsWith('/api') || pathname.startsWith('/dashboard')) {

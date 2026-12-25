@@ -1,10 +1,13 @@
 import type { FrameTemplate, PhotoFilter, SlotAdjustment, StickerItem, StripFooter } from '@/types/photobooth';
 import { filterCss, filterGrain, FilterDef } from '@/lib/booth/filters';
+import { filterPixels } from '@/lib/booth/filterPixels';
 import { drawGrain } from '@/lib/booth/grain';
 import { BORDER, FOOTER_LINE, footerSize, PRINT_SIZE } from '@/lib/booth/printSize';
 import { EMOJI_SIZE, LABEL_SHAPE, LABEL_SIZE, LABELS } from '@/lib/booth/stickers';
 
 const FONT = '"Bricolage Grotesque", sans-serif';
+/** The heavy, narrow type of the booth's titles. */
+const POSTER = '"Bricolage Poster", sans-serif';
 const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 
 function applyFilterToCanvas(
@@ -16,6 +19,14 @@ function applyFilterToCanvas(
 ) {
   const css = filterCss(filter, custom);
   if (css === 'none' || typeof document === 'undefined') return;
+
+  // Safari's canvas has no filters.
+  if (ctx.filter === undefined) {
+    const picture = ctx.getImageData(0, 0, width, height);
+    filterPixels(picture.data, css);
+    ctx.putImageData(picture, 0, 0);
+    return;
+  }
 
   // Redraw the canvas through the same CSS filter the editor preview uses.
   const copy = document.createElement('canvas');
@@ -53,12 +64,6 @@ function loadImage(src: string): Promise<Picture> {
   });
 }
 
-/** The heavy, narrow type of the booth's titles. */
-function posterType(ctx: CanvasRenderingContext2D, size: number) {
-  ctx.font = `800 ${size}px ${FONT}`;
-  ctx.fontStretch = 'condensed';
-}
-
 /** Draws a sticker as ui/Sticker.tsx shows it. */
 function drawSticker(ctx: CanvasRenderingContext2D, { content, x, y, scale, rotation }: StickerItem) {
   const { width, height } = ctx.canvas;
@@ -70,7 +75,7 @@ function drawSticker(ctx: CanvasRenderingContext2D, { content, x, y, scale, rota
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (label) {
-    posterType(ctx, size);
+    ctx.font = `800 ${size}px ${POSTER}`;
     const w = ctx.measureText(content).width + size * LABEL_SHAPE.x * 2;
     const h = size * (1 + LABEL_SHAPE.y * 2);
     ctx.fillStyle = label.fill;
@@ -96,8 +101,8 @@ export async function renderStrip(
   const [images, overlay] = await Promise.all([
     Promise.all(photoUrls.map(loadImage)),
     template.overlayPngUrl ? loadImage(template.overlayPngUrl) : null,
-    // A canvas does not wait for a font.
-    document.fonts.load(`800 20px ${FONT}`).catch(() => {}),
+    // A canvas does not wait for its fonts.
+    ...[`500 20px ${FONT}`, `800 20px ${POSTER}`].map((font) => document.fonts.load(font).catch(() => {})),
   ]);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -143,9 +148,8 @@ export async function renderStrip(
     const line = height * FOOTER_LINE;
     ctx.fillStyle = template.textColor;
     ctx.textAlign = 'center';
-    posterType(ctx, width * size.title);
+    ctx.font = `800 ${width * size.title}px ${POSTER}`;
     ctx.fillText(footer.title, width / 2, line, width * 0.9);
-    ctx.fontStretch = 'normal';
     ctx.font = `500 ${width * size.date}px ${FONT}`;
     ctx.globalAlpha = 0.8;
     ctx.fillText(footer.date, width / 2, line + width * size.date * 1.5, width * 0.9);

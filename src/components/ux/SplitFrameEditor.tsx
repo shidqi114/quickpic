@@ -2,14 +2,15 @@
 
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
+import { FilterChoices, StickerChoices } from '@/components/ui/DecorateTools';
 import { FramePreview } from '@/components/ui/FramePreview';
 import { PushButton, Screen, Tabs } from '@/components/ui/kiosk';
 import { StickerCanvasLayer } from '@/components/ui/StickerCanvasLayer';
-import { allFilters, filterCss, filterGrain, filterName, filtersFor, type FilterDef } from '@/lib/booth/filters';
+import { allFilters, filterCss, filterGrain, filtersFor, type FilterDef } from '@/lib/booth/filters';
 import { windowPhotos } from '@/lib/booth/frames';
 import { grainStyle } from '@/lib/booth/grain';
 import { frameAspect, PRINT_SIZE } from '@/lib/booth/printSize';
-import { EMOJI, LABELS, newSticker } from '@/lib/booth/stickers';
+import { newSticker } from '@/lib/booth/stickers';
 import type { FrameTemplate, SlotAdjustment, StickerItem, StripFooter, WelcomeLanguage } from '@/types/photobooth';
 
 const COPY: Record<WelcomeLanguage, { title: string; filters: string; stickers: string; remove: string; clear: string; back: string; next: string }> = {
@@ -107,37 +108,16 @@ export function SplitFrameEditor({ language, photos, template, adjustments, onAd
           </div>
 
           {tab === 'filters' ? (
-            <div className="min-h-0 -m-1 p-1 overflow-y-auto grid grid-cols-3 portrait:grid-cols-5 gap-3 content-start">
-              {filtersFor(allFilters(customFilters), filterIds).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={f.id === filter}
-                  onClick={() => onAdjust(windows, { filter: f.id })}
-                  className={`p-1.5 pb-2 rounded-2xl grid gap-1.5 cursor-pointer ${f.id === filter ? 'bg-stage-ink text-stage' : 'bg-stage-2'}`}
-                >
-                  <span className="relative block aspect-square rounded-xl overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {photo && <img src={photo} alt="" className="w-full h-full object-cover" style={{ filter: f.css }} />}
-                    {f.grain ? <span className="absolute inset-0" style={grainStyle(f.grain) ?? undefined} /> : null}
-                  </span>
-                  <span className="text-[1.05rem] leading-tight font-medium truncate">{filterName(f, language)}</span>
-                </button>
-              ))}
-            </div>
+            <FilterChoices
+              filters={filtersFor(allFilters(customFilters), filterIds)}
+              picked={filter}
+              photo={photo}
+              language={language}
+              onPick={(id) => onAdjust(windows, { filter: id })}
+              className="min-h-0 -m-1 p-1 overflow-y-auto grid-cols-3 portrait:grid-cols-5"
+            />
           ) : (
-            <div className="min-h-0 overflow-y-auto grid gap-3 content-start">
-              <div className="flex flex-wrap gap-2.5">
-                {Object.keys(LABELS).map((content) => (
-                  <Pick key={content} content={content} className="text-[1.25rem]" onPick={add} />
-                ))}
-              </div>
-              <div className="grid grid-cols-5 portrait:grid-cols-9 gap-2">
-                {EMOJI.map((content) => (
-                  <Pick key={content} content={content} className="aspect-square rounded-2xl bg-stage-ink/20 text-[2.4rem] leading-none" onPick={add} />
-                ))}
-              </div>
-            </div>
+            <StickerChoices onPick={add} className="min-h-0 overflow-y-auto" emojiClassName="grid-cols-5 portrait:grid-cols-9 text-[2.4rem]" />
           )}
         </div>
       </div>
@@ -149,19 +129,4 @@ export function SplitFrameEditor({ language, photos, template, adjustments, onAd
     setStickers([...stickers, sticker]);
     setStickerId(sticker.id);
   }
-}
-
-function Pick({ content, className, onPick }: { content: string; className: string; onPick: (content: string) => void }) {
-  const label = LABELS[content];
-  return (
-    <button type="button" onClick={() => onPick(content)} className={`cursor-pointer active:scale-90 transition-transform ${className}`}>
-      {label ? (
-        <span className="poster block px-3 py-2 rounded-md border border-stage-line whitespace-nowrap" style={{ backgroundColor: label.fill, color: label.ink }}>
-          {content}
-        </span>
-      ) : (
-        content
-      )}
-    </button>
-  );
 }

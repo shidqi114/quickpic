@@ -8,6 +8,14 @@
   font-display: swap;
 }
 
+/* The same file, always narrow and heavy: Safari's canvas can't ask for a width. For lib/compositor.ts. */
+@font-face {
+  font-family: "Bricolage Poster";
+  src: url("/fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 800;
+  font-stretch: 75%;
+}
+
 @theme inline {
   --font-display: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
 }

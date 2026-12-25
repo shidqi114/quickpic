@@ -60,7 +60,7 @@ Browser storage:
 
 ## 🔄 4. Kiosk State Machine Flow
 
-The kiosk is [`src/app/booth/page.tsx`](src/app/booth/page.tsx). A computer that is not paired yet shows a pairing screen first.
+The kiosk is [`page.tsx`](src/app/%28app%29/booth/page.tsx) in `src/app/(app)/booth`. A computer that is not paired yet shows a pairing screen first.
 
 ```mermaid
 flowchart TD
@@ -96,16 +96,21 @@ flowchart TD
 ├── hardware-daemon/           # Python daemon for the Canon camera and the printer
 ├── scripts/cleanup-expired.mts # Deletes expired pictures, run daily by GitHub Actions
 ├── __tests__/                 # Unit tests; security/ runs against the Firestore emulator
+├── public/site/               # The website's drawn guests and pictures of the app
 └── src/
+    ├── proxy.ts               # Security headers; the desktop app at / → /booth
     ├── app/
-    │   ├── page.tsx           # Desktop app → /booth, browsers → /dashboard
-    │   ├── booth/             # The kiosk
-    │   ├── dashboard/         # One folder per dashboard page
-    │   ├── g/[id]/            # A guest's photos
-    │   ├── e/[ownerId]/[eventId]/ # Photos of an event guests agreed to share
-    │   ├── l/[slug]/          # Link page
+    │   ├── (site)/            # The public website: English in (en)/, Indonesian in id/
+    │   ├── (app)/             # Everything else. Search engines may only list l/
+    │   │   ├── booth/         # The kiosk
+    │   │   ├── dashboard/     # One folder per dashboard page
+    │   │   ├── g/[id]/        # A guest's photos
+    │   │   ├── e/[ownerId]/[eventId]/ # Photos of an event guests agreed to share
+    │   │   └── l/[slug]/      # Link page
+    │   ├── global-not-found.tsx, robots.ts, sitemap.ts
     │   └── api/upload/        # Uploads to Cloudinary
     ├── components/
+    │   ├── site/              # The website's pages and their text (parts.tsx has the building blocks)
     │   ├── dashboard/         # Dashboard building blocks (ui.tsx, fields.tsx, DataTable, Feedback…)
     │   ├── ux/                # Kiosk screens
     │   └── ui/                # Building blocks of the kiosk (kiosk.tsx) and guest pages (guest.tsx), frame preview, stickers
@@ -115,6 +120,7 @@ flowchart TD
         ├── dashboard/         # Dashboard reads, numbers and access
         ├── hardware/          # Client of the daemon on port 8000
         ├── server/            # Upload checks
+        ├── site/              # The website's addresses, titles and facts for search engines
         ├── dashStrings.ts     # All dashboard text, English and Indonesian
         ├── day.ts             # Calendar days
         ├── problem.ts         # What went wrong, in terms a person can act on
@@ -122,6 +128,8 @@ flowchart TD
 ```
 
 Dashboard pages read with `useLoad`, show it with `<Ready>`, and save with `act` from `useFeedback`, so loading, errors and unsaved changes look the same everywhere.
+
+The website reads nothing from Firestore and sets no cookies. Its pages are built ahead; only the download page looks up the newest release, once an hour. The privacy page says what visitors leave behind, so change it when that changes. Every page is in both languages; `__tests__/site.test.ts` checks this. What it says about the app must be true today.
 
 ---
 
