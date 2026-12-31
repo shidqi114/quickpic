@@ -37,7 +37,7 @@ const WORDS: Record<OperatorLang, Record<Trouble | 'title' | 'browser' | 'again'
     browser: 'Browser sudah terbuka. Masuk di sana, lalu photobox lanjut sendiri.',
     again: 'Buka lagi browsernya',
     scan: 'Pindai dengan ponsel',
-    number: 'Ponsel Anda menampilkan nomor yang sama:',
+    number: 'Nomor ini juga muncul di ponsel:',
     type: 'Ketik kode',
     back: 'Pindai kode QR',
     where: 'Dashboard → Photobox → Pasangkan',
@@ -118,8 +118,12 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
   useEffect(() => (app ? askToBePaired(setRequest, (found) => arrived(found)) : undefined), [app]);
 
   const scan = request !== null && !typing;
+  /** With something to scan, or a browser that has opened, the title stands beside it. */
+  const beside = request !== null || browser;
+  /** Whoever types the code has given up on the browser, unless there is nothing else to do. */
+  const inBrowser = browser && !(typing && request);
   return (
-    <section className="pop absolute inset-0 bg-stage text-stage-ink p-8 flex portrait:flex-col items-center justify-center gap-x-24 gap-y-10">
+    <section className="pop absolute inset-0 bg-stage text-stage-ink p-8 flex portrait:flex-col items-center justify-center gap-x-[min(6rem,7vw)] gap-y-10">
       <div className="absolute right-8 top-8">
         <Tabs
           value={lang}
@@ -131,20 +135,19 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
         />
       </div>
 
-      {(scan || browser) && (
+      {beside && (
         <div className="max-w-[32rem] grid gap-7 justify-items-start portrait:justify-items-center portrait:text-center">
           <h1 className="poster text-[5rem]">{words.title}</h1>
-          {browser && (
-            <>
-              <p className="text-[1.75rem] font-medium">{words.browser}</p>
-              <PushButton onClick={() => setAsked((n) => n + 1)}>{words.again}</PushButton>
-            </>
-          )}
+          {inBrowser && <p className="text-[1.75rem] font-medium">{words.browser}</p>}
+          <div className="flex flex-wrap gap-4 portrait:justify-center">
+            {inBrowser && <PushButton onClick={() => setAsked((n) => n + 1)}>{words.again}</PushButton>}
+            {request && <PushButton onClick={() => setTyping(!typing)}>{typing ? words.back : words.type}</PushButton>}
+          </div>
         </div>
       )}
 
       {scan ? (
-        <div className="grid gap-4 justify-items-center text-center">
+        <div className="shrink-0 grid gap-4 justify-items-center text-center whitespace-nowrap">
           <h2 className="text-[2rem] font-semibold">{words.scan}</h2>
           <span className="w-[19.5rem] h-[19.5rem] rounded-3xl bg-white text-ink grid place-items-center">
             {request ? <QRCodeSVG value={scanUrl(request.id)} size={256} className="block w-[17rem] h-[17rem]" /> : <Loader2 className="w-10 h-10 animate-spin" />}
@@ -153,12 +156,12 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
           <p className="min-h-[4rem] poster text-[4rem] tabular-nums tracking-[0.08em]">{request?.number}</p>
         </div>
       ) : (
-        <div className="grid gap-6 justify-items-center text-center">
-          {!browser && <h1 className="poster text-[4.5rem]">{words.title}</h1>}
+        <div className="shrink-0 grid gap-6 justify-items-center text-center">
+          {!beside && <h1 className="poster text-[4.5rem]">{words.title}</h1>}
           <p className="text-[1.5rem] font-medium">{words.where}</p>
           <div className="flex gap-2.5" aria-label="Pairing code">
             {Array.from({ length: 10 }, (_, i) => (
-              <span key={i} className={`poster ${i === 5 ? 'ml-4 ' : ''}w-14 portrait:w-[3.4rem] h-[4.75rem] rounded-2xl grid place-items-center text-[2.75rem] tabular-nums ${i < code.length ? 'bg-white text-ink' : 'bg-stage-3'}`}>
+              <span key={i} className={`poster ${i === 5 ? 'ml-4 ' : ''}w-[min(3.5rem,4.4vw)] portrait:w-[3.4rem] h-[4.75rem] rounded-2xl grid place-items-center text-[2.75rem] tabular-nums ${i < code.length ? 'bg-white text-ink' : 'bg-stage-3'}`}>
                 {code[i] ?? ''}
               </span>
             ))}
@@ -170,11 +173,6 @@ export function BoothPairingScreen({ onPaired }: { onPaired: (p: LocalPairing) =
         </div>
       )}
 
-      {request && (
-        <PushButton className="absolute right-8 bottom-8" onClick={() => setTyping(!typing)}>
-          {typing ? words.back : words.type}
-        </PushButton>
-      )}
       {app && <HoldButton onHeld={() => void app.quitApp()}>{words.exit}</HoldButton>}
     </section>
   );
