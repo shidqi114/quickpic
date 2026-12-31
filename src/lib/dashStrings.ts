@@ -139,6 +139,9 @@ const TEXT = {
   'photobox.printer.paper': ['Printer out of paper', 'Kertas printer habis'],
   'photobox.printer.stopped': ['Printer stopped', 'Printer berhenti'],
   'photobox.uploads': ['Waiting to upload: {n}', 'Menunggu unggah: {n}'],
+  'photobox.trouble.service': ['Camera and printer don’t answer', 'Kamera dan printer tidak menjawab'],
+  'photobox.trouble.cameraStuck': ['Canon gives no picture', 'Canon tidak memberi gambar'],
+  'photobox.trouble.cameraGone': ['Canon not connected', 'Canon tidak terhubung'],
   'photobox.add': ['Add photobox', 'Tambah photobox'],
   'photobox.search': ['Search', 'Cari'],
   'photobox.colName': ['Name', 'Nama'],
@@ -468,6 +471,21 @@ const TEXT = {
   'staff.err.pin': ['PIN is 6 digits.', 'PIN 6 digit.'],
   'staff.err.userTaken': ['That User ID exists.', 'User ID sudah ada.'],
   'staff.err.pinTaken': ['Another User has that PIN.', 'Pengguna lain memakai PIN itu.'],
+
+  // Troubleshoot. What the checks say is in booth/troubleshootText.ts.
+  'help.open': ['Troubleshoot', 'Perbaikan'],
+  'help.title': ['Troubleshoot {name}', 'Perbaikan {name}'],
+  'help.checking': ['Checking…', 'Memeriksa…'],
+  'help.fixing': ['Fixing. This can take half a minute.', 'Memperbaiki. Bisa sampai setengah menit.'],
+  'help.restarting': ['Restarting the app…', 'Memulai ulang aplikasi…'],
+  'help.busy': ['Someone is using the photobox. It answers once they are done.', 'Photobox sedang dipakai. Jawabannya datang setelah selesai.'],
+  'help.fine': ['Everything works.', 'Semuanya berfungsi.'],
+  'help.works': ['Works', 'Berfungsi'],
+  'help.fixed': ['Fixed', 'Sudah beres'],
+  'help.fix': ['Fix', 'Perbaiki'],
+  'help.restart': ['Restart app', 'Mulai ulang aplikasi'],
+  'help.again': ['Check again', 'Periksa lagi'],
+  'help.send': ['Send by WhatsApp', 'Kirim lewat WhatsApp'],
 
   // Roles
   'roles.title': ['Roles', 'Peran'],

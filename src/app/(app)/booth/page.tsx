@@ -46,6 +46,7 @@ import { useBoothUpdate } from '@/lib/booth/useBoothUpdate';
 import { electron } from '@/lib/booth/electron';
 import { isDecoy, previewWatermark } from '@/lib/booth/genuine';
 import { isFirebaseConfigured } from '@/lib/firebase';
+import { useHelp } from '@/lib/booth/useHelp';
 import { useLeftAlone, WAIT_SECONDS } from '@/lib/booth/useLeftAlone';
 import { useSelfRepair } from '@/lib/booth/useSelfRepair';
 import { useSpeed } from '@/lib/booth/useSpeed';
@@ -68,6 +69,7 @@ import { SessionClock } from '@/components/ux/SessionClock';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { NoPhotos } from '@/components/ux/NoPhotos';
 import { OldPhotoStep } from '@/components/ux/OldPhotoStep';
+import { Repairing } from '@/components/ux/Repairing';
 import { BoothPairingScreen } from '@/components/ux/BoothPairingScreen';
 import { StaffCorner, StaffPinPad, StaffMenu } from '@/components/ux/StaffAccess';
 import { PayStaff } from '@/components/ux/StaffPrice';
@@ -140,7 +142,6 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
     if (idle) onLeave?.();
   }, [idle, onLeave]);
   const cameraExposure = useCameraExposure(pairing, booth, boothConfig);
-  useBoothHealth(pairing, booth, boothConfig);
   const appUpdate = useBoothUpdate(currentStep, staff !== null);
   const ownerFrames = useOwnerFrames(pairing, idle);
   const ownerFilters = useOwnerFilters(pairing, idle);
@@ -148,10 +149,6 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   const ownerStaff = useOwnerStaff(pairing, idle);
   const ownerSharing = useOwnerSharing(pairing, idle);
   const pickups = usePickups(pairing, boothConfig);
-  // Also after a power cut, and after staff have emptied the printer's queue or printed one again.
-  useEffect(() => {
-    if (idle && staff === null) tellPickups(pairing, boothConfig);
-  }, [idle, staff, pairing, boothConfig]);
   const reloadStaff = () => readStaff(pairing);
   const operatorSettings = useMemo(
     () => ({
@@ -237,7 +234,15 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   const startWait = useSpeed(capturedPhotos, currentSession !== null);
   /** What Troubleshoot looks at. */
   const boothNow: BoothNow = { pairing, config: boothConfig, uploads, sync: boothSettings.sync, updateReady: appUpdate?.status === 'ready' };
-  useSelfRepair(boothNow, idle && staff === null);
+  const repairing = useHelp(booth, boothNow, idle && staff === null);
+  /** Nobody uses the booth, and nobody works on it. */
+  const free = idle && staff === null && !repairing;
+  const trouble = useSelfRepair(boothNow, free);
+  useBoothHealth(pairing, booth, boothConfig, trouble, free);
+  // Also after a power cut, and after the printer's queue was emptied or staff printed one again.
+  useEffect(() => {
+    if (free) tellPickups(pairing, boothConfig);
+  }, [free, pairing, boothConfig]);
 
   // Active timers & sequence control
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -954,6 +959,7 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
       {clockRunning && <SessionClock left={clockLeft} total={boothConfig.sessionSeconds} />}
       {leavingIn !== null && <SessionClock left={leavingIn} total={WAIT_SECONDS} />}
 
+      {repairing && <Repairing language={boothConfig.language} />}
       {staff === 'pin' && (
         <StaffPinPad pin={boothConfig.pin} staff={ownerStaff} reloadStaff={reloadStaff} onSuccess={() => setStaff('menu')} onCancel={() => setStaff(null)} />
       )}

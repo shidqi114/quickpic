@@ -4,6 +4,7 @@ import { isMap, textIn, timeIn, type RawDoc } from '../clean.ts';
 import { timeNow } from '../clock.ts';
 import { parseExposure, type CameraExposure } from '../hardware/exposure.ts';
 import { toHealth, type BoothHealth } from './health.ts';
+import { toCheckup, toHelp, type Checkup, type HelpRequest } from './help.ts';
 import { toFields, type FieldMap } from './settings.ts';
 
 export const PAIRING_TTL_MS = 15 * 60 * 1000;
@@ -54,12 +55,17 @@ export interface BoothDoc {
   camera?: CameraExposure & { at: number };
   /** Printer and waiting uploads, reported by the booth. */
   health?: BoothHealth;
+  /** What the dashboard's Troubleshoot asked for last, and the booth's answer. */
+  help?: HelpRequest;
+  checkup?: Checkup;
 }
 
 /** A booth's record as anyone may have written it. */
 export function toBooth(raw: RawDoc): BoothDoc & { id: string } {
   const at = (key: 'pairedAt' | 'unpairedAt' | 'lastSeenAt') => (timeIn(raw[key]) ? { [key]: timeIn(raw[key]) } : {});
   const health = toHealth(raw.health);
+  const help = toHelp(raw.help);
+  const checkup = toCheckup(raw.checkup);
   return {
     id: raw.id,
     ownerId: textIn(raw.ownerId),
@@ -73,6 +79,8 @@ export function toBooth(raw: RawDoc): BoothDoc & { id: string } {
     ...at('lastSeenAt'),
     ...(isMap(raw.camera) ? { camera: { ...parseExposure(raw.camera), at: timeIn(raw.camera.at) } } : {}),
     ...(health ? { health } : {}),
+    ...(help ? { help } : {}),
+    ...(checkup ? { checkup } : {}),
   };
 }
 

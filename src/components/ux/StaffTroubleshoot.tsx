@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Check as Tick, Loader2, X } from 'lucide-react';
 import { PushButton, Screen } from '@/components/ui/kiosk';
 import { electron } from '@/lib/booth/electron';
-import { fixAll, look, newPaper, type BoothNow } from '@/lib/booth/fixes';
+import { fixAll, look, newPaper, restartBooth, type BoothNow } from '@/lib/booth/fixes';
 import { autoFixes, isProblem, type Check, type Report, type StaffFix } from '@/lib/booth/troubleshoot';
 import { checkSays, checkSteps, checkTitle, isAutoFix, isStaffFix, staffFixLabel } from '@/lib/booth/troubleshootText';
 
@@ -80,10 +80,12 @@ export function StaffTroubleshoot({ booth, onSessions, onBack }: { booth: BoothN
   };
   const byHand = async (what: StaffFix) => {
     if (what === 'openSessions') return onSessions();
-    if (what === 'reload') return location.reload();
     if (what === 'install') return void electron()?.installUpdate?.();
     setDoing('fix');
-    await newPaper(latest.current);
+    if (what === 'reload') {
+      // When it must not restart now, the list says why.
+      if (await restartBooth()) return;
+    } else await newPaper(latest.current);
     await checkOver();
   };
 

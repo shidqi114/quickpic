@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { autoFixes, checkHardware, diagnose, isProblem, repair, SelfRepair, CHECK_IDS, DISK_LOW_MB, PAPER_LOW, type AutoFix, type Check, type CheckId, type Snapshot } from '../src/lib/booth/troubleshoot.ts';
-import { checkSays, checkSteps, checkTitle, isAutoFix, isStaffFix, staffFixLabel } from '../src/lib/booth/troubleshootText.ts';
+import { checkSays, checkSteps, checkTitle, isAutoFix, isStaffFix, problemMessage, staffFixLabel } from '../src/lib/booth/troubleshootText.ts';
 
 /** A booth where everything works. */
 const booth = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -144,6 +144,8 @@ describe('words', () => {
     ...(['tap', 'photo', 'qr'] as const).map((spot) => ({ slow: [{ spot, ms: 9_000 }] })),
     { updateReady: true },
   ].flatMap((over) => diagnose(booth(over as Partial<Snapshot>)).filter(isProblem));
+  // The dashboard says this of a photobox that doesn't answer.
+  all.push({ id: 'internet', status: 'fail', tag: 'away' });
 
   test('say what is wrong in both languages, with the number in place', () => {
     for (const lang of ['en', 'id'] as const) {
@@ -164,6 +166,14 @@ describe('words', () => {
     assert.equal(checkSays({ id: 'internet', status: 'ok' }, 'en'), 'Works');
     assert.equal(checkSays({ id: 'uploads', status: 'ok', n: 3 }, 'en'), '3 on their way');
     assert.equal(checkSays({ id: 'paper', status: 'ok', tag: 'left', n: 600 }, 'id'), 'Sisa sekitar 600 lembar');
+  });
+  test('a message for whoever stands at the booth has the problems with their steps, and nothing else', () => {
+    const text = problemMessage('Mall 1', diagnose(booth({ printer: 'paper', owedPrints: 2 })), 'id');
+    const [name, printer, prints, ...rest] = text.split('\n\n');
+    assert.equal(name, 'Mall 1');
+    assert.match(printer, /^Printer: Kertas atau ribbon printer habis.*\n1\. Buka printer.*\n2\. .*\n3\. /);
+    assert.match(prints, /^Cetakan: .*2/);
+    assert.deepEqual(rest, []);
   });
   test('a fix is the booth’s or a person’s, never both', () => {
     assert.ok(isAutoFix('sync') && !isStaffFix('sync'));

@@ -1,14 +1,20 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { hardwareFixes, runQuietly, type BoothNow } from './fixes';
+import { hardwareChecks, runQuietly, type BoothNow } from './fixes';
+import { troubleIn, type HardwareTrouble } from './health';
 import { repeat } from './repeat';
-import { SelfRepair } from './troubleshoot';
+import { autoFixes, SelfRepair } from './troubleshoot';
 
 const LOOK_MS = 60_000;
 
-/** While nobody uses the booth, it starts a camera, printer or service that hangs again by itself. */
-export function useSelfRepair(booth: BoothNow, idle: boolean) {
+/**
+ * While nobody uses the booth, it starts a camera, printer or service that hangs again by itself.
+ * Tells what is wrong for more than a moment, for the dashboard.
+ */
+export function useSelfRepair(booth: BoothNow, idle: boolean): HardwareTrouble | undefined {
+  const [trouble, setTrouble] = useState<HardwareTrouble | undefined>();
+  const before = useRef<HardwareTrouble | undefined>(undefined);
   const [plan] = useState(() => new SelfRepair());
   const latest = useRef(booth);
   useEffect(() => {
@@ -19,7 +25,11 @@ export function useSelfRepair(booth: BoothNow, idle: boolean) {
     if (!idle) return;
     let free = true;
     const stop = repeat(LOOK_MS, async () => {
-      for (const fix of plan.due(await hardwareFixes(latest.current), performance.now())) {
+      const checks = await hardwareChecks(latest.current);
+      const found = troubleIn(checks);
+      if (!found || found === before.current) setTrouble(found);
+      before.current = found;
+      for (const fix of plan.due(autoFixes(checks), performance.now())) {
         if (!free) return;
         console.warn('[Troubleshoot] By itself:', fix);
         await runQuietly(fix, latest.current).catch((err) => console.warn('Fix failed:', fix, err));
@@ -30,4 +40,5 @@ export function useSelfRepair(booth: BoothNow, idle: boolean) {
       stop();
     };
   }, [idle, plan]);
+  return trouble;
 }

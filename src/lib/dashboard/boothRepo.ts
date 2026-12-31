@@ -1,4 +1,5 @@
 import { localStore, ownerStore, stripUndefined, type DocData, type DocStore } from '@/lib/cloud';
+import type { HelpRequest, Wants } from '@/lib/booth/help';
 import { generatePairingCode, newBoothId, PAIRING_TTL_MS, toBooth, type BoothDoc } from '@/lib/booth/pairing';
 import { followPrices, toPrices, type Prices } from '@/lib/booth/pricing';
 import { stampFields, toConfig, type BoothConfig } from '@/lib/booth/settings';
@@ -123,6 +124,22 @@ export async function saveTemplate(ownerId: string, template: OutletEvent) {
 
 export async function deleteTemplate(ownerId: string, template: OutletEvent) {
   await ownerStore().remove(`${eventsOf(ownerId, template.outletId)}/${template.id}`);
+}
+
+/** Follows one photobox. */
+export function watchPhotobox({ id, kind }: BoothRow, onData: (booth: BoothRow) => void, onError: (err: unknown) => void) {
+  return ownerStore(kind).watch<Raw>(
+    `booths/${id}`,
+    (raw) => raw && onData({ ...toBooth({ ...raw, id }), kind }),
+    () => onError(new Error('denied'))
+  );
+}
+
+/** Asks a photobox to check itself, to fix itself or to start again. It answers in `checkup`. */
+export async function askHelp({ id, kind }: BoothRow, wants: Wants): Promise<HelpRequest> {
+  const help: HelpRequest = { id: crypto.randomUUID(), wants, at: timeNow() };
+  await ownerStore(kind).set(`booths/${id}`, { help }, { merge: true });
+  return help;
 }
 
 /** Calls back once a device has paired with the booth. */

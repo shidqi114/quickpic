@@ -172,21 +172,22 @@ service cloud.firestore {
         && text(sent().name, 200) && text(sent().get('location', ''), 200) && text(sent().outletId, 200)
         && sent().createdAt is number && sent().fields is map;
       allow delete: if canOpen(resource.data.ownerId, ['photobox']);
-      // People: the name, the location and the settings. They can cut the device off, not choose one.
+      // People: the name, the location, the settings, and asking for a check or a repair. They can cut the device off, not choose one.
       allow update: if canOpen(resource.data.ownerId, ['photobox'])
-        && changed().hasOnly(['name', 'location', 'fields', 'unpairedAt', 'deviceUid'])
+        && changed().hasOnly(['name', 'location', 'fields', 'unpairedAt', 'deviceUid', 'help'])
         && good('name', text(sent().name, 200)) && good('location', text(sent().location, 200))
-        && good('fields', sent().fields is map) && good('unpairedAt', sent().unpairedAt is number) && good('deviceUid', sent().deviceUid == '');
+        && good('fields', sent().fields is map) && good('unpairedAt', sent().unpairedAt is number) && good('deviceUid', sent().deviceUid == '')
+        && good('help', sent().help is map);
       // The Settings page saves how long photos stay; the Frames page moves the price of a renamed category.
       allow update: if canOpen(resource.data.ownerId, ['settings', 'frames'])
         && changed().hasOnly(['fields']) && sent().fields is map
         && ((canOpen(resource.data.ownerId, ['settings']) && changedFields().hasOnly(['retentionDays']))
           || (canOpen(resource.data.ownerId, ['frames']) && changedFields().hasOnly(['categoryPrices'])));
-      // The paired booth: its settings, last seen, camera, and printer and upload state.
+      // The paired booth: its settings, last seen, camera, the state it is in, and what a check found.
       allow update: if bound()
-        && changed().hasOnly(['fields', 'lastSeenAt', 'camera', 'health'])
+        && changed().hasOnly(['fields', 'lastSeenAt', 'camera', 'health', 'checkup'])
         && good('fields', sent().fields is map) && good('lastSeenAt', sent().lastSeenAt is number)
-        && good('camera', sent().camera is map) && good('health', sent().health is map);
+        && good('camera', sent().camera is map) && good('health', sent().health is map) && good('checkup', sent().checkup is map);
       // Pairing: a valid code and a device record made with it.
       allow update: if hasDeviceRec() && sent().deviceUid == request.auth.uid
         && changed().hasOnly(['deviceUid', 'pairedAt']) && sent().pairedAt is number

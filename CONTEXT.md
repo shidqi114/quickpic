@@ -53,8 +53,8 @@ The eight digits of a **Pickup**, shown on the booth and on the guest's photo pa
 Extra prints of a session that already printed. Paid by QRIS or in **Cash**, or done by **Bypass**.
 
 **Troubleshoot**:
-The staff screen on the booth that checks the booth over and fixes the common problems itself, so staff rarely need to call support.
-_Avoid_: diagnostics, support mode
+Checks a booth over, fixes the common problems by itself, and gives a person steps for the rest, so nobody has to wait for support. Staff open it on the booth. The owner opens it in the dashboard for any booth: the booth answers once no guest uses it.
+_Avoid_: diagnostics, support mode, remote control
 
 **Prints per roll**:
 How many **Sheets** a full roll has. The booth counts the sheets it prints since staff last tapped **Paper changed** and warns before the roll is empty. 0 turns the count off. The printer reports when it is out of paper, but the way the booth prints doesn't tell how much is left.

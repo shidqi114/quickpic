@@ -6,8 +6,9 @@
 import type { PrinterState } from '../hardware/daemon-client.ts';
 import type { Spot } from '../perf.ts';
 
+export const CHECK_STATUSES = ['ok', 'warn', 'fail', 'skip'] as const;
 /** 'fail': guests notice. 'warn': they will, or something waits. 'skip': this booth doesn't use it. */
-export type CheckStatus = 'ok' | 'warn' | 'fail' | 'skip';
+export type CheckStatus = (typeof CHECK_STATUSES)[number];
 
 export const CHECK_IDS = ['internet', 'cloud', 'service', 'camera', 'printer', 'paper', 'prints', 'uploads', 'sales', 'settings', 'storage', 'clock', 'speed', 'update'] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
@@ -15,8 +16,9 @@ export type CheckId = (typeof CHECK_IDS)[number];
 /** Fixes the booth runs by itself: they lose nothing and need no hands. */
 export const AUTO_FIXES = ['restartService', 'restartCamera', 'resumePrinter', 'sync', 'upload', 'send'] as const;
 export type AutoFix = (typeof AUTO_FIXES)[number];
+export const STAFF_FIXES = ['newPaper', 'openSessions', 'reload', 'install'] as const;
 /** What takes a person standing at the booth. */
-export type StaffFix = 'newPaper' | 'openSessions' | 'reload' | 'install';
+export type StaffFix = (typeof STAFF_FIXES)[number];
 
 export interface Check {
   id: CheckId;

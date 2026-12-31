@@ -81,6 +81,21 @@ describe('booth takeover (C1)', () => {
     await no(updateDoc(doc(device('devB'), 'booths/boothA'), { health }));
     await no(updateDoc(doc(nobody(), 'booths/boothA'), { health }));
   });
+  it('lets the team ask for a repair, and only the bound device answer', async () => {
+    const help = { id: 'h', wants: 'fix', at: 5 };
+    const checkup = { helpId: 'h', state: 'done', at: 6, checks: [{ id: 'printer', status: 'ok' }], fixed: ['printer'], tried: ['resumePrinter'] };
+    const at = (db: ReturnType<typeof nobody>, change: object) => setDoc(doc(db, 'booths/boothA'), change, { merge: true });
+    await ok(at(owner('ownerA'), { help }));
+    await ok(at(await only('photobox'), { help }));
+    const other = { help: { ...help, id: 'other' }, checkup: { ...checkup, state: 'busy' } };
+    for (const db of [await only('gallery'), owner('ownerB'), device('devA'), device('devB'), nobody()]) await no(at(db, { help: other.help }));
+    await no(at(owner('ownerA'), { help: 'fix' }));
+    await ok(at(device('devA'), { checkup }));
+    // Everything a booth may tell at once stays below what the rules engine is willing to work out.
+    await ok(at(device('devA'), { checkup, fields: { price: { v: 1, at: 1 } }, lastSeenAt: 7, camera: { at: 1 }, health: { printer: 'ready' } }));
+    for (const db of [device('devB'), owner('ownerA'), nobody()]) await no(at(db, { checkup: other.checkup }));
+    await no(at(device('devA'), { checkup: 'fine' }));
+  });
   it('stops the bound device renaming or moving the booth', async () => {
     await no(updateDoc(doc(device('devA'), 'booths/boothA'), { ownerId: 'ownerB' }));
     await no(updateDoc(doc(device('devA'), 'booths/boothA'), { name: 'mine', deviceUid: 'other' }));

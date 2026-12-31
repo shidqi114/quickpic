@@ -1,10 +1,11 @@
 /**
  * What Troubleshoot says, on the booth and in the dashboard: what is wrong, and what a person can do
  * when the booth can't fix it by itself. Steps are for whoever stands at the booth, not for a technician.
+ * Owners read them on a computer of their own, so "this computer" would be the wrong one.
  * Pure module: unit tests import it directly.
  */
 import type { WelcomeLanguage } from '../../types/photobooth.ts';
-import { AUTO_FIXES, type AutoFix, type Check, type CheckId, type StaffFix } from './troubleshoot.ts';
+import { AUTO_FIXES, isProblem, type AutoFix, type Check, type CheckId, type StaffFix } from './troubleshoot.ts';
 
 type Words = Record<WelcomeLanguage, string>;
 interface Line {
@@ -21,7 +22,7 @@ const TITLES: Record<CheckId, Words> = {
   camera: w('Camera', 'Kamera'),
   printer: w('Printer', 'Printer'),
   paper: w('Paper', 'Kertas'),
-  prints: w('Failed prints', 'Cetakan gagal'),
+  prints: w('Prints', 'Cetakan'),
   uploads: w('Photo uploads', 'Unggahan foto'),
   sales: w('Sales', 'Penjualan'),
   settings: w('Settings', 'Pengaturan'),
@@ -31,16 +32,16 @@ const TITLES: Record<CheckId, Words> = {
   update: w('App version', 'Versi aplikasi'),
 };
 
-const restartComputer = w('Restart this computer.', 'Mulai ulang komputer ini.');
+const restartComputer = w("Restart the photobox's computer.", 'Mulai ulang komputer photobox.');
 const hotspot = w("Try your phone's hotspot. If that works, the venue's network is the problem.", 'Coba hotspot ponsel. Kalau berhasil, masalahnya di jaringan tempat ini.');
-const closePrograms = w('Close other programs on this computer.', 'Tutup program lain di komputer ini.');
+const closePrograms = w("Close other programs on the photobox's computer.", 'Tutup program lain di komputer photobox.');
 const makeRoom = w('Delete files you no longer need, and empty the bin.', 'Hapus file yang tidak dipakai, lalu kosongkan tempat sampah.');
 const usbAgain = w('Pull out its USB cable and plug it in again, or try another USB port.', 'Cabut kabel USB-nya lalu pasang lagi, atau coba port USB lain.');
 
 /** By check, or by check and tag. `{n}` is the check's number. */
 const LINES: Record<string, Line> = {
   'internet.none': {
-    says: w('This computer has no internet.', 'Komputer ini tidak terhubung ke internet.'),
+    says: w('The photobox has no internet.', 'Photobox tidak terhubung ke internet.'),
     steps: [
       w('Check the Wi-Fi or the network cable.', 'Periksa Wi-Fi atau kabel jaringan.'),
       w('Switch the router off and on, and wait two minutes.', 'Matikan router, nyalakan lagi, lalu tunggu dua menit.'),
@@ -49,7 +50,16 @@ const LINES: Record<string, Line> = {
   },
   'internet.blocked': {
     says: w("There is a network, but QuickPic's website doesn't answer.", 'Ada jaringan, tetapi situs QuickPic tidak menjawab.'),
-    steps: [w('The Wi-Fi may want you to sign in: open any website in a browser on this computer.', 'Wi-Fi mungkin meminta login: buka situs apa saja di browser komputer ini.'), hotspot],
+    steps: [w('The Wi-Fi may want you to sign in: open any website in a browser on the photobox.', 'Wi-Fi mungkin meminta login: buka situs apa saja di browser photobox.'), hotspot],
+  },
+  /** Only the dashboard can say this one. */
+  'internet.away': {
+    says: w("The photobox doesn't answer. Its computer is off, QuickPic isn't open, or there is no internet.", 'Photobox tidak menjawab. Komputernya mati, QuickPic tidak terbuka, atau tidak ada internet.'),
+    steps: [
+      w('Is the computer on? Close QuickPic and open it again.', 'Apakah komputernya menyala? Tutup QuickPic lalu buka lagi.'),
+      w('Check the Wi-Fi or the network cable.', 'Periksa Wi-Fi atau kabel jaringan.'),
+      w('Switch the router off and on, and wait two minutes.', 'Matikan router, nyalakan lagi, lalu tunggu dua menit.'),
+    ],
   },
   cloud: {
     says: w("The website works, but the database behind it doesn't answer. New settings and sales wait until it does.", 'Situsnya berjalan, tetapi databasenya tidak menjawab. Pengaturan dan penjualan baru menunggu.'),
@@ -60,8 +70,8 @@ const LINES: Record<string, Line> = {
     steps: [w('Tap Exit in the staff menu, then open QuickPic again.', 'Ketuk Exit di menu staf, lalu buka QuickPic lagi.'), restartComputer],
   },
   'service.browser': {
-    says: w('Printing needs the QuickPic app. This is a browser.', 'Mencetak butuh aplikasi QuickPic. Ini browser.'),
-    steps: [w('Open the photobox in the QuickPic app on this computer.', 'Buka photobox di aplikasi QuickPic di komputer ini.')],
+    says: w('Printing needs the QuickPic app. The photobox runs in a browser.', 'Mencetak butuh aplikasi QuickPic. Photobox ini dibuka di browser.'),
+    steps: [w('Open the photobox in the QuickPic app.', 'Buka photobox di aplikasi QuickPic.')],
   },
   'camera.stuck': {
     says: w('The Canon is plugged in but gives no picture.', 'Canon terpasang tetapi tidak memberi gambar.'),
@@ -81,7 +91,7 @@ const LINES: Record<string, Line> = {
     ],
   },
   'camera.denied': {
-    says: w("This computer doesn't let QuickPic use the camera.", 'Komputer ini tidak mengizinkan QuickPic memakai kamera.'),
+    says: w("The photobox's computer doesn't let QuickPic use the camera.", 'Komputer photobox tidak mengizinkan QuickPic memakai kamera.'),
     steps: [
       w('Windows: Settings, Privacy & security, Camera. Mac: System Settings, Privacy & Security, Camera.', 'Windows: Settings, Privacy & security, Camera. Mac: System Settings, Privacy & Security, Camera.'),
       w('Allow QuickPic, then open it again.', 'Izinkan QuickPic, lalu buka lagi.'),
@@ -112,7 +122,7 @@ const LINES: Record<string, Line> = {
     steps: [w('Is the printer on? Switch it off and on.', 'Apakah printer menyala? Matikan lalu nyalakan lagi.'), usbAgain, restartComputer],
   },
   'printer.missing': {
-    says: w('No photo printer was found on this computer.', 'Printer foto tidak ditemukan di komputer ini.'),
+    says: w('The photobox finds no photo printer.', 'Photobox tidak menemukan printer foto.'),
     steps: [w('Is the printer on?', 'Apakah printernya menyala?'), usbAgain, w('Is it another kind of printer? Pick it in Settings.', 'Jenis printernya lain? Pilih di Settings.')],
   },
   'paper.left': { says: w('About {n} sheets left', 'Sisa sekitar {n} lembar') },
@@ -122,25 +132,25 @@ const LINES: Record<string, Line> = {
   uploads: {
     says: w("The photos of {n} sessions can't be uploaded.", 'Foto dari {n} sesi gagal diunggah.'),
     steps: [
-      w('They are safe on this computer and are tried again by themselves.', 'Fotonya aman di komputer ini dan terus dicoba lagi.'),
+      w('They are safe on the photobox and are tried again by themselves.', 'Fotonya aman di photobox dan terus dicoba lagi.'),
       w('Tell the owner: the photo storage (Cloudinary) may be full.', 'Beri tahu pemilik: penyimpanan foto (Cloudinary) mungkin penuh.'),
     ],
   },
   sales: {
-    says: w('{n} sales are only on this computer.', '{n} penjualan baru ada di komputer ini.'),
+    says: w('{n} sales are only on the photobox.', '{n} penjualan baru ada di photobox.'),
     steps: [w('They are sent by themselves later. Don’t uninstall QuickPic before that.', 'Nanti terkirim sendiri. Jangan hapus QuickPic sebelum itu.')],
   },
   settings: {
-    says: w('{n} settings changed on this photobox are not in the dashboard yet.', '{n} pengaturan yang diubah di photobox ini belum masuk dashboard.'),
+    says: w('{n} settings changed on the photobox are not in the dashboard yet.', '{n} pengaturan yang diubah di photobox belum masuk dashboard.'),
     steps: [w('They are sent by themselves later.', 'Nanti terkirim sendiri.')],
   },
   'storage.memory': {
-    says: w("This computer can't store photos. {n} sessions are lost if it is switched off.", 'Komputer ini tidak bisa menyimpan foto. {n} sesi hilang kalau dimatikan.'),
+    says: w("The photobox can't store photos. {n} sessions are lost if it is switched off.", 'Photobox tidak bisa menyimpan foto. {n} sesi hilang kalau dimatikan.'),
     steps: [w('Leave it on until the uploads are done.', 'Biarkan menyala sampai unggahan selesai.'), makeRoom],
   },
-  'storage.low': { says: w('This computer is almost full: {n} MB left.', 'Komputer ini hampir penuh: sisa {n} MB.'), steps: [makeRoom] },
+  'storage.low': { says: w("The photobox's computer is almost full: {n} MB left.", 'Komputer photobox hampir penuh: sisa {n} MB.'), steps: [makeRoom] },
   clock: {
-    says: w("This computer's clock is {n} minutes off. QuickPic counts with the right time.", 'Jam komputer ini meleset {n} menit. QuickPic memakai waktu yang benar.'),
+    says: w('The clock of the photobox is {n} minutes off. QuickPic counts with the right time.', 'Jam photobox meleset {n} menit. QuickPic memakai waktu yang benar.'),
     steps: [w("Switch on automatic date and time in the computer's own settings.", 'Nyalakan tanggal dan waktu otomatis di pengaturan komputer.')],
   },
   'speed.tap': { says: w('The screen answers taps slowly.', 'Layar lambat menanggapi sentuhan.'), steps: [closePrograms, restartComputer] },
@@ -170,7 +180,11 @@ export function checkSays(c: Check, lang: WelcomeLanguage): string {
 /** What a person can do, once the booth has tried what it could. */
 export const checkSteps = (c: Check, lang: WelcomeLanguage): string[] => (lineOf(c)?.steps ?? []).map((s) => s[lang]);
 
-const STAFF_FIXES: Record<StaffFix, Words> = {
+/** The problems with their steps, to send to whoever stands at the booth. */
+export const problemMessage = (boothName: string, checks: Check[], lang: WelcomeLanguage): string =>
+  [boothName, ...checks.filter(isProblem).map((c) => [`${checkTitle(c.id, lang)}: ${checkSays(c, lang)}`, ...checkSteps(c, lang).map((s, i) => `${i + 1}. ${s}`)].join('\n'))].join('\n\n');
+
+const STAFF_WORDS: Record<StaffFix, Words> = {
   newPaper: w('Paper changed', 'Kertas diganti'),
   openSessions: w('Open sessions', 'Buka sesi'),
   reload: w('Restart app', 'Mulai ulang'),
@@ -178,7 +192,7 @@ const STAFF_FIXES: Record<StaffFix, Words> = {
 };
 
 /** The button of a fix that takes a person. The booth's own fixes share one button. */
-export const staffFixLabel = (fix: StaffFix, lang: WelcomeLanguage) => STAFF_FIXES[fix][lang];
+export const staffFixLabel = (fix: StaffFix, lang: WelcomeLanguage) => STAFF_WORDS[fix][lang];
 
 export const isAutoFix = (fix: Check['fix']): fix is AutoFix => (AUTO_FIXES as readonly unknown[]).includes(fix);
 export const isStaffFix = (fix: Check['fix']): fix is StaffFix => fix !== undefined && !isAutoFix(fix);

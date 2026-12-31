@@ -11,7 +11,7 @@ import { toBooth, type LocalPairing } from './pairing';
 import { flushUnsent, readCachedFields, unsentCount } from './repo';
 import { addSheets, dropJobs, failedPrints, paperChanged, sheetsUsed } from './sessionNotes';
 import { pendingFields, type BoothConfig, type FieldMap } from './settings';
-import { autoFixes, checkHardware, diagnose, repair, type AutoFix, type Check, type Hardware, type Report, type Snapshot } from './troubleshoot';
+import { checkHardware, diagnose, repair, type AutoFix, type Check, type Hardware, type Report, type Snapshot } from './troubleshoot';
 import type { useUploads } from './useUploads';
 import { onlyInMemory, waitingIds } from './waiting';
 import { webcamState } from './webcam';
@@ -145,6 +145,17 @@ export async function runFix(fix: AutoFix, { pairing, config, uploads, sync }: B
 /** Fixes what the booth can fix by itself. `booth` is asked each time: things change meanwhile. */
 export const fixAll = (booth: () => BoothNow): Promise<Report> => repair(() => look(booth()), (fix) => runFix(fix, booth()));
 
+/**
+ * Starts the camera and printer service again, and then the screens. Answers false when that would do harm:
+ * photos that are only in memory would be lost, and without the website the screens wouldn't come back.
+ */
+export async function restartBooth(): Promise<boolean> {
+  if (onlyInMemory() > 0 || !(await checkClock(4_000))) return false;
+  await electron()?.restartHardwareService?.().catch(() => {});
+  location.reload();
+  return true;
+}
+
 /** Staff put in new paper. A printer that still says it is empty prints a test sheet: many only look again when they print. */
 export async function newPaper({ pairing, config }: BoothNow): Promise<void> {
   paperChanged(pairing.boothId);
@@ -154,13 +165,10 @@ export async function newPaper({ pairing, config }: BoothNow): Promise<void> {
   if (test.ok) addSheets(pairing.boothId, test.sheets);
 }
 
-/**
- * What the camera and printer need while nobody looks after the booth. Waiting prints are never dropped
- * here: that takes someone who can print them again.
- */
-export async function hardwareFixes(booth: BoothNow): Promise<AutoFix[]> {
-  return autoFixes(checkHardware(await lookAtHardware(booth, false)));
-}
+/** What the camera and printer say, without switching anything on. */
+export const hardwareChecks = async (booth: BoothNow): Promise<Check[]> => checkHardware(await lookAtHardware(booth, false));
+
+/** Runs a fix while nobody looks after the booth. Waiting prints are never dropped here: that takes someone who can print them again. */
 export async function runQuietly(fix: AutoFix, booth: BoothNow): Promise<void> {
   if (fix === 'resumePrinter') await resumePrinter(booth.config.daemonUrl, booth.config.printerName);
   else await runFix(fix, booth);

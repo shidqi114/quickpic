@@ -1,11 +1,13 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { Wrench } from 'lucide-react';
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { DataTable, type Column } from '@/components/dashboard/DataTable';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { Picture } from '@/components/dashboard/Picture';
 import { Stats } from '@/components/dashboard/Stats';
+import { TroubleshootDialog } from '@/components/dashboard/TroubleshootDialog';
 import { LoadError, Part, Ready, ui } from '@/components/dashboard/ui';
 import { boothProblems } from '@/lib/booth/health';
 import { rupiah } from '@/lib/booth/pricing';
@@ -70,7 +72,7 @@ export default function DashboardHome() {
                   <LoadError of={sessions.error ? sessions : sales} />
                 </div>
               )}
-              <Problems booths={list} now={now} />
+              <Problems booths={list} now={now} onHelped={booths.reload} />
               {sessions.data && can('gallery') && <Recent sessions={sessions.data} booths={list} />}
               {sessions.data && <Places places={locationStats(sessions.data, list, now)} />}
             </>
@@ -97,29 +99,56 @@ function Today({ booths, sessions, income, now }: { booths: BoothRow[]; sessions
   );
 }
 
-function Problems({ booths, now }: { booths: BoothRow[]; now: number }) {
+function Problems({ booths, now, onHelped }: { booths: BoothRow[]; now: number; onHelped: () => void }) {
   const { t } = useDashT();
   const { can } = useDash();
+  const [helping, setHelping] = useState<BoothRow | null>(null);
   // What an offline photobox last said about itself may be long out of date.
-  const problems = booths.filter((b) => isOnline(b.lastSeenAt, now)).flatMap((b) => boothProblems(b.health).map((p) => ({ booth: b, text: t(p.key, 'n' in p ? { n: p.n } : undefined) })));
-  if (!problems.length) return null;
+  const inTrouble = booths.filter((b) => isOnline(b.lastSeenAt, now)).flatMap((booth) => {
+    const problems = boothProblems(booth.health);
+    return problems.length ? [{ booth, problems }] : [];
+  });
   return (
-    <Part title={t('home.attention')}>
-      <ul className={`${ui.card} divide-y divide-paper-line`}>
-        {problems.map(({ booth, text }) => (
-          <li key={`${booth.id}${text}`} className="px-4 py-3 grid sm:grid-cols-[minmax(0,16rem)_1fr] gap-x-6 gap-y-1 text-[16px]">
-            {can('photobox') ? (
-              <DashLink href={dashboardHref(`/photobox/${booth.id}`)} className="font-medium truncate hover:underline underline-offset-4">
-                {booth.name}
-              </DashLink>
-            ) : (
-              <span className="font-medium truncate">{booth.name}</span>
-            )}
-            <span className="text-negative">{text}</span>
-          </li>
-        ))}
-      </ul>
-    </Part>
+    <>
+      {inTrouble.length > 0 && (
+        <Part title={t('home.attention')}>
+          <ul className={`${ui.card} divide-y divide-paper-line`}>
+            {inTrouble.map(({ booth, problems }) => (
+              <li key={booth.id} className="px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[16px]">
+                <div className="flex-1 min-w-52 grid sm:grid-cols-[minmax(0,16rem)_1fr] gap-x-6 gap-y-1">
+                  {can('photobox') ? (
+                    <DashLink href={dashboardHref(`/photobox/${booth.id}`)} className="font-medium truncate hover:underline underline-offset-4">
+                      {booth.name}
+                    </DashLink>
+                  ) : (
+                    <span className="font-medium truncate">{booth.name}</span>
+                  )}
+                  <div className="text-negative">
+                    {problems.map((p) => (
+                      <p key={p.key}>{t(p.key, 'n' in p ? { n: p.n } : undefined)}</p>
+                    ))}
+                  </div>
+                </div>
+                {can('photobox') && (
+                  <button type="button" onClick={() => setHelping(booth)} aria-label={`${t('help.open')} ${booth.name}`} className={ui.ghost}>
+                    <Wrench className="w-4 h-4" /> {t('help.open')}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Part>
+      )}
+      {helping && (
+        <TroubleshootDialog
+          booth={helping}
+          onClose={() => {
+            setHelping(null);
+            onHelped();
+          }}
+        />
+      )}
+    </>
   );
 }
 

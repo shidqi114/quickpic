@@ -7,6 +7,7 @@ import type { CameraExposure } from '@/lib/hardware/exposure';
 import { newBypassId, type BypassEntry } from './bypass';
 import { fetchFrames } from './frameRepo';
 import type { BoothHealth } from './health';
+import type { Checkup } from './help';
 import { createOutbox } from './outbox';
 import { isCodeExpired, isPairingCode, toBooth, type BoothDoc, type LocalPairing, type PairingCodeDoc } from './pairing';
 import type { Pickup } from './pickup';
@@ -83,9 +84,15 @@ export async function reportCamera(id: string, kind: DocStore['kind'], camera: C
   await storeOf(kind).set(`booths/${id}`, { camera: { ...camera, at: timeNow() } }, { merge: true });
 }
 
-/** Booth: tells the dashboard about its printer and waiting uploads. */
+/** Booth: tells the dashboard about its hardware and waiting uploads. */
 export async function reportHealth(id: string, kind: DocStore['kind'], health: BoothHealth) {
-  await storeOf(kind).set(`booths/${id}`, { health }, { merge: true });
+  // Saving merges, so a trouble that is over has to be cleared.
+  await storeOf(kind).set(`booths/${id}`, { health: { ...health, trouble: health.trouble ?? '' } }, { merge: true });
+}
+
+/** Booth: answers the dashboard's Troubleshoot. */
+export async function reportCheckup({ boothId, source }: LocalPairing, checkup: Checkup) {
+  await storeOf(source).set(`booths/${boothId}`, { checkup }, { merge: true });
 }
 
 export async function getBooth(id: string, kind: DocStore['kind']): Promise<BoothDoc | null> {

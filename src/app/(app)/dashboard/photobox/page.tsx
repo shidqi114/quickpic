@@ -2,13 +2,14 @@
 
 import React, { useCallback, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { KeyRound, Pencil, Plus, Trash2, Unlink } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Trash2, Unlink, Wrench } from 'lucide-react';
 import { DashLink, useDash } from '@/components/dashboard/DashContext';
 import { useFeedback } from '@/components/dashboard/Feedback';
 import { SearchField } from '@/components/dashboard/fields';
 import { PageHeader } from '@/components/dashboard/PageHeader';
 import { PairingDialog } from '@/components/dashboard/PairingDialog';
 import { usePriceText } from '@/components/dashboard/PriceFields';
+import { TroubleshootDialog } from '@/components/dashboard/TroubleshootDialog';
 import { Ready, ui } from '@/components/dashboard/ui';
 import { mergeFrames } from '@/lib/booth/customFrames';
 import { listFrames } from '@/lib/booth/frameRepo';
@@ -50,6 +51,7 @@ export default function PhotoboxPage() {
   const [name, setName] = useState<string | null>(useSearchParams().has('add') ? '' : null);
   const [busy, setBusy] = useState(false);
   const [pairing, setPairing] = useState<BoothRow | null>(null);
+  const [helping, setHelping] = useState<BoothRow | null>(null);
   useEvery(REFRESH, () => {
     setNow(timeNow());
     booths.reload();
@@ -139,7 +141,7 @@ export default function PhotoboxPage() {
                 </thead>
                 <tbody>
                   {rows.map((b) => (
-                    <Row key={b.id} booth={b} frames={frames} now={now} onPair={() => setPairing(b)} onUnpair={() => void unpair(b)} onDelete={() => void remove(b)} />
+                    <Row key={b.id} booth={b} frames={frames} now={now} onPair={() => setPairing(b)} onHelp={() => setHelping(b)} onUnpair={() => void unpair(b)} onDelete={() => void remove(b)} />
                   ))}
                 </tbody>
               </table>
@@ -157,11 +159,30 @@ export default function PhotoboxPage() {
           }}
         />
       )}
+      {helping && (
+        <TroubleshootDialog
+          booth={helping}
+          onClose={() => {
+            setHelping(null);
+            booths.reload();
+          }}
+        />
+      )}
     </>
   );
 }
 
-function Row({ booth, frames, now, onPair, onUnpair, onDelete }: { booth: BoothRow; frames: string[] | null | undefined; now: number; onPair: () => void; onUnpair: () => void; onDelete: () => void }) {
+interface RowProps {
+  booth: BoothRow;
+  frames: string[] | null | undefined;
+  now: number;
+  onPair: () => void;
+  onHelp: () => void;
+  onUnpair: () => void;
+  onDelete: () => void;
+}
+
+function Row({ booth, frames, now, onPair, onHelp, onUnpair, onDelete }: RowProps) {
   const { t, locale } = useDashT();
   const price = usePriceText();
   const config = toConfig(booth.fields);
@@ -207,6 +228,7 @@ function Row({ booth, frames, now, onPair, onUnpair, onDelete }: { booth: BoothR
       <td className={`${ui.td} ${fromSm}`}>{state}</td>
       <td className={ui.td}>
         <div className="flex justify-end">
+          {paired && action(t('help.open'), <Wrench className="w-4 h-4" />, onHelp)}
           <DashLink href={edit} aria-label={`${t('photobox.edit')} ${booth.name}`} title={t('photobox.edit')} className={ui.icon}>
             <Pencil className="w-4 h-4" />
           </DashLink>
