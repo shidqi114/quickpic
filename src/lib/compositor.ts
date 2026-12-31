@@ -87,6 +87,25 @@ function drawSticker(ctx: CanvasRenderingContext2D, { content, x, y, scale, rota
   ctx.restore();
 }
 
+/** Marks one photo of a copied booth (booth/genuine.ts). Every photo gets it, so no part of the strip is left clean. */
+function drawStamp(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, h: number) {
+  const size = Math.min(w / 6, h / 3);
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.rotate(-Math.PI / 9);
+  ctx.globalAlpha = 0.8;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${size}px ${POSTER}`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size / 6;
+  ctx.strokeStyle = '#111';
+  ctx.fillStyle = '#fff';
+  ctx.strokeText(text, 0, 0, w * 0.95);
+  ctx.fillText(text, 0, 0, w * 0.95);
+  ctx.restore();
+}
+
 /**
  * Draws the finished strip at print size and returns it as a JPEG data URL. ui/FramePreview.tsx shows the same picture.
  * Fails when there is no photo to draw. An Owner's picture that can't be read is left out.
@@ -142,6 +161,7 @@ export async function renderStrip(
     ctx.drawImage(photo, x, y, w, h);
     ctx.lineWidth = BORDER.window;
     ctx.strokeRect(x, y, w, h);
+    if (footer.watermark) drawStamp(ctx, footer.watermark, x, y, w, h);
   });
 
   if (template.includeText !== false) {
@@ -154,20 +174,6 @@ export async function renderStrip(
     ctx.font = `500 ${width * size.date}px ${FONT}`;
     ctx.globalAlpha = 0.8;
     ctx.fillText(footer.date, width / 2, line + width * size.date * 1.5, width * 0.9);
-  }
-
-  // A preview/decoy build stamps the strip so a copy can never pass as a real print.
-  if (footer.watermark) {
-    ctx.save();
-    ctx.translate(width / 2, height / 2);
-    ctx.rotate(-Math.PI / 6);
-    ctx.globalAlpha = 0.16;
-    ctx.fillStyle = template.textColor;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `800 ${width * 0.085}px ${POSTER}`;
-    ctx.fillText(footer.watermark, 0, 0, width * 1.3);
-    ctx.restore();
   }
 
   const strip = canvas.toDataURL('image/jpeg', 0.95);

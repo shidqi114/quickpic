@@ -5,7 +5,7 @@ import { Check as Tick, Loader2, X } from 'lucide-react';
 import { PushButton, Screen } from '@/components/ui/kiosk';
 import { electron } from '@/lib/booth/electron';
 import { fixAll, look, newPaper, restartBooth, type BoothNow } from '@/lib/booth/fixes';
-import { autoFixes, isProblem, type Check, type Report, type StaffFix } from '@/lib/booth/troubleshoot';
+import { autoFixes, isProblem, type Check, type Report, type StaffFix } from '@/lib/booth/checks';
 import { checkSays, checkSteps, checkTitle, isAutoFix, isStaffFix, staffFixLabel } from '@/lib/booth/troubleshootText';
 
 const COPY = {

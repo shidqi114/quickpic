@@ -48,7 +48,7 @@ export interface FrameTemplate {
 export interface StripFooter {
   title: string;
   date: string;
-  /** Diagonal "SAMPLE" stamp for preview/decoy builds; absent on a genuine, configured booth. */
+  /** Written across every photo of a copied booth (lib/booth/genuine.ts). */
   watermark?: string;
 }
 

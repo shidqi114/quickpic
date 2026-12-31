@@ -4,7 +4,7 @@
  * Pure module: unit tests import it directly.
  */
 import { countIn, isMap, listIn, mapIn, textIn, timeIn } from '../clean.ts';
-import { AUTO_FIXES, CHECK_IDS, CHECK_STATUSES, STAFF_FIXES, type Check, type Report } from './troubleshoot.ts';
+import { AUTO_FIXES, CHECK_IDS, CHECK_STATUSES, STAFF_FIXES, type Check, type Report } from './checks.ts';
 
 const WANTS = ['check', 'fix', 'restart'] as const;
 /** 'check': only look. 'fix': also do what needs no hands. 'restart': start the app and its hardware service again. */

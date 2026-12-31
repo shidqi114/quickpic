@@ -64,7 +64,7 @@ Browser storage:
 
 ## 🔄 4. Kiosk State Machine Flow
 
-The kiosk is [`page.tsx`](src/app/%28app%29/booth/page.tsx) in `src/app/(app)/booth`. A computer that is not paired yet shows a pairing screen first.
+The kiosk is [`Photobooth.tsx`](src/app/%28app%29/booth/%5Bkey%5D/Photobooth.tsx). `/booth` shows it to a computer with a pass, and the pairing screen ([`page.tsx`](src/app/%28app%29/booth/page.tsx)) to everybody else.
 
 ```mermaid
 flowchart TD
@@ -94,7 +94,7 @@ flowchart TD
 - Smart pick ([`bestShot.ts`](src/lib/booth/bestShot.ts), off by default via `config.smartPick`) scores the shots by sharpness and faces, marks the best on the photo-pick screen, and fills the strip in one tap. Scoring is pure and tested; the pixel work is browser-only.
 - A session has one clock from the first shot to the QR. The screens before it, and the staff's, go back to the start after five minutes without a touch ([`useLeftAlone.ts`](src/lib/booth/useLeftAlone.ts)).
 - Every interaction has a response-time target in [`perf.ts`](src/lib/perf.ts), enforced by `__tests__/perf.test.ts` and explained in [`docs/response-time-budget.md`](docs/response-time-budget.md). Wrap a timed path in `measure()`/`startSpan()` and add its budget there.
-- The client can't be made unreadable, so a copy is made worthless instead ([ADR 0002](docs/adr/0002-make-a-copied-client-worthless.md)): [`genuine.ts`](src/lib/booth/genuine.ts) marks a client with neither the genuine shell nor a backend as a decoy, and its strips are stamped SAMPLE by the compositor.
+- Only paired photoboxes get the kiosk's code ([ADR 0002](docs/adr/0002-only-paired-photoboxes-get-the-booth.md)): [`proxy.ts`](src/proxy.ts) checks a signed pass from `/api/booth/pass`. Never import kiosk code into a page that everybody can open; `__tests__/booth-only.test.ts` notices. A copy on another server stamps SAMPLE on its strips ([`genuine.ts`](src/lib/booth/genuine.ts)).
 
 ---
 
@@ -111,17 +111,18 @@ flowchart TD
 ├── __tests__/                 # Unit tests; security/ runs against the Firestore emulator
 ├── public/site/               # The website's drawn guests and pictures of the app
 └── src/
-    ├── proxy.ts               # Security headers; the desktop app at / → /booth
+    ├── proxy.ts               # Who gets the kiosk; security headers; the desktop app at / → /booth
     ├── app/
     │   ├── (site)/            # The public website: English in (en)/, Indonesian in id/
     │   ├── (app)/             # Everything else. Search engines may only list l/
-    │   │   ├── booth/         # The kiosk
+    │   │   ├── booth/         # The pairing screen; [key]/ has the kiosk, for paired photoboxes only
     │   │   ├── dashboard/     # One folder per dashboard page
     │   │   ├── g/[id]/        # A guest's photos
     │   │   ├── e/[ownerId]/[eventId]/ # Photos of an event guests agreed to share
     │   │   ├── l/[slug]/      # Link page
     │   │   └── error.tsx      # A page that crashed. The kiosk and the dashboard have their own
     │   ├── global-not-found.tsx, robots.ts, sitemap.ts
+    │   ├── api/booth/pass/    # Gives a paired photobox the pass that the kiosk needs
     │   ├── api/upload/        # Uploads to Cloudinary
     │   ├── api/photos/        # Deletes one guest's photos there
     │   └── api/event/         # Links to an event's shared photos, for its public page

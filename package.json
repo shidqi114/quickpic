@@ -105,17 +105,7 @@
     "files": [
       "electron/**/*",
       "public/fonts/bricolage-grotesque.woff2",
-      "hardware-daemon/**/*",
-      "!hardware-daemon/.build-venv/**",
-      "!hardware-daemon/build/**",
-      "!hardware-daemon/dist-daemon/**",
-      "!hardware-daemon/canon-helper/obj/**",
-      "!hardware-daemon/canon-helper/bin/**",
-      "!hardware-daemon/dist-canon-helper/**",
       "package.json"
-    ],
-    "asarUnpack": [
-      "hardware-daemon/**/*"
     ],
     "publish": [
       {

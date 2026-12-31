@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { hardwareChecks, runQuietly, type BoothNow } from './fixes';
 import { troubleIn, type HardwareTrouble } from './health';
 import { repeat } from './repeat';
-import { autoFixes, SelfRepair } from './troubleshoot';
+import { autoFixes } from './checks';
+import { SelfRepair } from './troubleshoot';
 
 const LOOK_MS = 60_000;
 

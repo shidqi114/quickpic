@@ -27,7 +27,7 @@ Without `QUICKPIC_DAEMON_TOKEN` it answers QuickPic's own pages. With it, only r
 
 Build what the app ships with: `bash build-daemon.sh` on macOS, `powershell -ExecutionPolicy Bypass -File build-daemon.ps1` on Windows.
 
-Test the printing: `python3 -m unittest test_printing`
+Test the printing and the camera: `python3 -m unittest test_printing test_camera`
 
 ## When something isn't found
 

@@ -1,34 +1,12 @@
 /**
- * What a booth can find wrong with itself, and what it can do about it.
- * fixes.ts looks at the booth and runs the fixes; troubleshootText.ts has the words.
+ * How a booth finds what is wrong with itself, and in which order it tries what it can do about it.
+ * fixes.ts looks at the booth and runs the fixes; troubleshootText.ts has the words. Only paired booths
+ * get this code: the dashboard uses checks.ts.
  * Pure module: unit tests import it directly.
  */
 import type { PrinterState } from '../hardware/daemon-client.ts';
 import type { Spot } from '../perf.ts';
-
-export const CHECK_STATUSES = ['ok', 'warn', 'fail', 'skip'] as const;
-/** 'fail': guests notice. 'warn': they will, or something waits. 'skip': this booth doesn't use it. */
-export type CheckStatus = (typeof CHECK_STATUSES)[number];
-
-export const CHECK_IDS = ['internet', 'cloud', 'service', 'camera', 'printer', 'paper', 'prints', 'uploads', 'sales', 'settings', 'storage', 'clock', 'speed', 'update'] as const;
-export type CheckId = (typeof CHECK_IDS)[number];
-
-/** Fixes the booth runs by itself: they lose nothing and need no hands. */
-export const AUTO_FIXES = ['restartService', 'restartCamera', 'resumePrinter', 'sync', 'upload', 'send'] as const;
-export type AutoFix = (typeof AUTO_FIXES)[number];
-export const STAFF_FIXES = ['newPaper', 'openSessions', 'reload', 'install'] as const;
-/** What takes a person standing at the booth. */
-export type StaffFix = (typeof STAFF_FIXES)[number];
-
-export interface Check {
-  id: CheckId;
-  status: CheckStatus;
-  /** What exactly, such as the state of the printer. */
-  tag?: string;
-  /** The number that goes with it: sheets left, photos waiting. */
-  n?: number;
-  fix?: AutoFix | StaffFix;
-}
+import { autoFixes, CHECK_IDS, isProblem, type AutoFix, type Check, type CheckId, type CheckStatus, type Report } from './checks.ts';
 
 /** 'stuck': it is on the USB cable, but gives no picture. */
 export type CanonState = 'ready' | 'stuck' | 'none';
@@ -159,22 +137,6 @@ export function diagnose(s: Snapshot): Check[] {
     s.updateReady ? { id: 'update', status: 'warn', fix: 'install' } : s.desktop ? ok('update') : skip('update'),
   ];
   return checks.sort((a, b) => RANK[a.status] - RANK[b.status] || CHECK_IDS.indexOf(a.id) - CHECK_IDS.indexOf(b.id));
-}
-
-export const isProblem = (c: Check) => c.status === 'fail' || c.status === 'warn';
-
-/** What the booth can do by itself about these problems, each fix once. */
-export function autoFixes(checks: Check[]): AutoFix[] {
-  const wanted = checks.filter(isProblem).map((c) => c.fix);
-  return AUTO_FIXES.filter((f) => wanted.includes(f));
-}
-
-export interface Report {
-  checks: Check[];
-  /** Problems that are gone now. */
-  fixed: CheckId[];
-  /** Everything that was tried. A problem that is still there takes a person. */
-  tried: AutoFix[];
 }
 
 /**

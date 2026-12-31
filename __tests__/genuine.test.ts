@@ -1,29 +1,17 @@
-import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clientKind, isDecoy, previewWatermark } from '../src/lib/booth/genuine.ts';
+import assert from 'node:assert/strict';
+import { HOME_COOKIE, isFromUs, sampleStamp } from '../src/lib/booth/genuine.ts';
 
-test('the genuine desktop shell is always the real client', () => {
-  assert.equal(clientKind({ genuineShell: true, backendConfigured: true }), 'genuine');
-  // Even if a demo build somehow lacks the backend, the real shell is not a decoy.
-  assert.equal(clientKind({ genuineShell: true, backendConfigured: false }), 'genuine');
+test('a page from our server has the cookie that came with it, among others', () => {
+  assert.ok(isFromUs(`${HOME_COOKIE}=1`));
+  assert.ok(isFromUs(`a=b; ${HOME_COOKIE}=1; c=d`));
 });
 
-test('a browser kiosk wired to the backend is the real client', () => {
-  assert.equal(clientKind({ genuineShell: false, backendConfigured: true }), 'configured');
+test('a copy on another server has none', () => {
+  for (const cookies of ['', 'a=b', `x${HOME_COOKIE}=1`, `${HOME_COOKIE}=`, `${HOME_COOKIE}=10`]) assert.ok(!isFromUs(cookies), cookies);
 });
 
-test('a copy with neither shell nor backend gets the decoy', () => {
-  assert.equal(clientKind({ genuineShell: false, backendConfigured: false }), 'decoy');
-  assert.equal(isDecoy({ genuineShell: false, backendConfigured: false }), true);
-});
-
-test('real clients are never the decoy', () => {
-  assert.equal(isDecoy({ genuineShell: true, backendConfigured: true }), false);
-  assert.equal(isDecoy({ genuineShell: false, backendConfigured: true }), false);
-});
-
-test('the watermark is non-empty in both languages', () => {
-  assert.ok(previewWatermark('en').length > 0);
-  assert.ok(previewWatermark('id').length > 0);
-  assert.notEqual(previewWatermark('en'), previewWatermark('id'));
+test('a copy says so on its strips in both languages', () => {
+  assert.match(sampleStamp('en'), /SAMPLE/);
+  assert.match(sampleStamp('id'), /CONTOH/);
 });

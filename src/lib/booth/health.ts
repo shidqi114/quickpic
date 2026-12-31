@@ -2,7 +2,7 @@
 // Pure module: unit tests import it directly.
 import { countIn, isMap, timeIn } from '../clean.ts';
 import type { PrinterState } from '../hardware/daemon-client.ts';
-import type { Check } from './troubleshoot.ts';
+import type { Check } from './checks.ts';
 
 const TROUBLES = ['service', 'cameraStuck', 'cameraGone'] as const;
 /** The program behind the camera and printer doesn't answer, or guests get the webcam in place of the Canon. */

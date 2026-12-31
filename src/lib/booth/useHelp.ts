@@ -6,7 +6,7 @@ import { within } from '@/lib/problem';
 import { fixAll, look, restartBooth, type BoothNow } from './fixes';
 import { helpDue, NOTHING_FOUND, type Checkup, type HelpRequest, type Wants } from './help';
 import { reportCheckup, type BoothDoc } from './repo';
-import type { Report } from './troubleshoot';
+import type { Report } from './checks';
 
 /** Without internet the cloud never confirms anything. */
 const TELL_MS = 5_000;

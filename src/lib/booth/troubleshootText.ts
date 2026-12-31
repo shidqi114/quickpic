@@ -5,7 +5,7 @@
  * Pure module: unit tests import it directly.
  */
 import type { WelcomeLanguage } from '../../types/photobooth.ts';
-import { AUTO_FIXES, isProblem, type AutoFix, type Check, type CheckId, type StaffFix } from './troubleshoot.ts';
+import { AUTO_FIXES, isProblem, type AutoFix, type Check, type CheckId, type StaffFix } from './checks.ts';
 
 type Words = Record<WelcomeLanguage, string>;
 interface Line {

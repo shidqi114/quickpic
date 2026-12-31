@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { autoFixes, checkHardware, diagnose, isProblem, repair, SelfRepair, CHECK_IDS, DISK_LOW_MB, PAPER_LOW, type AutoFix, type Check, type CheckId, type Snapshot } from '../src/lib/booth/troubleshoot.ts';
+import { autoFixes, CHECK_IDS, isProblem, type AutoFix, type Check, type CheckId } from '../src/lib/booth/checks.ts';
+import { checkHardware, diagnose, repair, SelfRepair, DISK_LOW_MB, PAPER_LOW, type Snapshot } from '../src/lib/booth/troubleshoot.ts';
 import { checkSays, checkSteps, checkTitle, isAutoFix, isStaffFix, problemMessage, staffFixLabel } from '../src/lib/booth/troubleshootText.ts';
 
 /** A booth where everything works. */

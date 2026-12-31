@@ -68,9 +68,13 @@ _Avoid_: best shot, AI pick, auto-select
 A booth setting. The guest holds an old photo, on paper or on a phone, up to the camera and takes the same pose again with that photo faintly over the camera's picture. Both go on the strip. The old photo is one of the session's photos, so it is stored, shown and deleted like the others. Off by default.
 _Avoid_: recreate mode, ghost
 
-**Decoy**:
-What a copied client gets. A build with neither the genuine desktop app nor the owner's backend runs a plainly-marked **SAMPLE** app and can touch no real data, so copying the client is worthless.
-_Avoid_: fake app, honeypot
+**Pass**:
+What a paired booth shows the server to get its screens. It counts for 30 days, and the booth gets a new one by itself every day. Without a pass, `/booth` is only the pairing screen.
+_Avoid_: licence, token
+
+**Sample**:
+What a copy of the booth makes on somebody else's server: it seems to work, but SAMPLE stands across every photo of the strip.
+_Avoid_: decoy, demo (the demo is QuickPic without Firebase settings)
 
 ## Relationships
 

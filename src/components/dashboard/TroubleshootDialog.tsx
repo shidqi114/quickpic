@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { Wants } from '@/lib/booth/help';
-import { autoFixes, isProblem, type Check } from '@/lib/booth/troubleshoot';
+import { autoFixes, isProblem, type Check } from '@/lib/booth/checks';
 import { checkSays, checkSteps, checkTitle, isAutoFix, problemMessage } from '@/lib/booth/troubleshootText';
 import { timeNow } from '@/lib/clock';
 import { askHelp, watchPhotobox, type BoothRow } from '@/lib/dashboard/boothRepo';

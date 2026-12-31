@@ -8,6 +8,8 @@ export interface TokenClaims {
   /** `anonymous` for a booth, `password` for a person. */
   provider: string;
   emailVerified: boolean;
+  /** When this account last signed in. A booth's does so once, at its first start. */
+  signedInAt: number;
 }
 
 export type JwkSet = { keys: Array<JsonWebKey & { kid?: string }> };
@@ -71,7 +73,8 @@ export async function verifyIdToken(
     if (typeof p.sub !== 'string' || !p.sub || typeof p.exp !== 'number' || typeof p.iat !== 'number') return null;
     if (p.exp <= sec || p.iat > sec + 300) return null;
     const fb = (p.firebase ?? {}) as { sign_in_provider?: string };
-    return { uid: p.sub, provider: fb.sign_in_provider ?? '', emailVerified: p.email_verified === true };
+    const signedInAt = 1000 * (typeof p.auth_time === 'number' ? p.auth_time : p.iat);
+    return { uid: p.sub, provider: fb.sign_in_provider ?? '', emailVerified: p.email_verified === true, signedInAt };
   } catch {
     return null;
   }

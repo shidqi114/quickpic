@@ -282,41 +282,20 @@ async function startHardwareDaemon() {
       await endStrayDaemon();
     }
 
-    // The packaged app carries the daemon as a standalone program built by
-    // hardware-daemon/build-daemon.sh (Python, gphoto2 and the camera drivers
-    // included), so the kiosk needs nothing else installed. Without it (dev
-    // mode, or a build that has none for this platform) the Python source runs
-    // with the machine's own python3.
-    const bundledDir = path.join(process.resourcesPath || '', 'hardware-daemon-bin');
-    const bundledBin = path.join(bundledDir, process.platform === 'win32' ? 'quickpic-daemon.exe' : 'quickpic-daemon');
-
-    if (app.isPackaged && fs.existsSync(bundledBin)) {
-      console.log('[Electron] Starting bundled hardware daemon:', bundledBin);
-      daemonProcess = spawn(bundledBin, [], {
-        cwd: bundledDir,
-        stdio: 'pipe',
-        env: daemonEnv()
-      });
-    } else {
-      const daemonDir = app.isPackaged
-        ? path.join(process.resourcesPath, 'app.asar.unpacked', 'hardware-daemon')
-        : path.join(__dirname, '../hardware-daemon');
-
-      const appScript = path.join(daemonDir, 'app.py');
-      if (!fs.existsSync(appScript)) {
-        console.warn('[Electron] Hardware daemon script not found at:', appScript);
-        return;
-      }
-
-      const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
-
-      daemonProcess = spawn(pythonBin, [appScript], {
-        cwd: daemonDir,
-        stdio: 'pipe',
-        shell: process.platform === 'win32',
-        env: daemonEnv()
-      });
+    // The packaged app carries the daemon as a standalone program built by hardware-daemon/build-daemon.sh
+    // or .ps1 (Python and the camera drivers included), so the kiosk needs nothing else installed, and its
+    // source stays out. In development that source runs with the machine's own Python.
+    const windows = process.platform === 'win32';
+    const file = app.isPackaged
+      ? path.join(process.resourcesPath, 'hardware-daemon-bin', windows ? 'quickpic-daemon.exe' : 'quickpic-daemon')
+      : path.join(__dirname, '../hardware-daemon/app.py');
+    if (!fs.existsSync(file)) {
+      console.warn('[Electron] No hardware daemon at:', file);
+      return;
     }
+    console.log('[Electron] Starting the hardware daemon:', file);
+    const options = { cwd: path.dirname(file), stdio: 'pipe', env: daemonEnv() };
+    daemonProcess = app.isPackaged ? spawn(file, [], options) : spawn(windows ? 'python' : 'python3', [file], { ...options, shell: windows });
 
     daemonProcess.stdout?.on('data', (data) => {
       console.log(`[Daemon STDOUT]: ${data}`);

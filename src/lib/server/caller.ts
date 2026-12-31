@@ -1,7 +1,7 @@
 import type { NavKey } from '@/lib/dashboard/access';
 import { mayOpen, roleDocId } from '@/lib/dashboard/roles';
 import { readRecord } from './firestoreRest';
-import { verifyIdToken } from './idToken';
+import { verifyIdToken, type TokenClaims } from './idToken';
 
 export interface Caller {
   uid: string;
@@ -19,16 +19,23 @@ const projectId = () => process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '';
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
+const tokenOf = (req: Request) => /^Bearer (.+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
+
+/** What the bearer token says, which needs no Firestore. Null without a good one. */
+export async function claimsOf(req: Request): Promise<TokenClaims | null> {
+  const token = tokenOf(req);
+  return token ? verifyIdToken(token, projectId()) : null;
+}
+
 /**
  * Who is calling, from the bearer token. A booth is accepted only while Firestore, under the rules,
  * still lets that device read its own booth; a person acts for their Owner unless removed.
  * Null for anybody else. Throws when Firestore gives no answer: then nobody knows, and trying again helps.
  */
 export async function callerOf(req: Request): Promise<Caller | null> {
-  const token = /^Bearer (.+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
-  if (!token) return null;
-  const claims = await verifyIdToken(token, projectId());
-  if (!claims) return null;
+  const token = tokenOf(req);
+  const claims = await claimsOf(req);
+  if (!token || !claims) return null;
   if (claims.provider === 'anonymous') {
     const dev = await readRecord(`devices/${claims.uid}`, token);
     const boothId = text(dev?.boothId);
