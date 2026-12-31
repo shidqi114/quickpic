@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { failedPrints, latePrices, printFailureText, recordLatePrice, recordPrint } from '../src/lib/booth/sessionNotes.ts';
+import { addSheets, dropJobs, failedPrints, latePrices, paperChanged, printFailureText, recordJob, recordLatePrice, recordPrint, sheetsUsed } from '../src/lib/booth/sessionNotes.ts';
 
 function memory(first: Record<string, string> = {}) {
   const v = new Map(Object.entries(first));
@@ -52,9 +52,47 @@ describe('Failed prints', () => {
   });
 });
 
+describe('A printer queue that has to be emptied', () => {
+  it('leaves the guests with prints they are owed', () => {
+    const s = memory();
+    recordJob('DNP-7', 'a', 2, s);
+    recordJob('DNP-8', 'b', 4, s);
+    // One of the two was a test sheet, or was sent by another program.
+    assert.equal(dropJobs(['DNP-7', 'DNP-9'], s), 1);
+    assert.deepEqual(failedPrints(s), { a: 2 });
+  });
+
+  it('knows the newest print when a printer uses a number again', () => {
+    const s = memory();
+    recordJob('3', 'yesterday', 1, s);
+    recordJob('3', 'today', 2, s);
+    dropJobs(['3'], s);
+    assert.deepEqual(failedPrints(s), { today: 2 });
+  });
+
+  it('survives damaged storage, and keeps only what a queue can hold', () => {
+    const broken = memory({ quickpic_print_jobs: '{oops' });
+    assert.equal(dropJobs(['1'], broken), 0);
+    recordJob('1', 'a', 1, broken);
+    const s = memory();
+    for (let i = 0; i < 40; i++) recordJob(String(i), `s${i}`, 1, s);
+    assert.equal(dropJobs(['0', '9', '10', '39'], s), 2);
+  });
+});
+
 it('prices typed later are kept apart from failed prints', () => {
   const s = memory();
   recordLatePrice('a', 50000, s);
   recordPrint('a', false, 1, s);
   assert.deepEqual([latePrices(s), failedPrints(s)], [{ a: 50000 }, { a: 1 }]);
+});
+
+it('counts the sheets of each booth until staff change the paper', () => {
+  const s = memory();
+  addSheets('a', 1, s);
+  addSheets('a', 3, s);
+  addSheets('b', 2, s);
+  assert.deepEqual([sheetsUsed('a', s), sheetsUsed('b', s), sheetsUsed('c', s)], [4, 2, 0]);
+  paperChanged('a', s);
+  assert.deepEqual([sheetsUsed('a', s), sheetsUsed('b', s)], [0, 2]);
 });

@@ -33,7 +33,13 @@ export function createOutbox(local: DocStore, cloud: DocStore) {
     }
   };
 
+  const kept = (ownerId: string) => Promise.all(COLLECTIONS.map(async (col) => ({ col, docs: await local.list<DocData>(col, [['ownerId', ownerId]]) })));
+
   return {
+    /** How many records the cloud doesn't have yet. */
+    async size(ownerId: string) {
+      return cloud.kind === 'local' ? 0 : (await kept(ownerId)).reduce((n, { docs }) => n + docs.length, 0);
+    },
     /** Keeps a record here and sends it. Done as soon as it is kept, so nobody waits for the cloud. */
     async add(path: string, data: Entry) {
       const full = (err: unknown) => console.warn('Not kept on this computer:', path, err);
@@ -46,8 +52,8 @@ export function createOutbox(local: DocStore, cloud: DocStore) {
     /** Sends what is still here: from before a restart, or refused earlier. */
     async flush({ ownerId, boothId }: { ownerId: string; boothId: string }) {
       if (cloud.kind === 'local') return;
-      for (const col of COLLECTIONS) {
-        for (const { id, ...data } of await local.list<DocData>(col, [['ownerId', ownerId]])) void send(`${col}/${id}`, data, boothId);
+      for (const { col, docs } of await kept(ownerId)) {
+        for (const { id, ...data } of docs) void send(`${col}/${id}`, data, boothId);
       }
     },
   };

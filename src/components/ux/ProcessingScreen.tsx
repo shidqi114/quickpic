@@ -2,15 +2,12 @@
 
 import type { WelcomeLanguage } from '@/types/photobooth';
 
-export type ProcessingStage = 'compose' | 'print';
+const COPY: Record<WelcomeLanguage, string> = { en: 'Making your photos', id: 'Menyiapkan foto' };
 
-const COPY: Record<WelcomeLanguage, Record<ProcessingStage, string>> = {
-  en: { compose: 'Making your photos', print: 'Printing' },
-  id: { compose: 'Menyiapkan foto', print: 'Mencetak' },
-};
+/** Most booths draw a strip faster than this. Their guests see no screen that flashes by. */
+const LATER = '[animation-delay:300ms]';
 
 interface ProcessingScreenProps {
-  stage: ProcessingStage;
   language: WelcomeLanguage;
   /** Strips are printed, so the picture comes out of a slot. */
   prints: boolean;
@@ -19,16 +16,17 @@ interface ProcessingScreenProps {
   strip: React.ReactNode;
 }
 
-export function ProcessingScreen({ stage, language, prints, aspect, strip }: ProcessingScreenProps) {
-  const text = COPY[language][stage];
+/** Until the strip is drawn. */
+export function ProcessingScreen({ language, prints, aspect, strip }: ProcessingScreenProps) {
   return (
     <section className="pop absolute inset-0 bg-stage text-stage-ink grid landscape:grid-cols-2 portrait:grid-rows-[auto_minmax(0,1fr)] items-center justify-items-center gap-8 p-8">
       <h1 role="status" className="poster text-[6rem] portrait:text-[5rem] max-w-[9ch] portrait:max-w-none portrait:pt-20 text-center landscape:text-left">
-        <span key={text} className="block animate-pop-in">
-          {text}
-        </span>
+        <span className={`block animate-pop-in ${LATER}`}>{COPY[language]}</span>
       </h1>
-      <div className="[--tall:36rem] portrait:[--tall:56rem] h-full min-h-0 grid grid-rows-[auto_minmax(0,1fr)] justify-items-center" style={{ width: `min(100%, calc(${aspect} * var(--tall) + 5rem))` }}>
+      <div
+        className={`animate-pop-in ${LATER} [--tall:36rem] portrait:[--tall:56rem] h-full min-h-0 grid grid-rows-[auto_minmax(0,1fr)] justify-items-center`}
+        style={{ width: `min(100%, calc(${aspect} * var(--tall) + 5rem))` }}
+      >
         {prints ? (
           <>
             <div className="relative z-10 w-full h-6 rounded-full bg-black/80 shadow-[0_0.4rem_1rem_rgb(0_0_0/0.35)]" />
@@ -37,7 +35,7 @@ export function ProcessingScreen({ stage, language, prints, aspect, strip }: Pro
             </div>
           </>
         ) : (
-          <div className="row-span-2 w-full h-full p-6 -rotate-2 animate-pop-in">{strip}</div>
+          <div className="row-span-2 w-full h-full p-6 -rotate-2">{strip}</div>
         )}
       </div>
     </section>

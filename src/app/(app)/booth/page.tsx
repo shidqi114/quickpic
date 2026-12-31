@@ -6,7 +6,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { PackagePaymentModal } from '@/components/Payment/PackagePaymentModal';
 import { ConsentModal } from '@/components/ConsentModal';
 import { ResultModal } from '@/components/ResultModal';
-import { ProcessingScreen, ProcessingStage } from '@/components/ux/ProcessingScreen';
+import { ProcessingScreen } from '@/components/ux/ProcessingScreen';
 import { useDeletedSessions } from '@/lib/booth/deletedSessions';
 import { expiresAt } from '@/lib/booth/sessionAssets';
 import { useUploads } from '@/lib/booth/useUploads';
@@ -34,9 +34,10 @@ import { checkClock, timeNow } from '@/lib/clock';
 import { dayKey } from '@/lib/day';
 import { guestGalleryUrl } from '@/lib/routes';
 import { livePhotoRecorder } from '@/lib/livephoto';
-import { addPrintsMade, recordPrint } from '@/lib/booth/sessionNotes';
-import { printPicture, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
+import { addSheets, recordJob, recordPrint } from '@/lib/booth/sessionNotes';
+import { printPicture, triggerHardwareDslrCapture, type PrintResult } from '@/lib/hardware/daemon-client';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
+import type { BoothNow } from '@/lib/booth/fixes';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
 import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { useBoothHealth } from '@/lib/booth/useBoothHealth';
@@ -46,6 +47,8 @@ import { electron } from '@/lib/booth/electron';
 import { isDecoy, previewWatermark } from '@/lib/booth/genuine';
 import { isFirebaseConfigured } from '@/lib/firebase';
 import { useLeftAlone, WAIT_SECONDS } from '@/lib/booth/useLeftAlone';
+import { useSelfRepair } from '@/lib/booth/useSelfRepair';
+import { useSpeed } from '@/lib/booth/useSpeed';
 import { boothPackages, needsPayment } from '@/lib/booth/pricing';
 import { freeSession, nextSession, paidSession, printsNow, typedSession, type Purchase } from '@/lib/booth/purchase';
 import { firstStep, shotsAllowed, stepAfter, stepBefore } from '@/lib/booth/flow';
@@ -83,6 +86,8 @@ const HOUR_MS = 3_600_000;
 export default function BoothPage() {
   const { pairing, booth, revoked, leave, setPairing } = useBoothPairing();
   useEffect(() => repeat(HOUR_MS, checkClock), []);
+  // Photos that still wait to be uploaded must not be cleared to make room.
+  useEffect(() => void navigator.storage?.persist?.().catch(() => {}), []);
   if (pairing) return <PhotoboothKiosk key={pairing.boothId} pairing={pairing} booth={booth} onLeave={revoked ? leave : undefined} />;
   return <Kiosk colors={DEFAULT_BOOTH_CONFIG}>{pairing === null && <BoothPairingScreen onPaired={setPairing} />}</Kiosk>;
 }
@@ -203,9 +208,14 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   const reviewIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Consent & Output state
-  const [processing, setProcessing] = useState<ProcessingStage | null>(null);
+  /** The strip is being drawn. */
+  const [processing, setProcessing] = useState(false);
   const [currentSession, setCurrentSession] = useState<SavedSession | null>(null);
   const uploads = useUploads(pairing, boothConfig.retentionDays);
+  const startWait = useSpeed(capturedPhotos, currentSession !== null);
+  /** What Troubleshoot looks at. */
+  const boothNow: BoothNow = { pairing, config: boothConfig, uploads, sync: boothSettings.sync, updateReady: appUpdate?.status === 'ready' };
+  useSelfRepair(boothNow, idle && staff === null);
 
   // Active timers & sequence control
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -449,37 +459,45 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
           countdownIntervalRef.current = null;
         }
 
-        // The live-view frame is grabbed at the shutter sound and kept as the
-        // fallback if the Canon photo fails.
+        startWait('photo');
+        const topEmptyNow = capturedPhotosRef.current.findIndex((p) => !p);
+        const destinationSlot = topEmptyNow !== -1 ? topEmptyNow : activeSlot;
+        const keep = (photos: (string | null)[]) => {
+          capturedPhotosRef.current = photos;
+          setCapturedPhotos(photos);
+        };
+        const place = (photo: string) => keep(Array.from({ length: totalShotsRequired }, (_, i) => (i === destinationSlot ? photo : (capturedPhotosRef.current[i] ?? null))));
+
+        // The guest sees the live-view frame of this moment at once. The Canon's
+        // full-size photo takes its place about a second later; if that fails, the frame stays.
         const liveFrame = captureFrameFromVideo();
+        if (liveFrame) place(liveFrame);
         const [fullSizeFrame, liveUrl] = await Promise.all([
           pendingDslrPhoto,
           livePhotoRecorder.stopRecording(),
         ]);
+        // A guest who has cleared this shot meanwhile doesn't get it back.
+        if (liveFrame && fullSizeFrame && capturedPhotosRef.current.includes(liveFrame)) {
+          keep(capturedPhotosRef.current.map((p) => (p === liveFrame ? fullSizeFrame : p)));
+        }
         if (captureTokenRef.current !== captureToken) return; // cancelled meanwhile
         setShutterFiring(false);
-        let newFrame = fullSizeFrame || liveFrame;
-        // The first pose often fires while the camera is still warming up: wait up to 5 s for a frame.
-        for (let i = 0; i < 25 && !newFrame; i++) {
-          await new Promise((r) => setTimeout(r, 200));
-          if (captureTokenRef.current !== captureToken) return;
-          newFrame = captureFrameFromVideo();
+        if (!liveFrame) {
+          let newFrame = fullSizeFrame;
+          // The first pose often fires while the camera is still warming up: wait up to 5 s for a frame.
+          for (let i = 0; i < 25 && !newFrame; i++) {
+            await new Promise((r) => setTimeout(r, 200));
+            if (captureTokenRef.current !== captureToken) return;
+            newFrame = captureFrameFromVideo();
+          }
+          if (!newFrame) {
+            // Still nothing: keep the slot empty and shoot it again.
+            setCountdown(null);
+            sequenceTimeoutRef.current = setTimeout(() => runUniversalCapture(activeSlot, autoAdvance), 500);
+            return;
+          }
+          place(newFrame);
         }
-        if (!newFrame) {
-          // Still nothing: keep the slot empty and shoot it again.
-          setCountdown(null);
-          sequenceTimeoutRef.current = setTimeout(() => runUniversalCapture(activeSlot, autoAdvance), 500);
-          return;
-        }
-
-        const currentPhotos = [...capturedPhotosRef.current];
-        while (currentPhotos.length < totalShotsRequired) currentPhotos.push(null);
-        const topEmptyAfter = currentPhotos.findIndex((p) => !p);
-        const destinationSlot = topEmptyAfter !== -1 ? topEmptyAfter : activeSlot;
-
-        currentPhotos[destinationSlot] = newFrame;
-        capturedPhotosRef.current = currentPhotos;
-        setCapturedPhotos(currentPhotos);
 
         setLivePhotos((prev) => {
           const next = [...prev];
@@ -653,10 +671,28 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
     return link.toString();
   };
 
-  // Draw the strip with its filters and stickers, print it, and hand the photos on to be uploaded.
+  /** Prints behind the QR code. The same screen says so when nothing comes out. */
+  const printStrip = async (session: SavedSession, copies: number) => {
+    // Owed until the printer has it, also when the power goes before that.
+    recordPrint(session.id, false, copies);
+    const printed: PrintResult = session.compositeUrl
+      ? await printPicture({ daemonUrl: boothConfig.daemonUrl, printer: boothConfig.printerName, image: session.compositeUrl, copies })
+      : { ok: false, reason: 'image' };
+    if (printed.ok) {
+      recordPrint(session.id, true, copies);
+      recordJob(printed.jobId, session.id, copies);
+      addSheets(boothId, printed.sheets);
+    } else {
+      console.warn('Print failed:', printed.reason);
+    }
+    setCurrentSession((now) => (now?.id === session.id ? { ...now, printStatus: printed.ok ? 'printed' : 'failed' } : now));
+  };
+
+  // Draw the strip with its filters and stickers, show the QR code, and print and upload behind it.
   const handleFinalizeSession = async (consent: SocialConsent) => {
+    startWait('qr');
     setCurrentStep('RESULT_QR');
-    setProcessing('compose');
+    setProcessing(true);
 
     try {
       // One sale per purchase; later sessions of a bundle are free.
@@ -700,21 +736,9 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
         synced: false,
       };
 
-      if (prints) {
-        setProcessing('print');
-        const printed = compositeUrl
-          ? await printPicture({ daemonUrl: boothConfig.daemonUrl, printer: boothConfig.printerName, image: compositeUrl, copies: prints })
-          : { ok: false as const, reason: 'image' };
-        if (!printed.ok) {
-          console.warn('Print failed:', printed.reason);
-          session.printStatus = 'failed';
-        }
-        recordPrint(sessionId, printed.ok, prints);
-        if (printed.ok) addPrintsMade(pairing.boothId, prints);
-      }
-
       setPurchase({ ...purchase, recorded: true });
       setCurrentSession(session);
+      if (prints) void printStrip(session, prints);
       void uploads.add(session);
       if (operatorSettings.playAudioCues) {
         photoboothAudio.playSuccessChime();
@@ -723,7 +747,7 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
       console.error('Finalize session error:', err);
       handleResetKiosk();
     } finally {
-      setProcessing(null);
+      setProcessing(false);
     }
   };
 
@@ -927,7 +951,7 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
         {currentStep === 'NO_PHOTOS' && <NoPhotos language={guestLanguage} onDone={handleResetKiosk} />}
 
         {currentStep === 'RESULT_QR' && processing && (
-          <ProcessingScreen stage={processing} language={guestLanguage} prints={printsNow(purchase) > 0} aspect={frameAspect(selectedTemplate)} strip={strip} />
+          <ProcessingScreen language={guestLanguage} prints={printsNow(purchase) > 0} aspect={frameAspect(selectedTemplate)} strip={strip} />
         )}
 
         {currentSession && !processing && (
@@ -972,22 +996,10 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
         <StaffSessions pairing={pairing} config={boothConfig} staff={ownerStaff} reloadStaff={reloadStaff} onBack={() => setStaff('menu')} />
       )}
       {staff === 'settings' && (
-        <StaffSettings config={boothConfig} update={boothSettings.update} exposure={cameraExposure} onBack={() => setStaff('menu')} />
+        <StaffSettings boothId={boothId} config={boothConfig} update={boothSettings.update} exposure={cameraExposure} onBack={() => setStaff('menu')} />
       )}
       {staff === 'troubleshoot' && (
-        <StaffTroubleshoot
-          pairing={pairing}
-          config={boothConfig}
-          booth={booth}
-          live={{ uploadsStuck: uploads.newest.stuck, updateReady: appUpdate?.status === 'ready', hasStaff: ownerStaff.length > 0 }}
-          actions={{
-            resync: boothSettings.sync,
-            retryUploads: uploads.retry,
-            installUpdate: () => void electron()?.installUpdate?.(),
-            openSessions: () => setStaff('sessions'),
-          }}
-          onBack={() => setStaff('menu')}
-        />
+        <StaffTroubleshoot booth={boothNow} onSessions={() => setStaff('sessions')} onBack={() => setStaff('menu')} />
       )}
     </Kiosk>
   );

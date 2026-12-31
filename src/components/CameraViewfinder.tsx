@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Camera, RefreshCw, Volume2, VolumeX, VideoOff } from 'lucide-react';
 import { PhotoFilter } from '@/types/photobooth';
 import { filterCss } from '@/lib/booth/filters';
+import { webcamProblem, type WebcamProblem } from '@/lib/booth/webcam';
 import type { WelcomeLanguage } from '@/types/photobooth';
 
 const COPY: Record<WelcomeLanguage, {
@@ -12,7 +13,7 @@ const COPY: Record<WelcomeLanguage, {
   unavailable: string;
   unavailableBody: string;
   denied: string;
-  notFound: string;
+  none: string;
   inUse: string;
   retry: string;
   useDslr: string;
@@ -29,7 +30,7 @@ const COPY: Record<WelcomeLanguage, {
     unavailable: 'Camera not available',
     unavailableBody: 'Allow camera access in your browser, or use the Canon camera.',
     denied: 'Camera access was denied. Allow QuickPic in System Settings → Privacy & Security → Camera, then try again.',
-    notFound: 'No camera found. Plug in a webcam or the Canon camera, then try again.',
+    none: 'No camera found. Plug in a webcam or the Canon camera, then try again.',
     inUse: 'Another app is using the camera (Zoom, FaceTime, EOS Utility…). Close it, then try again.',
     retry: 'Try the webcam again',
     useDslr: 'Use Canon camera',
@@ -46,7 +47,7 @@ const COPY: Record<WelcomeLanguage, {
     unavailable: 'Kamera tidak tersedia',
     unavailableBody: 'Izinkan akses kamera di browser, atau gunakan kamera Canon.',
     denied: 'Akses kamera ditolak. Izinkan QuickPic di Pengaturan Sistem → Privasi & Keamanan → Kamera, lalu coba lagi.',
-    notFound: 'Kamera tidak ditemukan. Colokkan webcam atau kamera Canon, lalu coba lagi.',
+    none: 'Kamera tidak ditemukan. Colokkan webcam atau kamera Canon, lalu coba lagi.',
     inUse: 'Kamera sedang dipakai aplikasi lain (Zoom, FaceTime, EOS Utility…). Tutup aplikasinya, lalu coba lagi.',
     retry: 'Coba webcam lagi',
     useDslr: 'Pakai kamera Canon',
@@ -97,7 +98,7 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(preferredDeviceId || '');
   const [retryNonce, setRetryNonce] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [cameraErrorKind, setCameraErrorKind] = useState<'denied' | 'notFound' | 'inUse' | null>(null);
+  const [cameraErrorKind, setCameraErrorKind] = useState<WebcamProblem | null>(null);
   const [flash, setFlash] = useState(false);
   const [dslrAvailable, setDslrAvailable] = useState(false);
   const [dslrModel, setDslrModel] = useState<string>('Canon DSLR');
@@ -237,15 +238,7 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
         console.error('Camera stream error:', err);
         const errMsg = errObj?.message || 'Unable to access camera';
         setCameraError(errMsg);
-        setCameraErrorKind(
-          errObj?.name === 'NotAllowedError' || errObj?.name === 'SecurityError'
-            ? 'denied'
-            : errObj?.name === 'NotFoundError' || errObj?.name === 'OverconstrainedError'
-              ? 'notFound'
-              : errObj?.name === 'NotReadableError'
-                ? 'inUse'
-                : null
-        );
+        setCameraErrorKind(webcamProblem(err));
         setCameraReady(false);
       }
     }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
+import { Loader2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PhotoGrid, Print, PushButton, Screen, Tabs, TILE } from '@/components/ui/kiosk';
 import type { SavedSession } from '@/lib/sessionRecord';
@@ -12,12 +13,13 @@ type Tab = 'live' | 'gif' | 'frame' | 'photos';
 /** Then the screen returns to start on its own. */
 const DONE_SECONDS = 60;
 
-const COPY: Record<WelcomeLanguage, { title: string; stuck: string; printing: string; printFailed: string; done: string; more: string; tabs: Record<Tab, string>; alt: string }> = {
+const COPY: Record<WelcomeLanguage, { title: string; stuck: string; printing: string; printFailed: string; wait: string; done: string; more: string; tabs: Record<Tab, string>; alt: string }> = {
   en: {
     title: 'Scan to get your photos',
     stuck: 'Your photos appear once the booth is back online.',
     printing: 'Your print is on its way.',
     printFailed: 'Your print didn’t come out. Please call staff.',
+    wait: 'Printing',
     done: 'Done',
     more: 'Next session',
     tabs: { live: 'Live', gif: 'GIF', frame: 'Strip', photos: 'Photos' },
@@ -28,6 +30,7 @@ const COPY: Record<WelcomeLanguage, { title: string; stuck: string; printing: st
     stuck: 'Foto muncul setelah booth kembali online.',
     printing: 'Cetakan Anda segera keluar.',
     printFailed: 'Foto gagal dicetak. Silakan panggil staf.',
+    wait: 'Mencetak',
     done: 'Selesai',
     more: 'Sesi berikutnya',
     tabs: { live: 'Live', gif: 'GIF', frame: 'Strip', photos: 'Foto' },
@@ -66,6 +69,10 @@ export function ResultModal({ session, guestUrl, stuck, language, more, onReset 
   const copy = COPY[language];
   const [tab, setTab] = useState<Tab>(session.compositeUrl ? 'frame' : 'photos');
   const [left, setLeft] = useState(DONE_SECONDS);
+  const [leaving, setLeaving] = useState(false);
+  const { printStatus } = session;
+  // The printer answers within seconds. Whoever leaves before that would miss that nothing comes out.
+  const waiting = leaving && printStatus === 'queued';
 
   useEffect(() => {
     void confetti({ particleCount: 140, spread: 100, startVelocity: 55, scalar: 1.6, origin: { y: 0.7 }, colors: ['#1a4be0', '#ffffff', '#111111'], disableForReducedMotion: true });
@@ -78,13 +85,13 @@ export function ResultModal({ session, guestUrl, stuck, language, more, onReset 
   }, [more]);
 
   useEffect(() => {
-    if (left === 0) onReset();
-  }, [left, onReset]);
+    if (left === 0 || (leaving && printStatus === 'printed')) onReset();
+  }, [left, leaving, printStatus, onReset]);
 
   const shots = session.rawPhotos.filter(Boolean);
   const clips = (session.livePhotos || []).map((l) => l.videoUrl || l.gifUrl).filter(Boolean);
   const tabs: Tab[] = [...(session.compositeUrl ? (['frame'] as const) : []), ...(shots.length ? (['photos'] as const) : []), ...(shots.length > 1 ? (['gif'] as const) : []), ...(clips.length ? (['live'] as const) : [])];
-  const failed = session.printStatus === 'failed';
+  const failed = printStatus === 'failed';
 
   return (
     <Screen pop title={copy.title} tools={tabs.length > 1 && <Tabs value={tab} options={tabs.map((id): [Tab, string] => [id, copy.tabs[id]])} onChange={setTab} />}>
@@ -125,9 +132,10 @@ export function ResultModal({ session, guestUrl, stuck, language, more, onReset 
             </p>
             {stuck && <p role="status">{copy.stuck}</p>}
           </div>
-          <PushButton tone="main" onClick={onReset} className="self-end">
-            {more ? copy.more : copy.done}
-            {!more && <span className="tabular-nums opacity-60">{left}</span>}
+          <PushButton tone="main" onClick={() => (printStatus === 'queued' ? setLeaving(true) : onReset())} disabled={waiting} className="self-end">
+            {waiting && <Loader2 className="w-7 h-7 animate-spin" />}
+            {waiting ? copy.wait : more ? copy.more : copy.done}
+            {!more && !waiting && <span className="tabular-nums opacity-60">{left}</span>}
           </PushButton>
         </div>
       </div>

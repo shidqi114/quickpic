@@ -49,3 +49,15 @@ test('pauses grow while everything fails, up to five minutes, and one success en
   plan.done('b');
   assert.equal(pause(8e6), 5);
 });
+
+test('staff can end a pause, and see whether the last try failed', () => {
+  const plan = new UploadPlan();
+  assert.equal(plan.failing, false);
+  plan.failed('a', 0);
+  assert.equal(plan.failing, true);
+  assert.equal(plan.next(['a'], 1), null);
+  plan.tryNow();
+  assert.equal(plan.next(['a'], 1), 'a');
+  plan.done('a');
+  assert.equal(plan.failing, false);
+});

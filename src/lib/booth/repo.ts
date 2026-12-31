@@ -150,3 +150,6 @@ export const countVoucherUse = ({ ownerId, boothId }: LocalPairing, code: string
 
 /** Booth: sends what is still waiting on this computer. */
 export const flushUnsent = (pairing: LocalPairing) => unsent().flush(pairing);
+
+/** Booth: how many sales, Bypasses and voucher uses are only on this computer. */
+export const unsentCount = ({ ownerId }: LocalPairing) => unsent().size(ownerId);

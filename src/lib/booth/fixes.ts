@@ -1,256 +1,167 @@
-'use client';
+// Troubleshoot's eyes and hands: looks at everything a booth depends on, and runs the fixes.
+import { checkClock, clockOffset } from '@/lib/clock';
+import { storeOf } from '@/lib/cloud';
+import type { Raw } from '@/lib/clean';
+import { canonState, fetchPrinterStatus, printTestSheet, restartCamera, resumePrinter, serviceAnswers } from '@/lib/hardware/daemon-client';
+import { slowSpots } from '@/lib/perf';
+import { problemOf, within } from '@/lib/problem';
+import { todaysSessions } from '@/lib/sessions';
+import { electron } from './electron';
+import { toBooth, type LocalPairing } from './pairing';
+import { flushUnsent, readCachedFields, unsentCount } from './repo';
+import { addSheets, dropJobs, failedPrints, paperChanged, sheetsUsed } from './sessionNotes';
+import { pendingFields, type BoothConfig, type FieldMap } from './settings';
+import { autoFixes, checkHardware, diagnose, repair, type AutoFix, type Check, type Hardware, type Report, type Snapshot } from './troubleshoot';
+import type { useUploads } from './useUploads';
+import { onlyInMemory, waitingIds } from './waiting';
+import { webcamState } from './webcam';
 
-/**
- * The hands of the troubleshooter: it gathers a {@link Snapshot} of the booth
- * from the browser, the hardware service and the cloud, and runs the
- * {@link FixId}s that troubleshoot.ts decides on. Everything risky lives here,
- * behind small, well-bounded calls, so the diagnosis engine stays pure.
- *
- * Nothing here throws: a fix reports whether it worked, and a probe that fails
- * is simply reported as unavailable, so the troubleshoot screen never crashes
- * the booth.
- */
-import { checkClock, clockOffset, timeNow } from '@/lib/clock';
-import { localStore, storeOf } from '@/lib/cloud';
-import { electron } from '@/lib/booth/electron';
-import { isExpired } from '@/lib/guestGallery';
-import { measure } from '@/lib/perf';
-import { fetchPrinterStatus } from '@/lib/hardware/daemon-client';
-import { flushUnsent, readCachedFields, type BoothDoc, type LocalPairing } from './repo';
-import { pendingFields, toFields, type BoothConfig } from './settings';
-import { failedPrints, printsSinceReload, resetPrintsSinceReload } from './sessionNotes';
-import type { FixId, Snapshot } from './troubleshoot';
-import { dropWaiting, waitingIds, waitingSession } from './waiting';
-
-/** Callbacks only the kiosk page can provide, so a fix can reach the running hooks. */
-export interface FixActions {
-  /** Push and pull booth settings now (the page's settings sync). */
-  resync?: () => void | Promise<void>;
-  /** Nudge the upload loop to try the waiting sessions again. */
-  retryUploads?: () => void;
-  /** Install a downloaded app update (restarts the booth). */
-  installUpdate?: () => void | Promise<void>;
-  /** Leave to the pairing screen. */
-  pair?: () => void;
-  /** Open the Sessions screen, where owed prints are reprinted. */
-  openSessions?: () => void;
-}
-
-export interface FixContext {
+/** What Troubleshoot needs from the running booth. */
+export interface BoothNow {
   pairing: LocalPairing;
   config: BoothConfig;
-  booth: BoothDoc | null;
-  actions?: FixActions;
-}
-
-const race = <T>(ms: number, work: Promise<T>, fallback: T): Promise<T> =>
-  Promise.race([work.catch(() => fallback), new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
-
-/** Quietly asks the hardware service if it is alive. Returns null when none is expected. */
-async function pingService(daemonUrl: string, expected: boolean): Promise<boolean | null> {
-  if (!expected) return null;
-  try {
-    const res = await fetch(`${daemonUrl}/`, { signal: AbortSignal.timeout(3_000) });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
-/** Whether the connected Canon reports itself ready. Null when not asked. */
-async function dslrConnected(daemonUrl: string, ask: boolean): Promise<boolean | null> {
-  if (!ask) return null;
-  try {
-    const res = await fetch(`${daemonUrl}/camera/status`, { signal: AbortSignal.timeout(4_000) });
-    const data = res.ok ? await res.json() : null;
-    return Boolean(data?.connected);
-  } catch {
-    return null;
-  }
-}
-
-async function countWebcams(): Promise<number> {
-  try {
-    const all = await navigator.mediaDevices.enumerateDevices();
-    return all.filter((d) => d.kind === 'videoinput').length;
-  } catch {
-    return 0;
-  }
-}
-
-async function storageState(): Promise<Snapshot['storage']> {
-  const s = navigator.storage;
-  let persisted: boolean | null = null;
-  let usageRatio: number | null = null;
-  try {
-    if (s?.persisted) persisted = await s.persisted();
-    if (s?.estimate) {
-      const { usage, quota } = await s.estimate();
-      if (typeof usage === 'number' && typeof quota === 'number' && quota > 0) usageRatio = usage / quota;
-    }
-  } catch {
-    /* the browser won't say; leave unknown */
-  }
-  return { persisted, usageRatio };
-}
-
-async function outboxWaiting(ownerId: string): Promise<number> {
-  const local = localStore();
-  const cols = ['transactions', 'bypassLog', 'voucherUses'] as const;
-  let n = 0;
-  for (const col of cols) {
-    const rows = await local.list(col, [['ownerId', ownerId]]).catch(() => []);
-    n += rows.length;
-  }
-  return n;
-}
-
-/** Whether this booth's own record can still be read from the cloud. Null in the demo (no cloud). */
-async function cloudReachable(boothId: string, online: boolean): Promise<boolean | null> {
-  const store = storeOf('firestore');
-  if (store.kind === 'local') return null;
-  if (!online) return null;
-  return race(4_000, store.get(`booths/${boothId}`).then(() => true), false);
-}
-
-/** What the troubleshoot screen passes to the kiosk page only it knows. */
-export interface LiveState {
-  uploadsStuck: boolean;
+  uploads: Pick<ReturnType<typeof useUploads>, 'retry' | 'failing'>;
+  /** Sends the settings changed here and takes over the cloud's. */
+  sync: () => Promise<void>;
   updateReady: boolean;
-  hasStaff: boolean;
 }
 
-/** Looks the booth over and returns a snapshot the diagnosis engine can read. */
-export async function snapshot(ctx: FixContext, live: LiveState): Promise<Snapshot> {
-  const { pairing, config, booth } = ctx;
-  const online = typeof navigator === 'undefined' ? true : navigator.onLine;
-  const isElectron = !!electron();
-  const { daemonUrl } = config;
+const CANON_SEEN = 'quickpic_canon_seen';
 
-  // A fresh clock comparison, so the clock check means something.
-  await checkClock().catch(() => {});
+function canonSeen(now: boolean): boolean {
+  try {
+    if (now) localStorage.setItem(CANON_SEEN, '1');
+    return localStorage.getItem(CANON_SEEN) !== null;
+  } catch {
+    return now;
+  }
+}
 
-  const [service, dslr, webcamCount, storage, outbox, cloud] = await Promise.all([
-    pingService(daemonUrl, isElectron),
-    dslrConnected(daemonUrl, config.preferDslr && isElectron),
-    countWebcams(),
-    storageState(),
-    outboxWaiting(pairing.ownerId),
-    cloudReachable(pairing.boothId, online),
+/** Looks at the camera and printer. `tryCameras` switches them on for a moment, so not while nobody asked for it. */
+async function lookAtHardware({ config }: BoothNow, tryCameras: boolean): Promise<Hardware> {
+  const { daemonUrl, printEnabled: printing, preferDslr: wantsCanon } = config;
+  // One that hangs would keep the other two questions waiting as well.
+  const service = await serviceAnswers(daemonUrl);
+  const [canon, printer] = await Promise.all([
+    service && wantsCanon ? canonState(daemonUrl, tryCameras) : ('none' as const),
+    service && printing ? fetchPrinterStatus(daemonUrl, config.printerName, 8_000).then((p) => p.state) : ('missing' as const),
   ]);
-
-  const printer = config.printEnabled ? (await fetchPrinterStatus(daemonUrl, config.printerName)).state : ('off' as const);
-  const pending = booth ? Object.keys(pendingFields(readCachedFields(pairing.boothId), toFields(booth.fields))).length : 0;
-
+  const bridge = electron();
   return {
-    online,
-    clockOffsetMs: online ? clockOffset() : null,
-    paired: true,
-    cloudReachable: cloud,
-    settingsPending: pending,
-    isElectron,
-    serviceReachable: service,
-    printEnabled: config.printEnabled,
+    desktop: bridge !== undefined,
+    canRestart: bridge?.restartHardwareService !== undefined,
+    service,
+    printing,
     printer,
-    camera: { preferDslr: config.preferDslr, dslrConnected: dslr, webcamCount },
-    uploadsWaiting: (await waitingIds()).length,
-    uploadsStuck: live.uploadsStuck,
-    outboxWaiting: outbox,
-    failedPrints: Object.keys(failedPrints()).length,
-    storage,
-    hasPin: config.pin !== '' || live.hasStaff,
-    rollSize: config.rollSize,
-    printsSinceReload: printsSinceReload(pairing.boothId),
-    updateReady: live.updateReady,
+    wantsCanon,
+    canon,
+    hadCanon: canonSeen(canon === 'ready'),
+    webcam: tryCameras && canon !== 'ready' ? await webcamState() : null,
   };
 }
 
-/** Gathers a snapshot under the troubleshoot.scan response-time budget. */
-export const scan = (ctx: FixContext, live: LiveState): Promise<Snapshot> => measure('troubleshoot.scan', () => snapshot(ctx, live));
-
-export interface FixOutcome {
-  ok: boolean;
-  /** When a fix can't be done here (needs the desktop app, or a human), why. */
-  reason?: 'needsApp' | 'offline' | 'unreachable' | 'manual';
-}
-
-const ok: FixOutcome = { ok: true };
-
-/** POSTs to the local hardware service, returning whether it accepted. Never throws. */
-async function tellService(daemonUrl: string, path: string): Promise<boolean> {
+/** The settings the database has for this booth. Null when it doesn't answer. */
+async function cloudFields({ boothId }: LocalPairing): Promise<FieldMap | null> {
   try {
-    const res = await fetch(`${daemonUrl}${path}`, { method: 'POST', signal: AbortSignal.timeout(8_000) });
-    return res.ok;
-  } catch {
-    return false;
+    const raw = await within(4_000, storeOf('firestore').get<Raw>(`booths/${boothId}`));
+    return (raw && toBooth({ ...raw, id: boothId }).fields) ?? {};
+  } catch (err) {
+    // Unpaired meanwhile: that is an answer too.
+    return problemOf(err) === 'denied' ? {} : null;
   }
 }
 
-/** Drops photos the booth no longer needs to keep: sessions already past their online life. */
-async function freeSpace(): Promise<FixOutcome> {
-  const now = timeNow();
-  for (const id of await waitingIds()) {
-    const session = await waitingSession(id).catch(() => undefined);
-    // Only let go of what can no longer be uploaded anyway; never lose photos still on their way.
-    if (session && isExpired(session, now)) await dropWaiting(id);
-  }
-  return ok;
+/** Room left for photos, in MB. */
+async function freeMb(): Promise<number | null> {
+  const { usage, quota } = (await navigator.storage?.estimate?.().catch(() => null)) ?? {};
+  return usage === undefined || quota === undefined ? null : Math.round((quota - usage) / 1_000_000);
 }
 
-/** Runs one fix. Safe to call for any {@link FixId}; the result says whether it took effect. */
-export async function runFix(fix: FixId, ctx: FixContext): Promise<FixOutcome> {
-  const { config, pairing, actions } = ctx;
-  const bridge = electron();
+/** Checks everything at the same time. Never throws. */
+export async function look(booth: BoothNow): Promise<Check[]> {
+  const { pairing, config, uploads } = booth;
+  const { boothId } = pairing;
+  const demo = storeOf('firestore').kind === 'local';
+  const [hardware, website, fields, waiting, sales, free] = await Promise.all([
+    lookAtHardware(booth, true),
+    checkClock(4_000),
+    demo ? null : cloudFields(pairing),
+    waitingIds(),
+    unsentCount(pairing).catch(() => 0),
+    freeMb(),
+  ]);
+  const owed = failedPrints();
+  const now: Snapshot = {
+    ...hardware,
+    network: navigator.onLine,
+    website,
+    cloud: demo ? null : fields !== null,
+    rollSize: config.rollSize,
+    sheetsUsed: sheetsUsed(boothId),
+    // Only what staff can still print again.
+    owedPrints: todaysSessions().filter((s) => s.id in owed).length,
+    uploads: waiting.length,
+    uploadsFailing: uploads.failing(),
+    sales,
+    settings: fields ? Object.keys(pendingFields(readCachedFields(boothId), fields)).length : 0,
+    inMemory: onlyInMemory(),
+    freeMb: free,
+    clockOff: Math.round(Math.abs(clockOffset()) / 60_000),
+    slow: slowSpots(),
+    updateReady: booth.updateReady,
+  };
+  return diagnose(now);
+}
+
+/** Waits until nothing is left to send, or until it takes too long. */
+async function sendSales(pairing: LocalPairing) {
+  await flushUnsent(pairing);
+  for (let i = 0; i < 12 && (await unsentCount(pairing)) > 0; i++) await new Promise((r) => setTimeout(r, 500));
+}
+
+/** Runs one fix. Whether it helped shows at the next look. */
+export async function runFix(fix: AutoFix, { pairing, config, uploads, sync }: BoothNow): Promise<void> {
   switch (fix) {
-    case 'recheck':
-      await checkClock().catch(() => {});
-      return ok;
-    case 'syncClock':
-      await checkClock().catch(() => {});
-      return navigator.onLine ? ok : { ok: false, reason: 'offline' };
-    case 'resync':
-      await actions?.resync?.();
-      return ok;
-    case 'retryUploads':
-      actions?.retryUploads?.();
-      return ok;
-    case 'flushOutbox':
-      await flushUnsent(pairing).catch(() => {});
-      return ok;
-    case 'restartCamera':
-      return (await tellService(config.daemonUrl, '/camera/restart')) ? ok : { ok: false, reason: 'unreachable' };
     case 'restartService':
-      if (bridge?.restartHardwareService) return { ok: await bridge.restartHardwareService().then(() => true).catch(() => false) };
-      // No desktop shell to respawn the service: restarting the camera session is the best we can do here.
-      return (await tellService(config.daemonUrl, '/camera/restart')) ? ok : { ok: false, reason: 'needsApp' };
-    case 'clearPrintJobs':
-      return (await tellService(config.daemonUrl, `/printer/clear?printer=${encodeURIComponent(config.printerName)}`)) ? ok : { ok: false, reason: 'unreachable' };
-    case 'freeSpace':
-      return freeSpace();
-    case 'persistStorage':
-      return { ok: await (navigator.storage?.persist?.() ?? Promise.resolve(false)).catch(() => false) };
-    case 'paperReloaded':
-      resetPrintsSinceReload(pairing.boothId);
-      return ok;
-    case 'installUpdate':
-      await actions?.installUpdate?.();
-      return ok;
-    case 'retryPrints':
-      actions?.openSessions?.();
-      return { ok: true, reason: 'manual' };
-    case 'openPairing':
-      actions?.pair?.();
-      return { ok: true, reason: 'manual' };
-    default:
-      return { ok: false };
+      await electron()?.restartHardwareService?.();
+      return;
+    case 'restartCamera':
+      return restartCamera(config.daemonUrl);
+    case 'resumePrinter': {
+      // What waits in the queue belongs to guests. It only goes when it stops the printer again, and is owed to them then.
+      if ((await resumePrinter(config.daemonUrl, config.printerName)).state !== 'stopped') return;
+      dropJobs((await resumePrinter(config.daemonUrl, config.printerName, true)).dropped);
+      return;
+    }
+    case 'sync':
+      return sync();
+    case 'upload':
+      return within(8_000, uploads.retry()).catch(() => {});
+    case 'send':
+      return sendSales(pairing);
   }
 }
 
-/** Runs the safe set of fixes for a snapshot, in order, and returns which ran. Under the fix-common budget. */
-export function fixCommon(fixes: FixId[], ctx: FixContext): Promise<FixOutcome[]> {
-  return measure('troubleshoot.fixCommon', async () => {
-    const out: FixOutcome[] = [];
-    for (const fix of fixes) out.push(await runFix(fix, ctx));
-    return out;
-  });
+/** Fixes what the booth can fix by itself. `booth` is asked each time: things change meanwhile. */
+export const fixAll = (booth: () => BoothNow): Promise<Report> => repair(() => look(booth()), (fix) => runFix(fix, booth()));
+
+/** Staff put in new paper. A printer that still says it is empty prints a test sheet: many only look again when they print. */
+export async function newPaper({ pairing, config }: BoothNow): Promise<void> {
+  paperChanged(pairing.boothId);
+  if ((await fetchPrinterStatus(config.daemonUrl, config.printerName)).state === 'ready') return;
+  await resumePrinter(config.daemonUrl, config.printerName).catch(() => {});
+  const test = await printTestSheet(config.daemonUrl, config.printerName);
+  if (test.ok) addSheets(pairing.boothId, test.sheets);
+}
+
+/**
+ * What the camera and printer need while nobody looks after the booth. Waiting prints are never dropped
+ * here: that takes someone who can print them again.
+ */
+export async function hardwareFixes(booth: BoothNow): Promise<AutoFix[]> {
+  return autoFixes(checkHardware(await lookAtHardware(booth, false)));
+}
+export async function runQuietly(fix: AutoFix, booth: BoothNow): Promise<void> {
+  if (fix === 'resumePrinter') await resumePrinter(booth.config.daemonUrl, booth.config.printerName);
+  else await runFix(fix, booth);
 }

@@ -4,6 +4,7 @@ const fs = require('fs');
 const { spawn, execSync } = require('child_process');
 const crypto = require('crypto');
 const { parseAppUrl, trustedOrigins, isTrustedUrl, pauses } = require('./policy');
+const { stopProgram, untilTrue } = require('./program');
 const { renderSetupPage } = require('./setup-page');
 
 // Prevent multiple instances
@@ -153,7 +154,8 @@ async function ensureMacCameraAccess() {
 
 // Kiosk: auto-grant camera/media permissions so getUserMedia never stalls on a hidden prompt
 function setupMediaPermissions() {
-  const allowed = new Set(['media', 'mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write']);
+  // 'persistent-storage': photos that still wait to be uploaded are never cleared to make room.
+  const allowed = new Set(['media', 'mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage']);
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
     callback(allowed.has(permission) && isTrustedUrl(wc.getURL(), currentOrigins));
   });
@@ -242,11 +244,32 @@ function askDaemon() {
   });
 }
 
+const daemonAnswers = async () => {
+  const status = await askDaemon();
+  return status >= 200 && status < 400;
+};
+
 const daemonPause = pauses();
+/** Set while a daemon that stopped waits to be started again. */
+let daemonTimer = null;
+
+/** Ends a daemon this app has no hold of, such as one left by an app that was killed. Asked politely, it closes the camera first. */
+async function endStrayDaemon() {
+  for (const command of process.platform === 'win32' ? ['taskkill /F /IM quickpic-daemon.exe'] : ['pkill -x quickpic-daemon', 'pkill -9 -x quickpic-daemon']) {
+    try {
+      execSync(command, { stdio: 'ignore' });
+    } catch {
+      return; // It is run by hand, or gone already.
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+    if (!(await isPortOpen(8000, '127.0.0.1'))) return;
+  }
+}
 
 // Start companion hardware daemon (non-blocking, crash-guarded)
 async function startHardwareDaemon() {
   try {
+    clearTimeout(daemonTimer);
     releaseApplePTPLock();
     const status = await askDaemon();
     if (status >= 200 && status < 400) {
@@ -256,12 +279,7 @@ async function startHardwareDaemon() {
     if (status === 401) {
       // Left by an app that was killed. It wants that app's token and would refuse every print and photo.
       console.warn('[Electron] Stopping an old hardware daemon');
-      try {
-        execSync(process.platform === 'win32' ? 'taskkill /F /IM quickpic-daemon.exe' : 'pkill -x quickpic-daemon', { stdio: 'ignore' });
-      } catch {
-        // It is run by hand, or gone already.
-      }
-      await new Promise((r) => setTimeout(r, 1500));
+      await endStrayDaemon();
     }
 
     // The packaged app carries the daemon as a standalone program built by
@@ -319,31 +337,31 @@ async function startHardwareDaemon() {
       if (quitting) return;
       const pause = daemonPause();
       console.warn(`[Electron] Hardware daemon stopped (${code}). Starting it again in ${pause / 1000} s`);
-      setTimeout(startHardwareDaemon, pause);
+      daemonTimer = setTimeout(startHardwareDaemon, pause);
     });
   } catch (err) {
     console.warn('[Electron] Hardware daemon initialization skipped:', err.message);
   }
 }
 
-// Staff "restart the hardware service" from the booth's troubleshoot screen: stop
-// the daemon and start it again now, without the exit-handler's growing backoff.
-async function restartHardwareService() {
-  try {
-    const dying = daemonProcess;
-    if (dying) {
-      daemonProcess = null;
-      try { dying.removeAllListeners('exit'); } catch {}
-      try { dying.kill('SIGTERM'); } catch {}
-      await new Promise((r) => setTimeout(r, 1200));
-    }
-    await startHardwareDaemon();
-    return true;
-  } catch (err) {
-    console.warn('[Electron] Restarting the hardware service failed:', err?.message);
-    return false;
+async function restartDaemon() {
+  console.log('[Electron] Starting the hardware daemon again');
+  clearTimeout(daemonTimer);
+  const old = daemonProcess;
+  daemonProcess = null;
+  if (old) {
+    old.removeAllListeners('exit');
+    await stopProgram(old);
   }
+  // Something else on the port that doesn't answer would keep the new one out.
+  if (await isPortOpen(8000, '127.0.0.1')) await endStrayDaemon();
+  await startHardwareDaemon();
+  return untilTrue(daemonAnswers, 15_000);
 }
+
+let restarting = null;
+/** For the booth's Troubleshoot: a daemon that hangs is still running, so nothing else starts it again. True once it answers. */
+const restartHardwareService = () => (restarting ??= restartDaemon().finally(() => (restarting = null)));
 
 // The kiosk lives at /booth; a bare origin (dev server or saved URL) opens it there.
 function boothUrl(url) {

@@ -29,7 +29,8 @@ export interface PrinterStatus {
 }
 
 export type PrintFailure = Exclude<PrinterState, 'ready'> | 'image' | 'error';
-export type PrintResult = { ok: true; jobId: string } | { ok: false; reason: PrintFailure };
+/** `sheets`: 4x6 sheets it used. Two strips share one. */
+export type PrintResult = { ok: true; jobId: string; sheets: number } | { ok: false; reason: PrintFailure };
 
 const DEFAULT_DAEMON_URL = 'http://127.0.0.1:8000';
 
@@ -93,14 +94,51 @@ export async function triggerHardwareDslrCapture(
   }
 }
 
+/** Whether the camera and printer service on this computer answers. */
+export async function serviceAnswers(daemonUrl: string): Promise<boolean> {
+  try {
+    return (await fetch(`${daemonUrl}/`, { signal: AbortSignal.timeout(3_000) })).ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether there is a Canon, and whether it can be opened. `picture` also asks it for a picture from its live
+ * view, the only proof that it works. That wakes the camera up, so it is not for a check that runs all day.
+ */
+export async function canonState(daemonUrl: string, picture: boolean): Promise<'ready' | 'stuck' | 'none'> {
+  try {
+    const res = await fetch(`${daemonUrl}/camera/status`, { signal: AbortSignal.timeout(5_000) });
+    const camera = res.ok ? await res.json() : null;
+    if (!camera?.connected) return camera?.usb_detected ? 'stuck' : 'none';
+  } catch {
+    return 'none';
+  }
+  if (!picture) return 'ready';
+  return (await fetch(`${daemonUrl}/camera/preview`, { signal: AbortSignal.timeout(8_000) }).catch(() => null))?.ok ? 'ready' : 'stuck';
+}
+
+/** Closes the camera session and looks for the camera again. Letting go of a camera that hangs takes up to 15 s. */
+export async function restartCamera(daemonUrl: string): Promise<void> {
+  await fetch(`${daemonUrl}/camera/restart`, { method: 'POST', signal: AbortSignal.timeout(25_000) });
+}
+
+/** Lets a stopped printer go on. `clear` first drops the prints that wait in its queue; answers which jobs those were. */
+export async function resumePrinter(daemonUrl: string, printer: string, clear = false): Promise<{ state: PrinterState; dropped: string[] }> {
+  const res = await fetch(`${daemonUrl}/printer/resume?printer=${encodeURIComponent(printer)}&clear=${clear}`, { method: 'POST', signal: AbortSignal.timeout(25_000) });
+  const data = res.ok ? await res.json() : null;
+  return { state: toState(data?.state), dropped: (Array.isArray(data?.dropped) ? data.dropped : []).map(String) };
+}
+
 const STATES: PrinterState[] = ['ready', 'offline', 'paper', 'stopped', 'missing'];
 const toState = (v: unknown): PrinterState => (STATES.includes(v as PrinterState) ? (v as PrinterState) : 'missing');
 
 /** The printer the booth will use, and every printer on this computer. `printer` '' means automatic. */
-export async function fetchPrinterStatus(daemonUrl: string, printer = ''): Promise<PrinterStatus> {
+export async function fetchPrinterStatus(daemonUrl: string, printer = '', timeoutMs = 12_000): Promise<PrinterStatus> {
   try {
     const res = await fetch(`${daemonUrl}/printer/status?printer=${encodeURIComponent(printer)}`, {
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const data = res.ok ? await res.json() : null;
     return {
@@ -139,7 +177,7 @@ async function sendToPrinter(url: string, body: unknown, timeoutMs: number): Pro
       signal: AbortSignal.timeout(timeoutMs),
     });
     const data = await res.json().catch(() => null);
-    if (res.ok && data?.status === 'sent') return { ok: true, jobId: String(data.job_id) };
+    if (res.ok && data?.status === 'sent') return { ok: true, jobId: String(data.job_id), sheets: Number(data.sheets) || 0 };
     return { ok: false, reason: typeof data?.reason === 'string' ? (data.reason as PrintFailure) : 'error' };
   } catch {
     return { ok: false, reason: 'error' };

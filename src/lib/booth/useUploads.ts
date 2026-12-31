@@ -90,8 +90,13 @@ export function useUploads({ ownerId }: LocalPairing, retentionDays: number) {
     [work]
   );
 
-  /** Try the waiting uploads now, e.g. from the troubleshoot screen. */
-  const retry = useCallback(() => void work(), [work]);
+  /** Tries again at once, also in the middle of a pause. Done when nothing more can be sent for now. */
+  const retry = useCallback(() => {
+    plan.current.tryNow();
+    return work();
+  }, [work]);
+  /** Whether the last try failed, whichever session it was. */
+  const failing = useCallback(() => plan.current.failing, []);
 
-  return { add, newest, retry };
+  return { add, newest, retry, failing };
 }

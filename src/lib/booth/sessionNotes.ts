@@ -4,9 +4,17 @@ import type { PrintFailure } from '../hardware/daemon-client.ts';
 
 const FAILED = 'quickpic_failed_prints';
 const PRICES = 'quickpic_late_prices';
-/** Prints made since staff last changed the paper, per booth, so the booth can warn before a roll runs out. */
-const PAPER = 'quickpic_prints_since_reload';
+const PAPER = 'quickpic_sheets_used';
+const JOBS = 'quickpic_print_jobs';
 const KEEP = 100;
+/** Far more than a printer's queue ever holds. */
+const KEEP_JOBS = 30;
+
+interface Job {
+  jobId: string;
+  sessionId: string;
+  prints: number;
+}
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 /** A number per session. */
@@ -41,21 +49,39 @@ export const failedPrints = (s: Store | null = store()) => read(FAILED, s);
 /** Call after every print of a session: remembers a failure, and forgets it once a print goes through. */
 export const recordPrint = (sessionId: string, ok: boolean, prints: number, s: Store | null = store()) => write(FAILED, sessionId, ok ? null : prints, s);
 
+/** Remembers whose print a job of the printer is: a queue that has to be emptied must not lose it silently. */
+export function recordJob(jobId: string, sessionId: string, prints: number, s: Store | null = store()) {
+  try {
+    const jobs = JSON.parse(s?.getItem(JOBS) || '[]') as Job[];
+    s?.setItem(JOBS, JSON.stringify([{ jobId, sessionId, prints }, ...jobs.filter((j) => j.jobId !== jobId)].slice(0, KEEP_JOBS)));
+  } catch {
+    // Storage full, or not ours: staff can still find the session by its photo.
+  }
+}
+
+/** The printer's queue was emptied: the booth owes these prints again. Answers how many sessions that are. */
+export function dropJobs(jobIds: string[], s: Store | null = store()): number {
+  try {
+    const lost = (JSON.parse(s?.getItem(JOBS) || '[]') as Job[]).filter((j) => jobIds.includes(j.jobId));
+    lost.forEach((j) => recordPrint(j.sessionId, false, j.prints, s));
+    return lost.length;
+  } catch {
+    return 0;
+  }
+}
+
 /** Prices typed after free sessions. Each session gets one at most. */
 export const latePrices = (s: Store | null = store()) => read(PRICES, s);
 
 export const recordLatePrice = (sessionId: string, amount: number, s: Store | null = store()) => write(PRICES, sessionId, amount, s);
 
-/** How many prints this booth has made since staff last changed the paper. */
-export const printsSinceReload = (boothId: string, s: Store | null = store()): number => read(PAPER, s)[boothId] ?? 0;
+/** 4x6 sheets printed since staff last changed the paper. Two strips share one sheet. */
+export const sheetsUsed = (boothId: string, s: Store | null = store()): number => read(PAPER, s)[boothId] ?? 0;
 
-/** Adds to the prints-since-reload count after prints actually leave for the printer. */
-export const addPrintsMade = (boothId: string, prints: number, s: Store | null = store()) => {
-  if (prints > 0) write(PAPER, boothId, printsSinceReload(boothId, s) + prints, s);
-};
+export const addSheets = (boothId: string, sheets: number, s: Store | null = store()) => write(PAPER, boothId, sheetsUsed(boothId, s) + sheets, s);
 
-/** Staff changed the paper: start the count again. */
-export const resetPrintsSinceReload = (boothId: string, s: Store | null = store()) => write(PAPER, boothId, 0, s);
+/** Staff put in new paper. */
+export const paperChanged = (boothId: string, s: Store | null = store()) => write(PAPER, boothId, 0, s);
 
 const TEXT: Record<PrintFailure, string> = {
   missing: 'No printer',

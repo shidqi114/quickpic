@@ -21,6 +21,16 @@ export class UploadPlan {
     this.pausedUntil = 0;
   }
 
+  /** Staff want to know now whether it works again. */
+  tryNow() {
+    this.pausedUntil = 0;
+  }
+
+  /** The last try failed. */
+  get failing() {
+    return this.failures > 0;
+  }
+
   /** The next session of `waiting`, or null when there is none or it is too early. One that keeps failing goes after the others. */
   next(waiting: string[], now: number): string | null {
     if (now < this.pausedUntil) return null;
