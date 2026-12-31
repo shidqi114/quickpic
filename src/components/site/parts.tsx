@@ -82,11 +82,12 @@ export function Strip({ photos, line, look = 'ink', className = '', children }: 
   );
 }
 
-const SIZES = { booth: { widths: [800, 1600], ratio: 9 / 16 }, dash: { widths: [800, 1600], ratio: 10 / 16 }, phone: { widths: [390, 780], ratio: 800 / 390 } };
+const SIZES = { booth: { widths: [800, 1600], ratio: 9 / 16 }, dash: { widths: [800, 1600], ratio: 10 / 16 }, phone: { widths: [390, 780], ratio: 800 / 390 }, strip: { widths: [400, 800], ratio: 3 } };
+const kindOf = (name: string) => (['dash', 'phone', 'strip'] as const).find((kind) => name.startsWith(`${kind}-`)) ?? 'booth';
 
 /** A picture of the app itself, in the page's language. It fills the box it is in. */
 export function Shot({ name, lang, alt, sizes, eager = false, className = '' }: { name: string; lang: Lang; alt: string; sizes: string; eager?: boolean; className?: string }) {
-  const { widths, ratio } = SIZES[name.startsWith('dash-') ? 'dash' : name.startsWith('phone-') ? 'phone' : 'booth'];
+  const { widths, ratio } = SIZES[kindOf(name)];
   const file = (w: number) => `/site/screens/${lang}/${name}-${w}.webp`;
   const [, full] = widths;
   return (

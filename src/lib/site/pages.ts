@@ -33,8 +33,8 @@ export const PAGES: Record<PageKey, SitePage> = {
     name: { en: 'Features', id: 'Fitur' },
     title: { en: 'Photobooth software features - QuickPic', id: 'Fitur aplikasi photobooth - QuickPic' },
     description: {
-      en: 'What QuickPic does for guests, staff and owners: up to 12 shots, filters, your own frames, prints, QR codes, prices, vouchers and sales records.',
-      id: 'Yang bisa dilakukan QuickPic untuk tamu, staf, dan pemilik: sampai 12 foto, filter, frame sendiri, cetak, QR, harga, voucher, dan catatan penjualan.',
+      en: 'What QuickPic does for guests, staff and owners: old photos retaken, a code for a failed print, Troubleshoot, your own frames, prices and sales records.',
+      id: 'Yang bisa dilakukan QuickPic: mengulang foto lama, kode untuk cetakan gagal, Troubleshoot, frame sendiri, harga, voucher, dan catatan penjualan.',
     },
     updated: '2026-12-31',
   },
@@ -76,7 +76,7 @@ export const PAGES: Record<PageKey, SitePage> = {
       en: 'Nine things to check before you pick photobooth software, from cameras and strip printing to lost internet and cash. With a ten-minute test.',
       id: 'Sembilan hal yang perlu dicek sebelum memilih aplikasi photobooth, dari kamera dan cetak strip sampai internet putus dan uang tunai. Ada uji sepuluh menit.',
     },
-    updated: '2026-12-25',
+    updated: '2026-12-31',
   },
   equipment: {
     path: { en: '/guides/photobooth-equipment', id: '/id/panduan/perlengkapan-photobooth' },

@@ -98,7 +98,7 @@ const STEPS: Record<Lang, Step[]> = {
         </>
       ),
       shot: 'fix',
-      alt: 'Troubleshoot on the photobox: the printer had stopped and is marked Fixed, and everything works.',
+      alt: 'Troubleshoot on the photobox: “The printer has stopped”, with a Fix button. Everything else works.',
     },
     {
       name: 'Pick a price and try it',
@@ -193,7 +193,7 @@ const STEPS: Record<Lang, Step[]> = {
         </>
       ),
       shot: 'fix',
-      alt: 'Perbaikan di photobox: printer tadi berhenti dan kini bertanda Sudah beres, dan semuanya berfungsi.',
+      alt: 'Perbaikan di photobox: “Printer berhenti”, dengan tombol Perbaiki. Yang lain semuanya berfungsi.',
     },
     {
       name: 'Pilih harga dan coba',

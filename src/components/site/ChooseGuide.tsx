@@ -36,7 +36,7 @@ const CHECKS: Record<Lang, Chapter[]> = {
       text: (
         <>
           <p>A classic strip is 2×6 inches. Photo printers make two from one 4×6 sheet and cut it down the middle, so ask if the app can use that cut. Then ask what happens to a guest’s strip when the paper runs out halfway.</p>
-          <Ours>prints strips, 4×6, square and A4. It uses the 2-inch cut if your printer’s driver has one. A failed strip stays on a list, and staff print it again for free.</Ours>
+          <Ours>prints strips, 4×6, square and A4. It uses the 2-inch cut if your printer’s driver has one. When a strip fails, the guest gets a code and prints it later for free.</Ours>
         </>
       ),
     },
@@ -119,7 +119,7 @@ const CHECKS: Record<Lang, Chapter[]> = {
       text: (
         <>
           <p>Strip klasik berukuran 2×6 inci. Printer foto membuat dua strip dari satu lembar 4×6 lalu memotongnya di tengah, jadi tanyakan apakah aplikasinya bisa memakai potongan itu. Lalu tanyakan nasib strip tamu kalau kertas habis di tengah jalan.</p>
-          <Ours>mencetak strip, 4×6, persegi, dan A4. Potongan 2 inci dipakai kalau driver printer Anda punya. Strip yang gagal masuk ke daftar, dan staf mencetaknya lagi secara gratis.</Ours>
+          <Ours>mencetak strip, 4×6, persegi, dan A4. Potongan 2 inci dipakai kalau driver printer Anda punya. Kalau strip gagal, tamu mendapat kode dan mencetaknya nanti secara gratis.</Ours>
         </>
       ),
     },
