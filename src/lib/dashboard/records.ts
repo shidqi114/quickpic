@@ -21,9 +21,9 @@ type Parse<T> = (raw: RawDoc) => T;
 const noIndex = new Set<string>();
 const indexMissing = (err: unknown) => (err as { code?: string } | null)?.code === 'failed-precondition';
 
-/** Does what needs an index, or what works without when the cloud doesn't have it. */
+/** Does what needs an index, or what works without: in this browser, and when the cloud doesn't have it. */
 async function indexed<T>(index: string, withIt: () => Promise<T>, without: () => Promise<T>): Promise<T> {
-  if (!noIndex.has(index)) {
+  if (ownerStore().kind === 'firestore' && !noIndex.has(index)) {
     try {
       return await withIt();
     } catch (err) {
