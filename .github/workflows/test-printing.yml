@@ -1,22 +1,36 @@
-name: Test Printing
+name: Test Desktop App
 
-# Windows printing can only be tried on Windows: this prints a sheet to a PDF there.
+# Printing on Windows and installing the app can only be tried on Windows. Nothing here publishes anything.
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "electron/**"
+      - "hardware-daemon/**"
+      - "package.json"
+      - "package-lock.json"
+      - "__tests__/windows/**"
+      - ".github/workflows/test-printing.yml"
   push:
     branches: [main]
     paths:
-      - "hardware-daemon/dnp_spooler.py"
-      - "hardware-daemon/test_printing.py"
-      - "hardware-daemon/requirements.txt"
-      - "hardware-daemon/build-daemon.ps1"
+      - "electron/**"
+      - "hardware-daemon/**"
+      - "package.json"
+      - "package-lock.json"
+      - "__tests__/windows/**"
       - ".github/workflows/test-printing.yml"
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  # Prints a sheet to a PDF.
+  print:
     strategy:
       fail-fast: false
       matrix:
@@ -32,16 +46,42 @@ jobs:
       - run: python -m unittest -v test_printing
         working-directory: hardware-daemon
 
-  # The packaged daemon must carry the Windows printing parts; the build checks that.
-  package-windows:
+  # Opens the installer on a computer that never had QuickPic, and clicks nothing.
+  install:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: "npm"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: "10.0.x"
+      - run: npm ci
+      # The script checks that the service carries the camera driver and can see printers.
       - run: powershell -NoProfile -ExecutionPolicy Bypass -File hardware-daemon/build-daemon.ps1
+      - run: npx electron-builder --win nsis --publish never
+      - name: Get the released installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern '*Setup*.exe' --dir released
+          echo "OLD_INSTALLER=$(cygpath -w "$PWD"/released/*.exe)" >> "$GITHUB_ENV"
+      # People have used their browser before: they downloaded the installer with it.
+      - name: Skip the browser's welcome
+        run: reg add "HKLM\SOFTWARE\Policies\Microsoft\Edge" /v HideFirstRunExperience /t REG_DWORD /d 1 /f
+      - run: node --experimental-strip-types --test --test-reporter=spec --test-timeout=900000 __tests__/windows/installer.test.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: installer-and-pictures
+          path: |
+            dist/*Setup*.exe
+            dist/pictures
+          retention-days: 7
