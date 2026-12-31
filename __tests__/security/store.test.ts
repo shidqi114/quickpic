@@ -8,6 +8,7 @@ import { createOutbox } from '../../src/lib/booth/outbox.ts';
 import { emptied } from '../../src/lib/booth/sessionAssets.ts';
 import { createFirestoreStore } from '../../src/lib/cloud/firestore.ts';
 import { createLocalStore, memoryKeyValue } from '../../src/lib/cloud/store.ts';
+import { onlineSessions } from '../../src/lib/dashboard/gallery.ts';
 
 const projectId = 'demo-quickpic-store';
 const PATH = 'booths/boothA';
@@ -50,6 +51,24 @@ it('a booth first sees its whole record, not only what it has just written there
     });
   });
   assert.deepEqual(first, { ...BOOTH, lastSeenAt: 5 });
+});
+
+it('the Gallery reads the newest sessions of a filter, and counts them without reading any', async () => {
+  const now = Date.now();
+  const DAY = 86_400_000;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    for (let i = 0; i < 6; i++) {
+      const session = { id: `s${i}`, ownerId: 'ownerA', boothId: i % 2 ? 'boothA' : 'boothB', createdAt: now - i * 1000, expiresAt: now + (i === 1 ? -1 : DAY), consent: { granted: i > 3 } };
+      await setDoc(doc(ctx.firestore(), `photo_sessions/s${i}`), session);
+    }
+  });
+  const store = createFirestoreStore(env.authenticatedContext('ownerA', { firebase: { sign_in_provider: 'password' } }).firestore() as unknown as Firestore);
+  const asked = async (filter: object, limit: number, until?: number) => (await store.list('photo_sessions', onlineSessions('ownerA', filter, now, until), { by: 'createdAt', limit })).map((s) => s.id);
+  assert.deepEqual(await asked({}, 3), ['s0', 's2', 's3']);
+  assert.deepEqual(await asked({}, 3, now - 3000), ['s3', 's4', 's5']);
+  assert.deepEqual(await asked({ boothId: 'boothA' }, 3), ['s3', 's5']);
+  assert.deepEqual(await asked({ boothId: 'boothA', consentOnly: true }, 3), ['s5']);
+  assert.equal(await store.count('photo_sessions', onlineSessions('ownerA', {}, now), 'createdAt'), 5);
 });
 
 it('without a connection a read fails, instead of giving only what was just written', async () => {
@@ -146,4 +165,36 @@ it('a booth hears that photos were deleted, and what it saved meanwhile does not
   assert.deepEqual(seen.at(-1), left);
   assert.deepEqual(await inCloud(PHOTOS), left);
   stop();
+});
+
+it('two booths that take the same print at once: one gets it', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'booths/boothB'), { ...BOOTH, name: 'B', deviceUid: 'devB' });
+    await setDoc(doc(ctx.firestore(), 'devices/devB'), { boothId: 'boothB', ownerId: 'ownerA', outletId: 'o', pairCode: '2', pairedAt: 1 });
+    await setDoc(doc(ctx.firestore(), 'pickups/s1'), { ownerId: 'ownerA', boothId: 'boothA', code: '12345678', prints: 1, anywhere: true, open: true, at: 1, until: 9e12 });
+  });
+  const take = async (uid: string, boothId: string) => {
+    const store = createFirestoreStore(env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore() as unknown as Firestore);
+    let mine = false;
+    await store.change('pickups/s1', (now) => ((mine = now?.open === true) ? { open: false, boothId, at: 2 } : null));
+    return mine;
+  };
+  const got = await Promise.all([take('devA', 'boothA'), take('devB', 'boothB')]);
+  assert.deepEqual([...got].sort(), [false, true]);
+  assert.deepEqual(await inCloud('pickups/s1'), { ownerId: 'ownerA', boothId: got[0] ? 'boothA' : 'boothB', code: '12345678', prints: 1, anywhere: true, open: false, at: 2, until: 9e12 });
+});
+
+it('without a connection nothing is taken', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'pickups/s1'), { ownerId: 'ownerA', boothId: 'boothA', code: '12345678', prints: 1, anywhere: true, open: true, at: 1, until: 9e12 });
+  });
+  const nowhere = await initializeTestEnvironment({ projectId, firestore: { host: '127.0.0.1', port: 9 } });
+  // The library tries it five times first.
+  await assert.rejects(createFirestoreStore(boothDb(nowhere)).change('pickups/s1', () => ({ open: false, boothId: 'boothA', at: 2 })), { code: 'unavailable' });
+  await nowhere.cleanup();
+  assert.equal((await inCloud('pickups/s1') as { open: boolean }).open, true);
+});
+
+it('a change that the rules refuse stays refused', async () => {
+  await assert.rejects(createFirestoreStore(boothDb()).change('vouchers/ownerA_X', () => ({ value: 100 })), { code: 'permission-denied' });
 });

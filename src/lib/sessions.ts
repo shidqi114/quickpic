@@ -2,6 +2,7 @@ import { emptied, hasPhotos, type EmptiedSession } from '@/lib/booth/sessionAsse
 import { storeOf, stripUndefined } from '@/lib/cloud';
 import type { Raw } from '@/lib/clean';
 import { timeNow } from '@/lib/clock';
+import { startOfDay } from '@/lib/day';
 import { within } from '@/lib/problem';
 import { guestGalleryUrl } from '@/lib/routes';
 import { toSession, type AnySession, type SavedSession } from '@/lib/sessionRecord';
@@ -23,6 +24,18 @@ export function getLocalSessions(): Record<string, LocalSession> {
   } catch {
     return {};
   }
+}
+
+/** After midnight the evening's sessions are still there. */
+const EVENING_MS = 12 * 3_600_000;
+
+/** Booth: today's sessions whose photos are still on this computer, the newest first. */
+export function todaysSessions(): SavedSession[] {
+  const from = Math.min(startOfDay(), timeNow() - EVENING_MS);
+  return Object.values(getLocalSessions())
+    .filter(hasPhotos)
+    .filter((s) => s.createdAt >= from)
+    .sort((a, b) => b.createdAt - a.createdAt);
 }
 
 function keepLocally(session: LocalSession) {

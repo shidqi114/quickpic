@@ -25,9 +25,11 @@ node --experimental-strip-types --test __tests__/*.ts
 npm run test:rules
 ```
 
+Printing and installing are tried on GitHub, on Windows and on a Mac: **Test Desktop App** under Actions. It publishes nothing. A run keeps its installers for seven days under Artifacts, to try on a real booth before a release.
+
 ## Publish it
 
-- Vercel deploys every push to `main`. The desktop app loads its screens from there, so most changes reach the booths this way.
+- Vercel deploys every push to `main`. The desktop app loads its screens from there when it starts, so most changes reach the booths this way.
 - Changes in `electron/` or `hardware-daemon/` need a new desktop version: raise `version` in `package.json` and push a tag such as `v0.2.1`.
 - After changing `firestore.rules` or `firestore.indexes.json`, run `firebase deploy --only firestore`.
 

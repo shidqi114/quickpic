@@ -48,6 +48,8 @@ export interface FrameTemplate {
 export interface StripFooter {
   title: string;
   date: string;
+  /** Written across every photo of a copied booth (lib/booth/genuine.ts). */
+  watermark?: string;
 }
 
 /** What a guest chose for one window of the frame. */

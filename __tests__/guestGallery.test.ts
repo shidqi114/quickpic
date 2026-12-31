@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { guestSlides, isExpired, linkedStrip, slideAt } from '../src/lib/guestGallery.ts';
 
-test('slides: strip, poses, then GIF or video per boomerang', () => {
+test('slides: strip, poses, then the clips', () => {
   const slides = guestSlides({
     id: 's1',
     createdAt: 0,
@@ -11,7 +11,13 @@ test('slides: strip, poses, then GIF or video per boomerang', () => {
     livePhotos: [{ gifUrl: 'https://x/l.gif', videoUrl: 'https://x/l.mp4' }, { videoUrl: 'https://x/m.webm' }],
   });
   assert.deepEqual(slides.map((s) => s.name), ['strip.jpg', 'pose-1.jpg', 'pose-3.png', 'live-1.gif', 'live-2.webm']);
-  assert.equal(slides[4].kind, 'video');
+  assert.deepEqual(slides.map((s) => s.kind), ['image', 'image', 'image', 'image', 'video']);
+});
+
+test('a clip that is online plays as a video, whichever field has its address', () => {
+  const clip = 'https://res.cloudinary.com/x/video/upload/v1/s/live-02.webm';
+  const [, , last] = guestSlides({ id: 's1', createdAt: 0, rawPhotos: ['https://x/a.jpg', 'https://x/b.jpg'], livePhotos: [{ photoIndex: 1, gifUrl: clip, videoUrl: clip }] });
+  assert.deepEqual(last, { url: clip, kind: 'video', name: 'live-1.webm', still: 'https://x/b.jpg' });
 });
 
 test('a guest\'s link shows only the strip of its own session, in our own storage', () => {

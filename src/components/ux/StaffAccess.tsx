@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Download, Images, Loader2, LogOut, RefreshCw, Settings } from 'lucide-react';
+import { Download, Images, Loader2, LogOut, RefreshCw, Settings, Wrench } from 'lucide-react';
 import { electron, type UpdateCheck } from '@/lib/booth/electron';
 import { NO_LOCK, afterMiss, lockedFor, readLock, writeLock } from '@/lib/booth/pinLock';
 import { checkPin, PIN_LENGTH, type StaffMember } from '@/lib/booth/staff';
@@ -145,10 +145,11 @@ interface StaffMenuProps {
   onSync: () => void;
   onSettings: () => void;
   onSessions: () => void;
+  onTroubleshoot: () => void;
   onClose: () => void;
 }
 
-export function StaffMenu({ boothName, syncing, offline, update: reported, onSync, onSettings, onSessions, onClose }: StaffMenuProps) {
+export function StaffMenu({ boothName, syncing, offline, update: reported, onSync, onSettings, onSessions, onTroubleshoot, onClose }: StaffMenuProps) {
   const bridge = electron();
   const [update, setUpdate] = useState<UpdateCheck | null>(reported && reported.status !== 'none' ? reported : null);
   const [checking, setChecking] = useState(false);
@@ -187,6 +188,9 @@ export function StaffMenu({ boothName, syncing, offline, update: reported, onSyn
         </PushButton>
         <PushButton className={item} onClick={onSessions}>
           <Images className="w-7 h-7" /> Sessions
+        </PushButton>
+        <PushButton className={item} onClick={onTroubleshoot}>
+          <Wrench className="w-7 h-7" /> Troubleshoot
         </PushButton>
         <PushButton className={item} onClick={onSync} disabled={syncing}>
           {syncing ? <Loader2 className="w-7 h-7 animate-spin" /> : <RefreshCw className="w-7 h-7" />}

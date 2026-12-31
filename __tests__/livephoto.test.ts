@@ -5,12 +5,14 @@ import { LivePhotoRecorder } from '../src/lib/livephoto.ts';
 /** Acts like the browser's: closing the camera ends the recording, and stop() then does nothing. */
 class FakeRecorder {
   static all: FakeRecorder[] = [];
-  static isTypeSupported = () => true;
+  static supported = /webm/;
+  static isTypeSupported = (type: string) => FakeRecorder.supported.test(type);
   state = 'inactive';
-  mimeType = 'video/webm;codecs=vp9';
+  mimeType: string;
   ondataavailable: ((e: { data: Blob }) => void) | null = null;
   onstop: (() => void) | null = null;
-  constructor() {
+  constructor(_stream: MediaStream, { mimeType }: { mimeType: string }) {
+    this.mimeType = mimeType;
     FakeRecorder.all.push(this);
   }
   start() {
@@ -49,6 +51,15 @@ test('a pose gets its clip', async () => {
   live.startRecording(stream);
   FakeRecorder.all.at(-1)!.give('pose 1');
   assert.equal(await live.stopRecording(), clip('pose 1'));
+});
+
+test('a clip is an MP4 where the browser can make one', async () => {
+  FakeRecorder.supported = /mp4|webm/;
+  const live = new LivePhotoRecorder();
+  live.startRecording(stream);
+  FakeRecorder.all.at(-1)!.give('pose 1');
+  assert.match(await live.stopRecording(), /^data:video\/mp4;base64,/);
+  FakeRecorder.supported = /webm/;
 });
 
 test('a camera that closed during the recording means no clip, and never a wait', async () => {

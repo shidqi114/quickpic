@@ -6,7 +6,7 @@ import type { FilterDef } from '@/lib/booth/filters';
 import { frameCategories } from '@/lib/booth/frames';
 import { templateConfig } from '@/lib/booth/eventLook';
 import { followPrices, needsPayment, priceChoice, type PriceChoice, type Prices } from '@/lib/booth/pricing';
-import { fillGaps, isDaemonAddress, MAX_PRICE, MAX_RETENTION_DAYS, MAX_SHOTS, MAX_UNLIMITED, PRICE_FIELDS, toConfig, type BoothConfig, type BoothField } from '@/lib/booth/settings';
+import { fillGaps, isDaemonAddress, MAX_PRICE, MAX_RETENTION_DAYS, MAX_ROLL, MAX_SHOTS, MAX_UNLIMITED, PRICE_FIELDS, toConfig, type BoothConfig, type BoothField } from '@/lib/booth/settings';
 import { WELCOME_STYLES } from '@/lib/booth/welcomeStyles';
 import { updateBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
 import { useDashT, type DashKey } from '@/lib/dashStrings';
@@ -265,6 +265,7 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
           <Group title={t('photobox.printer')}>
             {check('printEnabled', 'booth.print')}
             {number('printCopies', 'booth.copies', 1, 10)}
+            {number('rollSize', 'booth.rollSize', 0, MAX_ROLL)}
             <Field label={t('booth.daemon')} value={draft.daemonUrl} problem={!isDaemonAddress(draft.daemonUrl) && t('booth.badAddress')} onChange={(v) => set('daemonUrl', v.trim())} />
           </Group>
           <Group title={t('photobox.session')}>
@@ -274,6 +275,8 @@ export function BoothEditor({ booth, general, locations, templates, frames, filt
             {number('sessionSeconds', 'booth.sessionTimer', 30, 900)}
             {number('retentionDays', 'booth.retention', 1, MAX_RETENTION_DAYS)}
             {check('playAudio', 'booth.audio')}
+            {check('thenNow', 'booth.thenNow')}
+            {check('smartPick', 'booth.smartPick')}
           </Group>
         </Section>
       </form>

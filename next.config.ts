@@ -1,8 +1,15 @@
+import { createHmac } from "node:crypto";
 import type { NextConfig } from "next";
 
+const secret = process.env.CLOUDINARY_API_SECRET;
+
 const nextConfig: NextConfig = {
+  // The booth itself is at an address that nobody can guess; src/proxy.ts shows it at /booth to paired photoboxes.
+  // It is part of the build, so that both always agree on it. Only the server may use it.
+  env: { BOOTH_ADDRESS: secret ? createHmac("sha256", secret).update("quickpic booth address").digest("hex") : "kiosk" },
   // Each language of the website and the app have their own <html>, so a page for unknown addresses can't share one.
   experimental: { globalNotFound: true },
+  poweredByHeader: false,
   async redirects() {
     return [
       // Old paths, kept so printed QR codes and bookmarks still work.

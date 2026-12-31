@@ -13,22 +13,31 @@ export interface Loaded<T> {
 
 type Source<T> = (onData: (data: T) => void, onError: (err: unknown) => void) => () => void;
 
-/** Follows a source of data. `source` has to be memoised: a new one starts over and keeps the old data on screen. */
-export function useWatch<T>(source: Source<T>): Loaded<T> {
+/** The last data of the pages that keep it, for as long as this tab is open. */
+const kept = new Map<string, unknown>();
+
+/**
+ * Follows a source of data. `source` has to be memoised: a new one starts over and keeps the old data on screen.
+ * With a name in `keep`, a page that is opened again starts with what it had last. The name has to say whose data it is.
+ */
+export function useWatch<T>(source: Source<T>, keep?: string): Loaded<T> {
   const [attempt, setAttempt] = useState(0);
   const run = useMemo(() => ({ source, attempt }), [source, attempt]);
-  const [state, setState] = useState<{ data?: T; error: Problem | null; run?: object }>({ error: null });
+  const [state, setState] = useState<{ data?: T; error: Problem | null; run?: object }>(() => ({ data: keep ? (kept.get(keep) as T | undefined) : undefined, error: null }));
 
   useEffect(
     () =>
       run.source(
-        (data) => setState({ data, error: null, run }),
+        (data) => {
+          if (keep) kept.set(keep, data);
+          setState({ data, error: null, run });
+        },
         (err) => {
           console.warn('Loading failed:', err);
           setState((s) => ({ ...s, error: problemOf(err), run }));
         }
       ),
-    [run]
+    [run, keep]
   );
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
@@ -37,7 +46,7 @@ export function useWatch<T>(source: Source<T>): Loaded<T> {
 }
 
 /** Reads something once, and again on `reload`. `read` has to be memoised. */
-export function useLoad<T>(read: () => Promise<T>): Loaded<T> {
+export function useLoad<T>(read: () => Promise<T>, keep?: string): Loaded<T> {
   return useWatch(
     useCallback<Source<T>>(
       (onData, onError) => {
@@ -51,7 +60,8 @@ export function useLoad<T>(read: () => Promise<T>): Loaded<T> {
         };
       },
       [read]
-    )
+    ),
+    keep
   );
 }
 

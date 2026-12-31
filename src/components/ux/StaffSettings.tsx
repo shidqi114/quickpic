@@ -4,14 +4,15 @@ import { useEffect, useState } from 'react';
 import { Loader2, Minus, Plus } from 'lucide-react';
 import { PushButton, Screen, Tabs } from '@/components/ui/kiosk';
 import { LiveBackdrop } from '@/components/ui/LiveBackdrop';
-import { MAX_SHOTS, type BoothConfig, type BoothField } from '@/lib/booth/settings';
+import { MAX_ROLL, MAX_SHOTS, type BoothConfig, type BoothField } from '@/lib/booth/settings';
 import { fetchPrinterStatus, printTestSheet, type PrinterState, type PrinterStatus } from '@/lib/hardware/daemon-client';
-import { printFailureText } from '@/lib/booth/sessionNotes';
+import { addSheets, printFailureText } from '@/lib/booth/sessionNotes';
 import { EXPOSURE_KEYS, exposureLabel, NO_EXPOSURE, optionsFor, type CameraExposure } from '@/lib/hardware/exposure';
 
 type Tab = 'session' | 'camera' | 'printer';
 
 interface StaffSettingsProps {
+  boothId: string;
   config: BoothConfig;
   update: <K extends BoothField>(key: K, value: BoothConfig[K]) => void;
   onBack: () => void;
@@ -26,6 +27,7 @@ const PRINTER_STATE: Record<PrinterState, string> = {
   paper: 'Out of paper',
   stopped: 'Stopped',
   missing: 'No printer',
+  driver: 'Needs its driver',
 };
 
 const card = 'min-h-[5.5rem] px-6 py-3 rounded-3xl bg-stage-2 flex items-center justify-between gap-5 text-[1.5rem] font-medium';
@@ -71,7 +73,7 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
   );
 }
 
-export function StaffSettings({ config, update, onBack, exposure = NO_EXPOSURE }: StaffSettingsProps) {
+export function StaffSettings({ boothId, config, update, onBack, exposure = NO_EXPOSURE }: StaffSettingsProps) {
   const [tab, setTab] = useState<Tab>('session');
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [printer, setPrinter] = useState<PrinterStatus | null>(null);
@@ -106,6 +108,7 @@ export function StaffSettings({ config, update, onBack, exposure = NO_EXPOSURE }
     setPrinting(true);
     setPrintMsg(null);
     const res = await printTestSheet(config.daemonUrl, config.printerName);
+    if (res.ok) addSheets(boothId, res.sheets);
     setPrintMsg(res.ok ? 'Test print sent' : printFailureText(res.reason));
     setPrinting(false);
     void probe();
@@ -137,6 +140,8 @@ export function StaffSettings({ config, update, onBack, exposure = NO_EXPOSURE }
                 <Stepper label="Session timer" value={config.sessionSeconds} min={30} max={900} step={30} unit="s" onChange={(v) => update('sessionSeconds', v)} />
                 <Stepper label="Review" value={config.reviewSeconds} min={0} max={15} unit="s" onChange={(v) => update('reviewSeconds', v)} />
                 <Toggle label="Sounds" value={config.playAudio} onChange={(v) => update('playAudio', v)} />
+                <Toggle label="Then & now (match an old photo)" value={config.thenNow} onChange={(v) => update('thenNow', v)} />
+                <Toggle label="Smart pick (mark the sharpest photo)" value={config.smartPick} onChange={(v) => update('smartPick', v)} />
               </>
             )}
 
@@ -214,6 +219,7 @@ export function StaffSettings({ config, update, onBack, exposure = NO_EXPOSURE }
                 </div>
                 <Toggle label="Print" value={config.printEnabled} onChange={(v) => update('printEnabled', v)} />
                 <Stepper label="Copies" value={config.printCopies} min={1} max={10} onChange={(v) => update('printCopies', v)} />
+                <Stepper label="Sheets per roll (0 = off)" value={config.rollSize} min={0} max={MAX_ROLL} step={50} onChange={(v) => update('rollSize', v)} />
                 <PushButton tone="main" onClick={testPrint} disabled={printing}>
                   {printing && <Loader2 className="w-7 h-7 animate-spin" />}
                   Test print

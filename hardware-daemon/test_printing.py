@@ -1,7 +1,7 @@
 """
 Printing tests. Run: python -m unittest test_printing   (from hardware-daemon/)
 
-On macOS and Linux, stand-ins for lp, lpstat, lpoptions and cancel are put first on PATH,
+On macOS and Linux, stand-ins for lp, lpstat, lpoptions, cancel and cupsenable are put first on PATH,
 so the real commands are built and parsed but nothing reaches a printer. On Windows, a
 sheet is printed for real to "Microsoft Print to PDF", into a file.
 """
@@ -78,6 +78,33 @@ class Paper(unittest.TestCase):
         for name in ("Canon_G2010_series", "HP LaserJet", "CITIZEN CT-S310II", "Microsoft Print to PDF"):
             self.assertFalse(d.is_photo_printer(name), name)
 
+    def test_photo_printers_on_a_cable(self):
+        for usb in ("USB\\VID_1343&PID_0005\\RX1HS8A1", "USB\\VID_1452&PID_9201\\6&2A", "usb\\vid_1452&pid_8b01\\1"):
+            self.assertTrue(d.has_photo_printer(["USB\\ROOT_HUB30\\4&1", usb]), usb)
+        self.assertFalse(d.has_photo_printer(["USB\\ROOT_HUB30\\4&1", "USB\\VID_04A9&PID_32E9\\1", "USB\\VID_13430&PID_1\\1"]))
+
+
+class Undriven:
+    """A computer with a photo printer on the cable that no driver knows."""
+
+    def __init__(self, *printers):
+        self.found = [{"name": n, "label": n, "state": "ready"} for n in printers]
+
+    def printers(self):
+        return self.found
+
+    def lacks_driver(self):
+        return True
+
+
+class Drivers(unittest.TestCase):
+    def test_a_printer_without_a_driver_is_told_apart(self):
+        self.assertEqual(d.PrinterSpooler(Undriven("Microsoft Print to PDF")).get_status()["state"], "driver")
+        self.assertEqual(d.PrinterSpooler(Undriven("DS-RX1")).get_status()["state"], "ready")
+
+    def test_the_picked_printer_may_be_a_third_one(self):
+        self.assertEqual(d.PrinterSpooler(Undriven("Office")).get_status("Office")["state"], "ready")
+
 
 FAKE = """#!%s
 import json, os, shutil, sys
@@ -97,6 +124,10 @@ elif tool == "lpoptions":
 elif tool == "lp":
     shutil.copy(args[-1], os.path.join(box, "sheet.jpg"))
     print("request id is %%s-7 (1 file(s))" %% args[args.index("-d") + 1])
+elif tool in state:
+    # What the printers and the queue look like after this command.
+    with open(os.path.join(box, "state.json"), "w") as f:
+        json.dump({**state, **state[tool]}, f)
 """
 
 DNP = "printer DNP_DS_RX1 is idle.  enabled since Wed\n\tDescription: DNP DS-RX1\n\tAlerts: %s"
@@ -107,7 +138,7 @@ OFFICE = "printer Office is idle.  enabled since Wed\n\tDescription: Canon G2010
 class Cups(unittest.TestCase):
     def setUp(self):
         self.box = tempfile.mkdtemp()
-        for tool in ("lp", "lpstat", "lpoptions", "cancel"):
+        for tool in ("lp", "lpstat", "lpoptions", "cancel", "cupsenable"):
             path = os.path.join(self.box, tool)
             with open(path, "w") as f:
                 f.write(FAKE % sys.executable)
@@ -115,7 +146,7 @@ class Cups(unittest.TestCase):
         self.old = dict(os.environ)
         os.environ["PATH"] = self.box + os.pathsep + os.environ["PATH"]
         os.environ["FAKE_CUPS"] = self.box
-        d.WATCH_SECONDS, d.POLL_SECONDS = 0.6, 0.05
+        d.WATCH_SECONDS, d.RESUME_SECONDS, d.POLL_SECONDS = 0.6, 0.6, 0.05
         self.spooler = d.PrinterSpooler(d.CupsBackend())
         self.strip = d.load_image(picture(1200, 3600))
 
@@ -188,6 +219,29 @@ class Cups(unittest.TestCase):
             self.spooler.print_picture(self.strip)
         self.assertEqual(e.exception.reason, "stopped")
 
+    STOPPED = "printer DNP_DS_RX1 disabled since Wed -\n\tDescription: DNP"
+    WAITING = "DNP_DS_RX1-7 me 1 Wed\nDNP_DS_RX1-8 me 1 Wed"
+
+    def test_a_stopped_printer_goes_on_and_keeps_its_prints(self):
+        self.cups(self.STOPPED, pending=self.WAITING, cupsenable={"printers": DNP % "none", "pending": ""})
+        self.assertEqual(self.spooler.resume(), {"state": "ready", "dropped": []})
+        self.assertEqual(self.calls("cupsenable"), [["DNP_DS_RX1"]])
+        self.assertEqual(self.calls("cancel"), [])
+
+    def test_a_printer_that_stops_again_is_reported(self):
+        self.cups(self.STOPPED, pending=self.WAITING)
+        self.assertEqual(self.spooler.resume(), {"state": "stopped", "dropped": []})
+
+    def test_waiting_prints_are_dropped_only_when_asked(self):
+        self.cups(self.STOPPED, pending=self.WAITING, cancel={"pending": ""}, cupsenable={"printers": DNP % "none"})
+        self.assertEqual(self.spooler.resume(clear=True), {"state": "ready", "dropped": ["DNP_DS_RX1-7", "DNP_DS_RX1-8"]})
+        self.assertEqual(self.calls("cancel"), [["DNP_DS_RX1-7"], ["DNP_DS_RX1-8"]])
+
+    def test_an_office_printer_is_left_alone(self):
+        self.cups(OFFICE, pending=self.WAITING)
+        self.assertEqual(self.spooler.resume(clear=True), {"state": "missing", "dropped": []})
+        self.assertEqual(self.calls("cupsenable") + self.calls("cancel"), [])
+
 
 @unittest.skipUnless(sys.platform == "win32", "Windows")
 class Windows(unittest.TestCase):
@@ -204,7 +258,7 @@ class Windows(unittest.TestCase):
         job = backend.send(self.PDF, sheet, 2, True, output=out)
         self.assertTrue(job.isdigit())
         for _ in range(60):
-            if not backend.pending(self.PDF, job):
+            if job not in backend.jobs(self.PDF):
                 break
             d.time.sleep(0.5)
         with open(out, "rb") as f:
@@ -214,6 +268,23 @@ class Windows(unittest.TestCase):
 
     def test_an_office_printer_is_not_picked(self):
         self.assertEqual(d.PrinterSpooler().get_status()["state"], "missing")
+
+    def test_lists_what_is_plugged_in(self):
+        devices = d.WindowsBackend.usb_devices()
+        print("usb:", devices)
+        self.assertTrue(all(name.upper().startswith("USB\\") for name in devices), devices)
+
+    def test_a_paused_printer_goes_on(self):
+        import win32print
+
+        handle = win32print.OpenPrinter(self.PDF, {"DesiredAccess": win32print.PRINTER_ACCESS_ADMINISTER | win32print.PRINTER_ACCESS_USE})
+        try:
+            win32print.SetPrinter(handle, 0, None, win32print.PRINTER_CONTROL_PAUSE)
+        finally:
+            win32print.ClosePrinter(handle)
+        spooler = d.PrinterSpooler()
+        self.assertEqual(spooler.get_status(self.PDF)["state"], "stopped")
+        self.assertEqual(spooler.resume(self.PDF), {"state": "ready", "dropped": []})
 
 
 if __name__ == "__main__":

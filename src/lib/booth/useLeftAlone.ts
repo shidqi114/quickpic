@@ -8,9 +8,9 @@ export const WAIT_SECONDS = 300;
 /** The end of the wait is shown, so nobody is surprised. */
 const SHOWN_SECONDS = 30;
 
-/** Calls `onLeft` when nobody touches the booth. Answers the seconds left once they are few. */
-export function useLeftAlone(watching: boolean, onLeft: () => void): number | null {
-  const [left, setLeft] = useState(WAIT_SECONDS);
+/** Calls `onLeft` when nobody touches the booth for `wait` seconds. Answers the seconds left once they are few. */
+export function useLeftAlone(watching: boolean, onLeft: () => void, wait = WAIT_SECONDS): number | null {
+  const [left, setLeft] = useState(wait);
   const leave = useRef(onLeft);
   useEffect(() => {
     leave.current = onLeft;
@@ -19,7 +19,7 @@ export function useLeftAlone(watching: boolean, onLeft: () => void): number | nu
     if (!watching) return;
     let touched = performance.now();
     const look = () => {
-      const now = secondsLeft(touched, WAIT_SECONDS);
+      const now = secondsLeft(touched, wait);
       setLeft(now);
       if (now === 0) leave.current();
     };
@@ -34,8 +34,8 @@ export function useLeftAlone(watching: boolean, onLeft: () => void): number | nu
       clearInterval(id);
       window.removeEventListener('pointerdown', touch, true);
       window.removeEventListener('keydown', touch, true);
-      setLeft(WAIT_SECONDS);
+      setLeft(wait);
     };
-  }, [watching]);
+  }, [watching, wait]);
   return watching && left <= SHOWN_SECONDS ? left : null;
 }

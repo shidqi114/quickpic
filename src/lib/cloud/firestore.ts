@@ -11,20 +11,29 @@ import {
   disableNetwork,
   doc,
   enableNetwork,
+  getCountFromServer,
   getDocFromServer,
   getDocsFromServer,
   increment,
+  limit,
   onSnapshot,
+  orderBy,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where as fsWhere,
   type Firestore,
 } from 'firebase/firestore';
-import type { DocStore, Where } from './store.ts';
+import type { DocStore, Newest, Where } from './store.ts';
 
-const fsQuery = (db: Firestore, col: string, where: Where[]) =>
-  query(collection(db, col), ...where.map((w) => (w.length === 3 ? fsWhere(w[0], w[1], w[2]) : fsWhere(w[0], '==', w[1]))));
+const fsQuery = (db: Firestore, col: string, where: Where[], newest?: Partial<Newest>) =>
+  query(
+    collection(db, col),
+    ...where.map((w) => (w.length === 3 ? fsWhere(w[0], w[1], w[2]) : fsWhere(w[0], '==', w[1]))),
+    ...(newest?.by ? [orderBy(newest.by, 'desc')] : []),
+    ...(newest?.limit ? [limit(newest.limit)] : [])
+  );
 
 export function createFirestoreStore(db: Firestore, ready: Promise<unknown> = Promise.resolve()): DocStore {
   /** Starts listening once the sign-in is ready, unless the caller has stopped by then. */
@@ -75,13 +84,38 @@ export function createFirestoreStore(db: Firestore, ready: Promise<unknown> = Pr
       await ready;
       await updateDoc(doc(db, path), { [field]: increment(n) });
     },
+    async change(path, next) {
+      await ready;
+      const run = () =>
+        runTransaction(db, async (tx) => {
+          const ref = doc(db, path);
+          const now = await tx.get(ref);
+          const change = next(now.exists() ? now.data() : null);
+          if (change) tx.set(ref, change, { merge: true });
+        });
+      // When somebody else was first, the rules refuse this before the library sees that it has to look again.
+      await run().catch((err) => {
+        if ((err as { code?: string }).code !== 'permission-denied') throw err;
+        return run();
+      });
+    },
     async remove(path) {
       await ready;
       await deleteDoc(doc(db, path));
     },
-    async list<T>(col: string, where: Where[] = []) {
-      const snap = await read(() => getDocsFromServer(fsQuery(db, col, where)));
+    async list<T>(col: string, where: Where[] = [], newest?: Newest) {
+      const snap = await read(() => getDocsFromServer(fsQuery(db, col, where, newest)));
       return snap.docs.map((d) => ({ ...(d.data() as T), id: d.id }));
+    },
+    async count(col, where, by) {
+      await ready;
+      const ask = () => getCountFromServer(fsQuery(db, col, where, { by }));
+      // It has a connection of its own, which the library tries only once.
+      const snap = await ask().catch((err) => {
+        if ((err as { code?: string }).code !== 'unavailable') throw err;
+        return ask();
+      });
+      return snap.data().count;
     },
     watch<T>(path: string, cb: (d: T | null) => void, onDenied?: () => void) {
       return listen(() =>

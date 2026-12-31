@@ -29,12 +29,14 @@ interface SplitFrameEditorProps {
   customFilters: FilterDef[];
   /** Filters this booth offers; empty means all. */
   filterIds: string[];
+  /** Labels for this guest alone. */
+  ownLabels?: string[];
   onBack: () => void;
   onNext: () => void;
 }
 
 /** Strip, photo and tools side by side. A filter is for the whole strip, stickers are for the photo at hand. */
-export function SplitFrameEditor({ language, photos, template, adjustments, onAdjust, footer, customFilters, filterIds, onBack, onNext }: SplitFrameEditorProps) {
+export function SplitFrameEditor({ language, photos, template, adjustments, onAdjust, footer, customFilters, filterIds, ownLabels, onBack, onNext }: SplitFrameEditorProps) {
   const copy = COPY[language];
   const windows = template.slots.map((s) => s.id);
   const [slotId, setSlotId] = useState(windows[0]);
@@ -117,7 +119,7 @@ export function SplitFrameEditor({ language, photos, template, adjustments, onAd
               className="min-h-0 -m-1 p-1 overflow-y-auto grid-cols-3 portrait:grid-cols-5"
             />
           ) : (
-            <StickerChoices onPick={add} className="min-h-0 overflow-y-auto" emojiClassName="grid-cols-5 portrait:grid-cols-9 text-[2.4rem]" />
+            <StickerChoices onPick={add} own={ownLabels} className="min-h-0 overflow-y-auto" emojiClassName="grid-cols-5 portrait:grid-cols-9 text-[2.4rem]" />
           )}
         </div>
       </div>

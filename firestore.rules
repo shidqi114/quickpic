@@ -172,21 +172,22 @@ service cloud.firestore {
         && text(sent().name, 200) && text(sent().get('location', ''), 200) && text(sent().outletId, 200)
         && sent().createdAt is number && sent().fields is map;
       allow delete: if canOpen(resource.data.ownerId, ['photobox']);
-      // People: the name, the location and the settings. They can cut the device off, not choose one.
+      // People: the name, the location, the settings, and asking for a check or a repair. They can cut the device off, not choose one.
       allow update: if canOpen(resource.data.ownerId, ['photobox'])
-        && changed().hasOnly(['name', 'location', 'fields', 'unpairedAt', 'deviceUid'])
+        && changed().hasOnly(['name', 'location', 'fields', 'unpairedAt', 'deviceUid', 'help'])
         && good('name', text(sent().name, 200)) && good('location', text(sent().location, 200))
-        && good('fields', sent().fields is map) && good('unpairedAt', sent().unpairedAt is number) && good('deviceUid', sent().deviceUid == '');
+        && good('fields', sent().fields is map) && good('unpairedAt', sent().unpairedAt is number) && good('deviceUid', sent().deviceUid == '')
+        && good('help', sent().help is map);
       // The Settings page saves how long photos stay; the Frames page moves the price of a renamed category.
       allow update: if canOpen(resource.data.ownerId, ['settings', 'frames'])
         && changed().hasOnly(['fields']) && sent().fields is map
         && ((canOpen(resource.data.ownerId, ['settings']) && changedFields().hasOnly(['retentionDays']))
           || (canOpen(resource.data.ownerId, ['frames']) && changedFields().hasOnly(['categoryPrices'])));
-      // The paired booth: its settings, last seen, camera, and printer and upload state.
+      // The paired booth: its settings, last seen, camera, the state it is in, and what a check found.
       allow update: if bound()
-        && changed().hasOnly(['fields', 'lastSeenAt', 'camera', 'health'])
+        && changed().hasOnly(['fields', 'lastSeenAt', 'camera', 'health', 'checkup'])
         && good('fields', sent().fields is map) && good('lastSeenAt', sent().lastSeenAt is number)
-        && good('camera', sent().camera is map) && good('health', sent().health is map);
+        && good('camera', sent().camera is map) && good('health', sent().health is map) && good('checkup', sent().checkup is map);
       // Pairing: a valid code and a device record made with it.
       allow update: if hasDeviceRec() && sent().deviceUid == request.auth.uid
         && changed().hasOnly(['deviceUid', 'pairedAt']) && sent().pairedAt is number
@@ -210,6 +211,23 @@ service cloud.firestore {
         && sent().expiresAt is number && sent().expiresAt <= request.time.toMillis() + 3600000
         && boothRec(sent().boothId).ownerId == sent().ownerId;
       allow delete: if canOpen(resource.data.ownerId, ['photobox']) || (hasDeviceRec() && deviceRec().pairCode == code);
+    }
+
+    // A photobox that isn't paired yet shows the id of its request as a QR code. Whoever scans it answers with a code
+    // for a photobox that they may pair. Nobody lists them, and an answered one is only for the photobox itself.
+    match /pairingRequests/{id} {
+      function asks() { return isDevice() && resource.data.deviceUid == request.auth.uid; }
+      function unanswered() { return !('code' in resource.data) && resource.data.expiresAt > request.time.toMillis(); }
+      function owns(code) { return canOpen(get(/databases/$(database)/documents/pairingCodes/$(code)).data.ownerId, ['photobox']); }
+
+      allow get: if asks() || (isPerson() && unanswered());
+      allow create: if isDevice() && id.matches('[A-Za-z0-9]{20}')
+        && sent().keys().hasOnly(['deviceUid', 'number', 'expiresAt'])
+        && sent().deviceUid == request.auth.uid && sent().number.matches('[0-9]{4}')
+        && sent().expiresAt is number && sent().expiresAt <= request.time.toMillis() + 3600000;
+      allow update: if isPerson() && unanswered() && changed().hasOnly(['code'])
+        && sent().code.matches('[0-9]{10}') && owns(sent().code);
+      allow delete: if asks();
     }
 
     // ---- Owner content ---------------------------------------------------------
@@ -288,6 +306,24 @@ service cloud.firestore {
         && session.deletedAt is int
         && change.addedKeys().hasOnly(['deletedAt'])
         && change.changedKeys().hasOnly(['deletedAt']);
+    }
+
+    // A print that failed. The guest collects it with a code, on any of the Owner's booths that works.
+    match /pickups/{sessionId} {
+      // A booth speaks for itself: it owes the print, or it has printed it.
+      function goodPickup() {
+        return device(sent().ownerId) && sent().boothId == deviceRec().boothId
+          && sent().keys().hasOnly(['ownerId', 'boothId', 'code', 'prints', 'anywhere', 'open', 'at', 'until'])
+          && sent().code.matches('[0-9]{8}') && sent().prints is int && sent().prints > 0 && sent().prints <= 100
+          && sent().anywhere is bool && sent().open is bool && sent().at is number && sent().until is number;
+      }
+      // The session's random id is its name, so only the guest's link leads here. Codes can't be tried out.
+      allow get: if true;
+      allow list: if device(resource.data.ownerId) || member(resource.data.ownerId);
+      allow create: if goodPickup();
+      // It is printed once. Only the booth that took it can give it back, when its own printer fails too.
+      allow update: if sameOwner() && goodPickup() && (resource.data.open || resource.data.boothId == sent().boothId);
+      allow delete: if device(resource.data.ownerId) && resource.data.until < request.time.toMillis();
     }
 
     match /transactions/{txId} {

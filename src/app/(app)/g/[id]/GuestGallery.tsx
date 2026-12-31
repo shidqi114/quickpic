@@ -3,15 +3,20 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
-import { guestButton, guestDate, GuestHeader, GuestPage, useGuestLanguage } from '@/components/ui/guest';
+import { guestButton, guestDate, GuestHeader, GuestPage, useGuestLanguage, useOnPhone } from '@/components/ui/guest';
 import { GuestPhotos } from '@/components/ui/GuestPhotos';
+import { toPickup, type Pickup } from '@/lib/booth/pickup';
 import { emptied, hasPhotos } from '@/lib/booth/sessionAssets';
 import { getSharing } from '@/lib/booth/sharingRepo';
+import type { Raw } from '@/lib/clean';
+import { storeOf } from '@/lib/cloud';
 import { saveBlob } from '@/lib/download';
 import { guestSlides, isExpired, linkedStrip, type Slide } from '@/lib/guestGallery';
+import type { GuestSession } from '@/lib/server/guestSession';
 import type { AnySession, ShownSession } from '@/lib/sessionRecord';
 import { getPhotoSession } from '@/lib/sessions';
 import type { SharingLook } from '@/lib/sharing';
+import type { WelcomeLanguage } from '@/types/photobooth';
 
 const COPY = {
   en: {
@@ -65,40 +70,89 @@ function goneSince(session: AnySession): { title: 'expiredTitle' | 'deletedTitle
 
 const same = (a: AnySession | null, b: AnySession | null) => JSON.stringify(a) === JSON.stringify(b);
 
-/** A guest's photos. `cloud` is our account at the picture storage. */
-export function GuestGallery({ id, cloud }: { id: string; cloud: string }) {
+/** What a guest sees until their photos are found. */
+export function Searching({ language }: { language: WelcomeLanguage }) {
+  const copy = COPY[useGuestLanguage(language)];
+  return (
+    <GuestPage className="max-w-md p-6 grid content-center justify-items-center gap-8 text-center">
+      <span className="w-44 aspect-[3/4] p-3 pb-10 -rotate-3 bg-white shadow-[0_12px_32px_rgb(0_0_0/0.35)]">
+        <span className="block w-full h-full bg-neutral-300 animate-pulse" />
+      </span>
+      <div className="grid gap-2">
+        <h1 className="poster text-[40px]">{copy.loadingTitle}</h1>
+        <p className="text-[16px] text-muted">{copy.loadingBody}</p>
+      </div>
+    </GuestPage>
+  );
+}
+
+interface GuestGalleryProps {
+  id: string;
+  /** Our account at the picture storage. */
+  cloud: string;
+  /** The server's guess. */
+  language: WelcomeLanguage;
+  /** What the server found already. */
+  found: GuestSession | null;
+}
+
+/** A guest's photos. */
+export function GuestGallery({ id, cloud, language: guess, found: known }: GuestGalleryProps) {
   const linked = linkedStrip(useSearchParams().get('img'), id, cloud);
 
-  const [session, setSession] = useState<AnySession | null>(null);
-  const [look, setLook] = useState<SharingLook | null>(null);
+  const [session, setSession] = useState<AnySession | null>(known?.session ?? null);
+  const [look, setLook] = useState<SharingLook | null>(known?.look ?? null);
   const ownerId = session?.ownerId;
   const kept = session && hasPhotos(session) ? session : null;
   const boothName = kept?.boothName;
-  const [files, setFiles] = useState<File[] | null>(null);
   const [saving, setSaving] = useState(false);
   const slides = useMemo(() => (kept ? guestSlides(kept) : []), [kept]);
+  const [shown, setShown] = useState(false);
 
-  // Files are fetched ahead so the share sheet opens inside the tap (iOS needs that).
+  const files = useRef(new Map<string, Promise<File>>());
+  const fileOf = useCallback(
+    (slide: Slide) => {
+      const file = files.current.get(slide.url) ?? toFile(slide, id);
+      files.current.set(slide.url, file);
+      // The next try asks again.
+      file.catch(() => files.current.delete(slide.url));
+      return file;
+    },
+    [id]
+  );
+  // Files are fetched ahead so the share sheet opens inside the tap (iOS needs that): one by one, and never before the strip is on the screen.
   useEffect(() => {
-    if (!session || slides.length === 0) return;
+    if (!shown) return;
     let live = true;
-    setFiles(null);
-    Promise.all(slides.map((sl) => toFile(sl, session.id)))
-      .then((f) => { if (live) setFiles(f); })
-      .catch(() => {});
+    const fetchAll = async () => {
+      for (const slide of slides) if (live) await fileOf(slide).catch(() => {});
+    };
+    void fetchAll();
     return () => { live = false; };
-  }, [session, slides]);
+  }, [shown, slides, fileOf]);
 
+  const hasLook = Boolean(known?.look);
   useEffect(() => {
-    if (!ownerId) return;
+    if (!ownerId || hasLook) return;
     let live = true;
     getSharing(ownerId).then((found) => { if (live) setLook(found); }).catch(() => {});
     return () => { live = false; };
-  }, [ownerId]);
-  const [loading, setLoading] = useState(true);
+  }, [ownerId, hasLook]);
+  // It comes by itself when the printer fails while the guest is looking, and goes once it is collected.
+  const [pickup, setPickup] = useState<Pickup | null>(null);
+  useEffect(
+    () =>
+      storeOf('firestore').watch<Raw>(`pickups/${id}`, (raw) => {
+        const found = raw && toPickup({ ...raw, id });
+        setPickup(found?.open && found.until > Date.now() ? found : null);
+      }),
+    [id]
+  );
+  const [loading, setLoading] = useState(!known);
   const [copied, setCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
-  const language = useGuestLanguage();
+  const language = useGuestLanguage(guess);
+  const onPhone = useOnPhone();
   const copy = COPY[language];
 
   /** `tries` how often to look, a second apart: the booth may be sending the record right now. */
@@ -121,9 +175,10 @@ export function GuestGallery({ id, cloud }: { id: string; cloud: string }) {
     [id, linked]
   );
 
+  const search = !known;
   useEffect(() => {
-    void load(3);
-  }, [load]);
+    if (search) void load(3);
+  }, [search, load]);
 
   const gone = session && goneSince(session);
   const ready = slides.length > 0 && !gone;
@@ -151,7 +206,7 @@ export function GuestGallery({ id, cloud }: { id: string; cloud: string }) {
     if (!session) return;
     setSaving(true);
     try {
-      const picked = files ? which.map((i) => files[i]) : await Promise.all(which.map((i) => toFile(slides[i], session.id)));
+      const picked = await Promise.all(which.map((i) => fileOf(slides[i])));
       // Phones: the share sheet's Save Image puts them in Photos. Desktops just download.
       if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: picked })) {
         try {
@@ -190,19 +245,7 @@ export function GuestGallery({ id, cloud }: { id: string; cloud: string }) {
     void load(1);
   };
 
-  if (loading) {
-    return (
-      <GuestPage className="max-w-md p-6 grid content-center justify-items-center gap-8 text-center">
-        <span className="w-44 aspect-[3/4] p-3 pb-10 -rotate-3 bg-white shadow-[0_12px_32px_rgb(0_0_0/0.35)]">
-          <span className="block w-full h-full bg-neutral-300 animate-pulse" />
-        </span>
-        <div className="grid gap-2">
-          <h1 className="poster text-[40px]">{copy.loadingTitle}</h1>
-          <p className="text-[16px] text-muted">{copy.loadingBody}</p>
-        </div>
-      </GuestPage>
-    );
-  }
+  if (loading) return <Searching language={guess} />;
 
   if (!session || (!ready && !gone)) {
     return (
@@ -221,10 +264,10 @@ export function GuestGallery({ id, cloud }: { id: string; cloud: string }) {
   if (gone) {
     return (
       <GuestPage look={look} className="max-w-md py-5 flex flex-col">
-        <GuestHeader look={look} boothName={boothName} when={guestDate(session.createdAt, language)} />
+        <GuestHeader look={look} boothName={boothName} when={guestDate(onPhone ? session.createdAt : 0, language)} />
         <div className="my-auto px-5 grid gap-3">
           <h1 className="poster text-[40px]">{copy[gone.title]}</h1>
-          {gone.at > 0 && <p className="text-[17px] text-muted">{copy.goneOn(guestDate(gone.at, language))}</p>}
+          {onPhone && gone.at > 0 && <p className="text-[17px] text-muted">{copy.goneOn(guestDate(gone.at, language))}</p>}
         </div>
       </GuestPage>
     );
@@ -235,12 +278,14 @@ export function GuestGallery({ id, cloud }: { id: string; cloud: string }) {
       look={look}
       language={language}
       boothName={boothName}
-      takenAt={session.createdAt}
-      keptUntil={session.expiresAt}
+      takenAt={onPhone ? session.createdAt : 0}
+      keptUntil={onPhone ? session.expiresAt : 0}
       slides={slides}
       more={!!kept?.uploading}
+      pickup={pickup}
       saving={saving}
       copied={copied}
+      onShown={() => setShown(true)}
       onSave={(which) => void saveSlides(which)}
       onShare={() => void handleShare()}
     />

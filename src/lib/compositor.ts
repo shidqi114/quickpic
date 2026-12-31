@@ -3,7 +3,7 @@ import { filterCss, filterGrain, FilterDef } from '@/lib/booth/filters';
 import { filterPixels } from '@/lib/booth/filterPixels';
 import { drawGrain } from '@/lib/booth/grain';
 import { BORDER, FOOTER_LINE, footerSize, PRINT_SIZE } from '@/lib/booth/printSize';
-import { EMOJI_SIZE, LABEL_SHAPE, LABEL_SIZE, LABELS } from '@/lib/booth/stickers';
+import { EMOJI_SIZE, LABEL_SHAPE, LABEL_SIZE, labelOf } from '@/lib/booth/stickers';
 
 const FONT = '"Bricolage Grotesque", sans-serif';
 /** The heavy, narrow type of the booth's titles. */
@@ -64,7 +64,7 @@ async function loadImage(src: string): Promise<HTMLImageElement | null> {
 /** Draws a sticker as ui/Sticker.tsx shows it. */
 function drawSticker(ctx: CanvasRenderingContext2D, { content, x, y, scale, rotation }: StickerItem) {
   const { width, height } = ctx.canvas;
-  const label = LABELS[content];
+  const label = labelOf(content);
   const size = width * (label ? LABEL_SIZE : EMOJI_SIZE) * scale;
   ctx.save();
   ctx.translate((x / 100) * width, (y / 100) * height);
@@ -84,6 +84,25 @@ function drawSticker(ctx: CanvasRenderingContext2D, { content, x, y, scale, rota
     ctx.font = `${size}px ${EMOJI_FONT}`;
   }
   ctx.fillText(content, 0, 0);
+  ctx.restore();
+}
+
+/** Marks one photo of a copied booth (booth/genuine.ts). Every photo gets it, so no part of the strip is left clean. */
+function drawStamp(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, h: number) {
+  const size = Math.min(w / 6, h / 3);
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.rotate(-Math.PI / 9);
+  ctx.globalAlpha = 0.8;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 ${size}px ${POSTER}`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size / 6;
+  ctx.strokeStyle = '#111';
+  ctx.fillStyle = '#fff';
+  ctx.strokeText(text, 0, 0, w * 0.95);
+  ctx.fillText(text, 0, 0, w * 0.95);
   ctx.restore();
 }
 
@@ -142,6 +161,7 @@ export async function renderStrip(
     ctx.drawImage(photo, x, y, w, h);
     ctx.lineWidth = BORDER.window;
     ctx.strokeRect(x, y, w, h);
+    if (footer.watermark) drawStamp(ctx, footer.watermark, x, y, w, h);
   });
 
   if (template.includeText !== false) {

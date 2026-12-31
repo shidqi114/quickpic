@@ -1,4 +1,4 @@
-import { EMOJI_SIZE, LABEL_SHAPE, LABEL_SIZE, LABELS } from '@/lib/booth/stickers';
+import { EMOJI_SIZE, LABEL_SHAPE, LABEL_SIZE, labelOf } from '@/lib/booth/stickers';
 import type { StickerItem } from '@/types/photobooth';
 
 /** Where a sticker lies on its photo. */
@@ -6,7 +6,7 @@ export const stickerPlace = ({ x, y, rotation }: StickerItem) => ({ left: `${x}%
 
 /** A sticker as it prints. Sizes follow the width of the photo, so that has to be a size container. */
 export function Sticker({ content, scale }: Pick<StickerItem, 'content' | 'scale'>) {
-  const label = LABELS[content];
+  const label = labelOf(content);
   const fontSize = `${(label ? LABEL_SIZE : EMOJI_SIZE) * scale * 100}cqw`;
   if (!label) return <span className="block leading-none whitespace-nowrap" style={{ fontSize }}>{content}</span>;
   return (

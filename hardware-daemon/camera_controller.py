@@ -325,6 +325,24 @@ class _FcSdkSession:
             self._proc.kill()
 
 
+def _reset_usb() -> None:
+    """Restarts the camera's USB connection, as pulling the cable would. The packaged
+    app carries the gphoto2 library but not the command."""
+    if gp is None:
+        subprocess.run(["gphoto2", "--reset"], capture_output=True, timeout=20)
+        return
+    ports = gp.PortInfoList()
+    ports.load()
+    for _, path in gp.Camera.autodetect():
+        if not path.startswith("usb:"):
+            continue
+        _, port = gp.gp_port_new()
+        gp.gp_port_set_info(port, ports.get_info(ports.lookup_path(path)))
+        if gp.gp_port_open(port) == gp.GP_OK:
+            gp.gp_port_reset(port)
+            gp.gp_port_close(port)
+
+
 def _open_session(workdir: str):
     """Open a camera session. Windows: the FC.SDK helper. Elsewhere: the
     gphoto2 library when available, else the shell
@@ -695,7 +713,7 @@ class CanonCameraController:
                     return False
                 print(f"[Camera] Could not open a camera session ({e}), resetting USB")
                 try:
-                    subprocess.run(["gphoto2", "--reset"], capture_output=True, timeout=20)
+                    _reset_usb()
                     time.sleep(2)
                     session = _open_session(self._workdir)
                 except Exception as e2:
@@ -719,6 +737,12 @@ class CanonCameraController:
         self._session_stop.set()
         if t is not threading.current_thread():
             t.join(timeout=15)
+
+    def restart(self) -> Dict[str, Any]:
+        """Troubleshoot: closes the camera session, so the next look at the camera opens a fresh one."""
+        self.stop_liveview()
+        self._rejected_config.clear()
+        return {"connected": bool(self.detect_camera(force=True).get("connected"))}
 
     @staticmethod
     def _read_jpeg(path: str) -> Optional[bytes]:

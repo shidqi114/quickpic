@@ -5,8 +5,13 @@
  * local implementation directly.
  */
 export type DocData = Record<string, unknown>;
-/** A field that equals a value, or a number that is at least `min`. Dots reach into nested fields. */
-export type Where = [field: string, value: unknown] | [field: string, op: '>=', min: number];
+/** A field that equals a value, or a number that is at least or at most another one. Dots reach into nested fields. */
+export type Where = [field: string, value: unknown] | [field: string, op: '>=' | '<=', n: number];
+/** The documents with the highest numbers in a field, highest first. */
+export interface Newest {
+  by: string;
+  limit: number;
+}
 
 export interface DocStore {
   readonly kind: 'firestore' | 'local';
@@ -14,8 +19,15 @@ export interface DocStore {
   set(path: string, data: DocData, opts?: { merge?: boolean }): Promise<void>;
   /** Adds to a number of an existing document. The cloud does the sum, so two booths never overwrite each other. */
   add(path: string, field: string, n: number): Promise<void>;
+  /**
+   * Reads a document and merges what `next` makes of it, in one go: when two booths do this at once, the second
+   * sees what the first has left. Null changes nothing. `next` can run more than once. Fails without a connection.
+   */
+  change(path: string, next: (now: DocData | null) => DocData | null): Promise<void>;
   remove(path: string): Promise<void>;
-  list<T = DocData>(collection: string, where?: Where[]): Promise<Array<T & { id: string }>>;
+  list<T = DocData>(collection: string, where?: Where[], newest?: Newest): Promise<Array<T & { id: string }>>;
+  /** How many documents match. The cloud sends only the number. `by` is the field that `list` sorts them by, so both use the same index. */
+  count(collection: string, where: Where[], by: string): Promise<number>;
   /** `onDenied` fires when the cloud refuses the read, e.g. the booth is no longer bound to this device. */
   watch<T = DocData>(path: string, cb: (data: T | null) => void, onDenied?: () => void): () => void;
   /** Calls `cb` with the matching documents now and after every change to them. */
@@ -38,7 +50,8 @@ const fieldOf = (data: DocData, path: string) => path.split('.').reduce<unknown>
 export function matches(data: DocData, where: Where[]): boolean {
   return where.every((w) => {
     const v = fieldOf(data, w[0]);
-    return w.length === 3 ? typeof v === 'number' && v >= w[2] : v === w[1];
+    if (w.length === 2) return v === w[1];
+    return typeof v === 'number' && (w[1] === '>=' ? v >= w[2] : v <= w[2]);
   });
 }
 
@@ -128,12 +141,28 @@ export function createLocalStore(kv: KeyValue = browserKeyValue() ?? memoryKeyVa
       kv.setItem(PREFIX + path, JSON.stringify({ ...data, [field]: (Number(data[field]) || 0) + n }));
       emit(path);
     },
+    async change(path, next) {
+      const now = read(path);
+      const change = next(now);
+      if (!change) return;
+      kv.setItem(PREFIX + path, JSON.stringify(deepMerge(now ?? {}, change)));
+      emit(path);
+    },
     async remove(path) {
       kv.removeItem(PREFIX + path);
       emit(path);
     },
-    async list<T>(collection: string, where: Where[] = []) {
-      return listNow<T>(collection, where);
+    async list<T>(collection: string, where: Where[] = [], newest?: Newest) {
+      const found = listNow<T>(collection, where);
+      if (!newest) return found;
+      const at = (doc: DocData) => fieldOf(doc, newest.by) as number;
+      return found
+        .filter((doc) => typeof at(doc) === 'number')
+        .sort((a, b) => at(b) - at(a))
+        .slice(0, newest.limit);
+    },
+    async count(collection, where) {
+      return listNow(collection, where).length;
     },
     watch<T>(path: string, cb: (d: T | null) => void) {
       const set = listeners.get(path) ?? new Set();

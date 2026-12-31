@@ -1,6 +1,6 @@
 {
   "name": "quickpic",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "QuickPic Desktop Photobooth with Canon DSLR & DNP Printer support",
   "author": "QuickPic",
   "private": true,
@@ -47,6 +47,7 @@
   "build": {
     "appId": "com.quickpic.photobooth",
     "productName": "QuickPic Photobooth",
+    "icon": "public/site/logo.png",
     "mac": {
       "category": "public.app-category.photography",
       "identity": null,
@@ -92,9 +93,13 @@
       ]
     },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "include": "electron/installer.nsh",
+      "installerLanguages": [
+        "en_US",
+        "id_ID"
+      ],
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "QuickPic Photobooth",
@@ -104,18 +109,9 @@
     },
     "files": [
       "electron/**/*",
+      "!electron/installer.nsh",
       "public/fonts/bricolage-grotesque.woff2",
-      "hardware-daemon/**/*",
-      "!hardware-daemon/.build-venv/**",
-      "!hardware-daemon/build/**",
-      "!hardware-daemon/dist-daemon/**",
-      "!hardware-daemon/canon-helper/obj/**",
-      "!hardware-daemon/canon-helper/bin/**",
-      "!hardware-daemon/dist-canon-helper/**",
       "package.json"
-    ],
-    "asarUnpack": [
-      "hardware-daemon/**/*"
     ],
     "publish": [
       {
@@ -132,7 +128,8 @@
       "resetAdHocDarwinSignature": true,
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,
-      "enableNodeCliInspectArguments": false
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
     }
   },
   "overrides": {

@@ -3,7 +3,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getCountFromServer, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { emptied } from '../../src/lib/booth/sessionAssets.ts';
 
 let env: RulesTestEnvironment;
@@ -71,6 +71,64 @@ before(async () => {
 after(async () => env.cleanup());
 beforeEach(seed);
 
+describe('pairing with a phone', () => {
+  const ID = 'abcdefghijkmnpqrst23';
+  const path = `pairingRequests/${ID}`;
+  const asked = { deviceUid: 'new', number: '0427', expiresAt: FAR };
+  const put = (change = {}) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), { ...asked, ...change }));
+
+  it('lets a photobox without an Owner ask, and look at its own request', async () => {
+    await ok(setDoc(doc(device('new'), path), asked));
+    await ok(getDoc(doc(device('new'), path)));
+    await no(getDoc(doc(device('other'), path)));
+  });
+  it('refuses a request in somebody else’s name, without an end, or with more in it', async () => {
+    await no(setDoc(doc(device('other'), path), asked));
+    await no(setDoc(doc(owner(), path), { ...asked, deviceUid: 'ownerA' }));
+    await no(setDoc(doc(nobody(), path), asked));
+    await no(setDoc(doc(device('new'), path), { ...asked, expiresAt: FAR + 2 * 3_600_000 }));
+    await no(setDoc(doc(device('new'), path), { ...asked, number: 'call me' }));
+    await no(setDoc(doc(device('new'), path), { ...asked, code: '1234567890' }));
+    await no(setDoc(doc(device('new'), 'pairingRequests/short'), asked));
+  });
+
+  it('lets whoever may pair photoboxes answer it, once, with a code of their own', async () => {
+    await put();
+    await ok(getDoc(doc(owner(), path)));
+    // No such code, or one of another Owner.
+    await no(updateDoc(doc(owner(), path), { code: '9999999999' }));
+    await no(updateDoc(doc(owner('ownerB'), path), { code: '1234567890' }));
+    await no(updateDoc(doc(owner(), path), { code: '1234567890', deviceUid: 'other' }));
+    await ok(updateDoc(doc(owner(), path), { code: '1234567890' }));
+    // From here on it is only for the photobox.
+    await no(updateDoc(doc(owner(), path), { code: '1111111111' }));
+    await no(getDoc(doc(owner(), path)));
+    await ok(getDoc(doc(device('new'), path)));
+  });
+  it('lets a Role with the Photobox page answer, and no other', async () => {
+    await put();
+    await no(updateDoc(doc(await only('gallery'), path), { code: '1234567890' }));
+    await ok(updateDoc(doc(await only('photobox'), path), { code: '1234567890' }));
+  });
+  it('refuses an answer after its time, or from a photobox', async () => {
+    await put();
+    await no(updateDoc(doc(device('new'), path), { code: '1234567890' }));
+    await no(updateDoc(doc(device('devA'), path), { code: '1234567890' }));
+    await put({ expiresAt: 1 });
+    await no(updateDoc(doc(owner(), path), { code: '1234567890' }));
+    await no(getDoc(doc(owner(), path)));
+  });
+
+  it('refuses to list them, and only its photobox takes one away', async () => {
+    await put();
+    await no(getDocs(collection(owner(), 'pairingRequests')));
+    await no(getDocs(collection(device('new'), 'pairingRequests')));
+    await no(deleteDoc(doc(owner(), path)));
+    await no(deleteDoc(doc(device('other'), path)));
+    await ok(deleteDoc(doc(device('new'), path)));
+  });
+});
+
 describe('booth takeover (C1)', () => {
   it('refuses an unsigned writer', () => no(updateDoc(doc(nobody(), 'booths/boothA'), { fields: { pin: '0' } })));
   it('refuses a device that is not bound to the booth', () => no(updateDoc(doc(device('devB'), 'booths/boothA'), { fields: { pin: '0' } })));
@@ -80,6 +138,21 @@ describe('booth takeover (C1)', () => {
     await ok(updateDoc(doc(device('devA'), 'booths/boothA'), { health }));
     await no(updateDoc(doc(device('devB'), 'booths/boothA'), { health }));
     await no(updateDoc(doc(nobody(), 'booths/boothA'), { health }));
+  });
+  it('lets the team ask for a repair, and only the bound device answer', async () => {
+    const help = { id: 'h', wants: 'fix', at: 5 };
+    const checkup = { helpId: 'h', state: 'done', at: 6, checks: [{ id: 'printer', status: 'ok' }], fixed: ['printer'], tried: ['resumePrinter'] };
+    const at = (db: ReturnType<typeof nobody>, change: object) => setDoc(doc(db, 'booths/boothA'), change, { merge: true });
+    await ok(at(owner('ownerA'), { help }));
+    await ok(at(await only('photobox'), { help }));
+    const other = { help: { ...help, id: 'other' }, checkup: { ...checkup, state: 'busy' } };
+    for (const db of [await only('gallery'), owner('ownerB'), device('devA'), device('devB'), nobody()]) await no(at(db, { help: other.help }));
+    await no(at(owner('ownerA'), { help: 'fix' }));
+    await ok(at(device('devA'), { checkup }));
+    // Everything a booth may tell at once stays below what the rules engine is willing to work out.
+    await ok(at(device('devA'), { checkup, fields: { price: { v: 1, at: 1 } }, lastSeenAt: 7, camera: { at: 1 }, health: { printer: 'ready' } }));
+    for (const db of [device('devB'), owner('ownerA'), nobody()]) await no(at(db, { checkup: other.checkup }));
+    await no(at(device('devA'), { checkup: 'fine' }));
   });
   it('stops the bound device renaming or moving the booth', async () => {
     await no(updateDoc(doc(device('devA'), 'booths/boothA'), { ownerId: 'ownerB' }));
@@ -187,6 +260,14 @@ describe('sessions across Owners (H2, M5)', () => {
     await no(getDocs(collection(nobody(), 'photo_sessions')));
   });
   it('lists the Owner\'s own sessions', () => ok(getDocs(query(collection(owner('ownerA'), 'photo_sessions'), where('ownerId', '==', 'ownerA')))));
+  it('counts sessions for those who may open the Gallery only', async () => {
+    const count = (db: ReturnType<typeof nobody>) => getCountFromServer(query(collection(db, 'photo_sessions'), where('ownerId', '==', 'ownerA')));
+    await ok(count(owner('ownerA')));
+    await ok(count(await only('gallery')));
+    await no(count(await only('income')));
+    await no(count(owner('ownerB')));
+    await no(count(nobody()));
+  });
   it('lets anyone list the photos guests agreed to share', () =>
     ok(getDocs(query(collection(nobody(), 'photo_sessions'), where('ownerId', '==', 'ownerA'), where('eventId', '==', 'e'), where('consent.granted', '==', true)))));
   it('refuses the shared photos of all Owners at once', () => no(getDocs(query(collection(nobody(), 'photo_sessions'), where('consent.granted', '==', true)))));
@@ -268,6 +349,68 @@ describe("deleting a guest's photos", () => {
   it('stops at the edge of the team: another Owner can neither empty nor delete it', async () => {
     await no(setDoc(at(owner('ownerB')), { ...left, ownerId: 'ownerB' }));
     await no(deleteDoc(at(owner('ownerB'))));
+  });
+});
+
+describe('failed prints that guests collect', () => {
+  const HOUR = 3_600_000;
+  const owed = (change = {}) => ({ ownerId: 'ownerA', boothId: 'boothA', code: '12345678', prints: 2, anywhere: true, open: true, at: 5, until: Date.now() + HOUR, ...change });
+  const at = (db: ReturnType<typeof nobody>) => doc(db, 'pickups/s1');
+  const stored = (change = {}) => env.withSecurityRulesDisabled(async (ctx) => setDoc(at(ctx.firestore()), owed(change)));
+  /** A second photobox of ownerA. */
+  const second = async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'booths/boothA2'), { ownerId: 'ownerA', outletId: 'o', name: 'A2', createdAt: 1, deviceUid: 'devA2' });
+      await setDoc(doc(ctx.firestore(), 'devices/devA2'), { boothId: 'boothA2', ownerId: 'ownerA', outletId: 'o', pairCode: '3', pairedAt: 1 });
+    });
+    return device('devA2');
+  };
+
+  it('come from a booth that speaks for itself', async () => {
+    for (const bad of [{ boothId: 'boothB' }, { ownerId: 'ownerB' }, { code: '1234' }, { prints: 0 }, { prints: 101 }, { open: 'yes' }, { until: 'x' }, { note: 'x' }]) {
+      await no(setDoc(at(device('devA')), owed(bad)));
+    }
+    for (const db of [nobody(), owner(), device('devB')]) await no(setDoc(at(db), owed()));
+    await ok(setDoc(at(device('devA')), owed()));
+  });
+
+  it('are printed once: the second booth to ask is refused', async () => {
+    await stored();
+    const other = await second();
+    await ok(updateDoc(at(other), { open: false, boothId: 'boothA2', at: 6 }));
+    await no(updateDoc(at(device('devA')), { open: false, boothId: 'boothA', at: 7 }));
+    await no(setDoc(at(device('devA')), owed()));
+  });
+
+  it('can be given back, by the booth that took them only', async () => {
+    await stored({ open: false, boothId: 'boothA2' });
+    const other = await second();
+    await no(updateDoc(at(device('devA')), { open: true, boothId: 'boothA' }));
+    await no(updateDoc(at(other), { open: true, ownerId: 'ownerB' }));
+    await ok(updateDoc(at(other), { open: true }));
+  });
+
+  it("are not for another Owner's booths", async () => {
+    await stored();
+    await no(updateDoc(at(device('devB')), { open: false, boothId: 'boothB' }));
+    await no(ownedBy(device('devB'), 'pickups'));
+    await ok(ownedBy(device('devA'), 'pickups'));
+    await ok(getDocs(query(collection(device('devA'), 'pickups'), where('ownerId', '==', 'ownerA'), where('code', '==', '12345678'))));
+  });
+
+  it("are shown on the guest's page, but codes can't be tried out from there", async () => {
+    await stored();
+    await ok(getDoc(at(nobody())));
+    await ok(getDoc(doc(nobody(), 'pickups/none')));
+    await no(getDocs(query(collection(nobody(), 'pickups'), where('ownerId', '==', 'ownerA'), where('code', '==', '12345678'))));
+  });
+
+  it('are deleted once they are too old', async () => {
+    await stored();
+    await no(deleteDoc(at(device('devA'))));
+    await stored({ until: Date.now() - HOUR });
+    for (const db of [nobody(), device('devB')]) await no(deleteDoc(at(db)));
+    await ok(deleteDoc(at(device('devA'))));
   });
 });
 

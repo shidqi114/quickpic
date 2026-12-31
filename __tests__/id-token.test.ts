@@ -32,7 +32,10 @@ before(async () => {
 
 describe('Firebase ID token check', () => {
   it('accepts a good token', async () => {
-    assert.deepEqual(await check(await sign(good())), { uid: 'u1', provider: 'anonymous', emailVerified: false });
+    assert.deepEqual(await check(await sign(good())), { uid: 'u1', provider: 'anonymous', emailVerified: false, signedInAt: NOW - 10_000 });
+  });
+  it('says since when a device is signed in, also after its token was renewed', async () => {
+    assert.equal((await check(await sign({ ...good(), auth_time: NOW / 1000 - 86_400 })))?.signedInAt, NOW - 86_400_000);
   });
   it('refuses a token signed by another key', async () => assert.equal(await check(await sign(good(), { key: otherPriv })), null));
   it('refuses an unsigned or HS256-labelled token', async () => {

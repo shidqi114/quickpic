@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Download, Scissors } from 'lucide-react';
+import { dashboardHref } from '@/lib/routes';
 import { pathOf, type Lang } from '@/lib/site/pages';
 import { newestInstallers, portableUrl, RELEASES, type Installer } from '@/lib/site/release';
 import { Band, Facts, lead, LinkButton, Photo, Shot, title, TONE, wide } from './parts';
@@ -18,22 +19,24 @@ const COPY = {
     file: (f: Installer) => `Version ${f.version}, ${day(f.date, 'en')}, ${f.megabytes} MB`,
     pick: (ending: string) => `On the next page, pick the file that ends in ${ending}.`,
     first: 'Opening it the first time',
-    firstLead: 'Microsoft and Apple don’t know QuickPic yet, so your computer warns you before it opens.',
+    firstLead: (dashboard: React.ReactNode) => <>Download it on the photobox’s own computer, in the browser where you’re signed in to the {dashboard}. Then the photobox adds itself. Microsoft and Apple don’t know QuickPic yet, so your computer warns you before it opens.</>,
+    dashboard: 'dashboard',
     windowsSteps: [
-      'Open the file you downloaded. If the browser asks first, keep the file.',
+      'Open the file you downloaded. If the browser warns about it, choose to keep it.',
       <>When “Windows protected your PC” shows up, press <b>More info</b>, then <b>Run anyway</b>.</>,
-      'Follow the installer. QuickPic opens when it’s done.',
+      'That’s all. QuickPic installs, looks for your camera and printer, and shows the start screen.',
     ],
     macSteps: [
       'Open the file you downloaded and drag QuickPic into Applications.',
       'Open QuickPic. macOS says it can’t check the app. Close that message.',
       <>Go to <b>System Settings</b>, then <b>Privacy & Security</b>, and scroll down to <b>Open Anyway</b>. The button is there for about an hour.</>,
-      'Say yes when macOS asks about the camera.',
+      'Say yes when macOS asks about the camera. QuickPic does the rest.',
     ],
     more: 'Good to know',
     facts: (portable: React.ReactNode): Array<[string, React.ReactNode]> => [
       ['Updates on Windows', 'QuickPic downloads a new version by itself and installs it between two guests.'],
       ['Updates on a Mac', 'Download the new version here and replace the old one. Your photobox stays paired. macOS asks about each new version again.'],
+      ['When it won’t open any more', 'Open the installer again. It puts QuickPic back in order, and keeps your settings and the photos that still have to upload.'],
       ['Without installing', portable],
       ['Older Macs', 'Macs with an Intel processor aren’t supported.'],
       ['Uninstalling', 'On Windows this also deletes what the photobox kept on the computer, such as photos still waiting to upload.'],
@@ -41,9 +44,9 @@ const COPY = {
     portable: (link: React.ReactNode) => <>The {link} opens straight away, for example from a USB stick. It doesn’t update itself.</>,
     portableLink: 'portable Windows version',
     next: 'Then set it up',
-    nextLead: 'Seven steps, from your account to the first print.',
+    nextLead: 'Six steps, from your account to the first print.',
     nextButton: 'See the steps',
-    pairAlt: 'The photobox’s first screen, “Pair this booth”, with four of the ten digits typed.',
+    setupAlt: 'The photobox after installing: internet, camera and printer each have a tick, and it says Ready for guests.',
   },
   id: {
     headline: 'Unduh QuickPic',
@@ -56,22 +59,24 @@ const COPY = {
     file: (f: Installer) => `Versi ${f.version}, ${day(f.date, 'id')}, ${f.megabytes} MB`,
     pick: (ending: string) => `Di halaman berikutnya, pilih file yang berakhiran ${ending}.`,
     first: 'Membukanya pertama kali',
-    firstLead: 'Microsoft dan Apple belum mengenal QuickPic, jadi komputer Anda memberi peringatan sebelum membukanya.',
+    firstLead: (dashboard: React.ReactNode) => <>Unduh di komputer yang akan menjadi photobox, dengan browser tempat Anda masuk ke {dashboard}. Photobox lalu menambahkan dirinya sendiri. Microsoft dan Apple belum mengenal QuickPic, jadi komputer Anda memberi peringatan sebelum membukanya.</>,
+    dashboard: 'dashboard',
     windowsSteps: [
-      'Buka file yang Anda unduh. Kalau browser bertanya dulu, pilih untuk menyimpannya.',
+      'Buka file yang Anda unduh. Kalau browser memperingatkan, pilih untuk menyimpannya.',
       <>Saat muncul “Windows protected your PC”, tekan <b>More info</b>, lalu <b>Run anyway</b>. Di Windows berbahasa Indonesia, tulisannya bisa berbeda.</>,
-      'Ikuti pemasangannya. QuickPic terbuka setelah selesai.',
+      'Selesai. QuickPic terpasang, mencari kamera dan printer Anda, lalu menampilkan layar awal.',
     ],
     macSteps: [
       'Buka file yang Anda unduh dan seret QuickPic ke folder Aplikasi.',
       'Buka QuickPic. macOS bilang tidak bisa memeriksa aplikasinya. Tutup pesan itu.',
       <>Buka <b>Pengaturan Sistem</b>, lalu <b>Privasi & Keamanan</b>, dan gulir sampai tombol <b>Tetap Buka</b>. Tombolnya ada selama kira-kira satu jam.</>,
-      'Izinkan saat macOS bertanya soal kamera.',
+      'Izinkan saat macOS bertanya soal kamera. Sisanya dikerjakan QuickPic.',
     ],
     more: 'Yang perlu diketahui',
     facts: (portable: React.ReactNode): Array<[string, React.ReactNode]> => [
       ['Pembaruan di Windows', 'QuickPic mengunduh versi baru sendiri dan memasangnya di sela-sela tamu.'],
       ['Pembaruan di Mac', 'Unduh versi barunya di sini dan ganti yang lama. Photobox Anda tetap terpasang ke akun. macOS akan bertanya lagi untuk tiap versi baru.'],
+      ['Kalau tidak mau terbuka lagi', 'Buka lagi penginstalnya. QuickPic dibereskan, sedangkan pengaturan dan foto yang masih menunggu diunggah tetap ada.'],
       ['Tanpa memasang', portable],
       ['Mac lama', 'Mac dengan prosesor Intel tidak didukung.'],
       ['Menghapus aplikasi', 'Di Windows, ini juga menghapus yang disimpan photobox di komputer, misalnya foto yang masih menunggu diunggah.'],
@@ -79,9 +84,9 @@ const COPY = {
     portable: (link: React.ReactNode) => <>{link} langsung terbuka, misalnya dari flashdisk. Versi ini tidak memperbarui dirinya.</>,
     portableLink: 'Versi portabel untuk Windows',
     next: 'Lalu siapkan photobox-nya',
-    nextLead: 'Tujuh langkah, dari membuat akun sampai cetakan pertama.',
+    nextLead: 'Enam langkah, dari membuat akun sampai cetakan pertama.',
     nextButton: 'Lihat langkahnya',
-    pairAlt: 'Layar pertama photobox, “Pair this booth”, dengan empat dari sepuluh angka sudah diketik.',
+    setupAlt: 'Photobox setelah dipasang: internet, kamera, dan printer sudah dicentang, dan tertulis Siap untuk tamu.',
   },
 };
 
@@ -136,7 +141,13 @@ export async function DownloadPage({ lang }: { lang: Lang }) {
       <Band>
         <div className="grid gap-5 max-w-[50rem]">
           <h2 className={title.h2}>{copy.first}</h2>
-          <p className={lead}>{copy.firstLead}</p>
+          <p className={lead}>
+            {copy.firstLead(
+              <a href={dashboardHref()} className={`${link} text-accent`}>
+                {copy.dashboard}
+              </a>,
+            )}
+          </p>
         </div>
         <div className="mt-12 grid gap-x-16 gap-y-12 md:grid-cols-2">
           {[
@@ -185,7 +196,7 @@ export async function DownloadPage({ lang }: { lang: Lang }) {
             </LinkButton>
           </div>
           <div className="p-[2.5%] pb-[8%] bg-white rotate-2 shadow-[0_1.2rem_3rem_rgb(0_0_0/0.35)]">
-            <Shot name="pair" lang="en" alt={copy.pairAlt} sizes="(min-width: 84rem) 640px, (min-width: 48rem) 50vw, 92vw" />
+            <Shot name="setup" lang={lang} alt={copy.setupAlt} sizes="(min-width: 84rem) 640px, (min-width: 48rem) 50vw, 92vw" />
           </div>
         </div>
       </section>

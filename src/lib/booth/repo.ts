@@ -6,9 +6,11 @@ import { deviceFirebase } from '@/lib/cloud/device';
 import type { CameraExposure } from '@/lib/hardware/exposure';
 import { newBypassId, type BypassEntry } from './bypass';
 import { fetchFrames } from './frameRepo';
-import type { BoothHealth } from './health';
+import { healthToSave, type BoothHealth } from './health';
+import type { Checkup } from './help';
 import { createOutbox } from './outbox';
 import { isCodeExpired, isPairingCode, toBooth, type BoothDoc, type LocalPairing, type PairingCodeDoc } from './pairing';
+import type { Pickup } from './pickup';
 import { toFields, type FieldMap } from './settings';
 import { newTransactionId, type Transaction } from './transaction';
 import { voucherDocId } from './vouchers';
@@ -82,9 +84,14 @@ export async function reportCamera(id: string, kind: DocStore['kind'], camera: C
   await storeOf(kind).set(`booths/${id}`, { camera: { ...camera, at: timeNow() } }, { merge: true });
 }
 
-/** Booth: tells the dashboard about its printer and waiting uploads. */
+/** Booth: tells the dashboard about its hardware and waiting uploads. */
 export async function reportHealth(id: string, kind: DocStore['kind'], health: BoothHealth) {
-  await storeOf(kind).set(`booths/${id}`, { health }, { merge: true });
+  await storeOf(kind).set(`booths/${id}`, { health: healthToSave(health) }, { merge: true });
+}
+
+/** Booth: answers the dashboard's Troubleshoot. */
+export async function reportCheckup({ boothId, source }: LocalPairing, checkup: Checkup) {
+  await storeOf(source).set(`booths/${boothId}`, { checkup }, { merge: true });
 }
 
 export async function getBooth(id: string, kind: DocStore['kind']): Promise<BoothDoc | null> {
@@ -148,5 +155,11 @@ export async function saveNotedSale() {
 export const countVoucherUse = ({ ownerId, boothId }: LocalPairing, code: string) =>
   unsent().add(`voucherUses/${crypto.randomUUID()}`, { ownerId, boothId, voucher: voucherDocId(ownerId, code) });
 
+/** Booth: tells the Owner's other booths of a print that it owes, or no longer owes. */
+export const savePickup = ({ id, ...pickup }: Pickup) => unsent().add(`pickups/${id}`, pickup);
+
 /** Booth: sends what is still waiting on this computer. */
 export const flushUnsent = (pairing: LocalPairing) => unsent().flush(pairing);
+
+/** Booth: how many sales, Bypasses, voucher uses and pickups are only on this computer. */
+export const unsentCount = ({ ownerId }: LocalPairing) => unsent().size(ownerId);

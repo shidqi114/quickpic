@@ -1,6 +1,8 @@
 // Gallery helpers for the owner dashboard.
 // Pure module: unit tests import it directly.
-import { dayKey } from '../day.ts';
+import { MAX_RETENTION_DAYS } from '../booth/settings.ts';
+import type { Where } from '../cloud/store.ts';
+import { addDays, dayKey, startOfDay } from '../day.ts';
 
 export interface GallerySession {
   id: string;
@@ -8,7 +10,7 @@ export interface GallerySession {
   boothId?: string;
   compositeUrl?: string;
   rawPhotos?: string[];
-  livePhotos?: Array<{ gifUrl?: string; videoUrl?: string }>;
+  livePhotos?: Array<{ photoIndex?: number; gifUrl?: string; videoUrl?: string }>;
   consent?: { granted?: boolean };
   eventId?: string;
 }
@@ -16,6 +18,33 @@ export interface GallerySession {
 export interface Asset {
   url: string;
   name: string;
+}
+
+/** Which sessions the Gallery shows. */
+export interface GalleryFilter {
+  day?: string;
+  boothId?: string;
+  consentOnly?: boolean;
+}
+
+const DAY = 86_400_000;
+/** No photo from before that can still be online. */
+export const oldestOnline = (now: number) => now - MAX_RETENTION_DAYS * DAY;
+
+/**
+ * Asks the cloud for the sessions that pass a filter and whose photos are still online, up to a moment. Those whose
+ * photos were deleted early are among them. Each combination needs its index in firestore.indexes.json.
+ */
+export function onlineSessions(ownerId: string, { day, boothId, consentOnly }: GalleryFilter, now: number, until = Infinity): Where[] {
+  const [from, to] = day ? [startOfDay(day), startOfDay(addDays(day, 1)) - 1] : [oldestOnline(now), now + DAY];
+  return [
+    ['ownerId', ownerId],
+    ...(boothId ? [['boothId', boothId] satisfies Where] : []),
+    ...(consentOnly ? [['consent.granted', true] satisfies Where] : []),
+    ['createdAt', '>=', from],
+    ['createdAt', '<=', Math.min(to, until)],
+    ['expiresAt', '>=', now],
+  ];
 }
 
 const MIME_EXT: Record<string, string> = {
@@ -69,7 +98,13 @@ export function groupByDay<T extends GallerySession>(sessions: T[]): Array<{ day
   return [...map.entries()].map(([day, list]) => ({ day, sessions: list }));
 }
 
-export function filterSessions<T extends GallerySession>(sessions: T[], f: { day?: string; boothId?: string; consentOnly?: boolean }): T[] {
+/** Up to which moment the next part of the list goes, or undefined when the cloud has no more. */
+export function goesOn(part: Array<{ createdAt: number }>, size: number, until: number): number | undefined {
+  // Its last session comes again in the next part, because another one can be from the same moment.
+  return part.length < size ? undefined : Math.min(part[size - 1].createdAt, until - 1);
+}
+
+export function filterSessions<T extends GallerySession>(sessions: T[], f: GalleryFilter): T[] {
   return sessions.filter(
     (s) => (!f.day || dayKey(s.createdAt) === f.day) && (!f.boothId || s.boothId === f.boothId) && (!f.consentOnly || s.consent?.granted === true)
   );

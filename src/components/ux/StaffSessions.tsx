@@ -4,26 +4,21 @@ import { useMemo, useState } from 'react';
 import { Loader2, Minus, Plus, Printer } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PushButton, Screen } from '@/components/ui/kiosk';
-import { timeNow } from '@/lib/clock';
-import { startOfDay } from '@/lib/day';
 import type { SavedSession } from '@/lib/sessionRecord';
-import { getLocalSessions } from '@/lib/sessions';
+import { todaysSessions } from '@/lib/sessions';
 import { guestGalleryUrl } from '@/lib/routes';
 import { printPicture } from '@/lib/hardware/daemon-client';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { rupiah } from '@/lib/booth/pricing';
 import { MAX_EXTRA_PRINTS } from '@/lib/booth/purchase';
-import { hasPhotos } from '@/lib/booth/sessionAssets';
+import { printOwed, tellPickups } from '@/lib/booth/pickupRepo';
 import { logBypass, logTransaction, type LocalPairing } from '@/lib/booth/repo';
-import { failedPrints, latePrices, printFailureText, recordLatePrice, recordPrint } from '@/lib/booth/sessionNotes';
+import { addSheets, failedPrints, latePrices, printFailureText, recordJob, recordLatePrice, recordPrint } from '@/lib/booth/sessionNotes';
 import type { BoothConfig } from '@/lib/booth/settings';
 import type { StaffMember } from '@/lib/booth/staff';
 import { makeLatePrice, makeReprint } from '@/lib/booth/transaction';
 import { StaffPinPad } from './StaffAccess';
 import { StaffPrice } from './StaffPrice';
-
-/** After midnight the evening's sessions are still there. */
-const EVENING_MS = 12 * 3_600_000;
 
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const galleryUrl = (s: SavedSession) => s.guestDownloadUrl || guestGalleryUrl(s.id);
@@ -53,13 +48,7 @@ function Code({ value }: { value: string }) {
 
 /** Today's sessions on this booth, with the guest QR, Reprints and prices typed later. */
 export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: StaffSessionsProps) {
-  const sessions = useMemo(() => {
-    const from = Math.min(startOfDay(), timeNow() - EVENING_MS);
-    return Object.values(getLocalSessions())
-      .filter(hasPhotos)
-      .filter((s) => s.createdAt >= from)
-      .sort((a, b) => b.createdAt - a.createdAt);
-  }, []);
+  const sessions = useMemo(() => todaysSessions(), []);
   const [open, setOpen] = useState<SavedSession | null>(null);
   const [step, setStep] = useState<Step>(null);
   const [prints, setPrints] = useState(1);
@@ -72,20 +61,36 @@ export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: S
   /** What the guest paid for this session, at its start or later. */
   const paidFor = (s: SavedSession) => late[s.id] ?? (s.payment.method === 'cash_bypass' ? 0 : s.payment.amount);
 
+  const done = (msg: string) => {
+    setFailed(failedPrints());
+    setMsg(msg);
+    setStep(null);
+  };
+
   const print = async (s: SavedSession, copies: number) => {
     setStep('printing');
     const res = await printPicture({ daemonUrl: config.daemonUrl, printer: config.printerName, image: s.compositeUrl, copies });
     // A paid Reprint that fails is owed to the guest too.
     recordPrint(s.id, res.ok, copies);
-    setFailed(failedPrints());
-    setMsg(res.ok ? 'Printing' : printFailureText(res.reason));
-    setStep(null);
+    if (res.ok) {
+      recordJob(res.jobId, s.id, copies);
+      addSheets(pairing.boothId, res.sheets);
+    }
+    tellPickups(pairing, config);
+    done(res.ok ? 'Printing' : printFailureText(res.reason));
+  };
+
+  /** The guest may have collected it on another photobooth by now. */
+  const printFailed = async (s: SavedSession, prints: number) => {
+    setStep('printing');
+    const res = await printOwed(pairing, config, { id: s.id, prints, strip: s.compositeUrl });
+    done(res.ok ? 'Printing' : res.reason === 'used' ? 'Already collected on another photobooth' : res.reason === 'offline' ? 'Offline' : printFailureText(res.reason));
   };
 
   const reprint = (s: SavedSession) => {
     setMsg('');
     // A failed print owes the guest everything they bought, extra prints included.
-    if (s.id in failed) return void print(s, failed[s.id] || s.prints || config.printCopies);
+    if (s.id in failed) return void printFailed(s, failed[s.id] || s.prints || config.printCopies);
     setPrints(config.printCopies);
     setStep('reprint');
   };

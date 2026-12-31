@@ -16,12 +16,22 @@ const LOOKS = ['look-wedding', 'look-cafe', 'look-birthday'];
 const COPY = {
   en: {
     headline: 'Run a photobooth from your laptop',
-    lead: 'Free photobooth software for Windows and Mac. Guests pose and decorate their photos, then leave with a print and a QR code.',
+    lead: 'Free photobooth software for Windows and Mac. Guests pose, or recreate an old photo of theirs, and leave with a print and a QR code.',
     start: 'Start',
     startLabel: 'Start the online photobooth',
     here: 'Try it here',
     download: 'Download free',
     needs: 'Windows 10 or newer, or a Mac with an Apple chip.',
+    old: {
+      title: 'Bring an old photo and take it again',
+      lead: 'Guests hold an old photo up to the camera. It lies faintly over the live picture while they strike the same pose, and both come out on one strip.',
+      screenAlt: 'The camera screen at pose 1 of 3. The two friends’ childhood photo lies faintly over the live picture of the same two friends.',
+      stripAlt: 'The strip that comes out: the childhood photo labelled Then, and below it the same two friends today, labelled Now.',
+    },
+    help: [
+      ['A failed print isn’t lost', 'The guest gets a code and prints the strip on another of your photoboxes, free. Nobody has to come and help.', 'code', 'The last screen after a print failed: “Your print didn’t come out”, and a code of eight digits.'],
+      ['It finds the fault and fixes it', 'When the printer stops or the camera hangs, staff press Troubleshoot. It fixes what it can and gives plain steps for the rest. You can do it from your phone, too.', 'fix', 'Troubleshoot on the photobox: “The printer has stopped”, with a Fix button. Everything else works.'],
+    ],
     guests: 'What your guests see',
     steps: [
       ['They tap Start', 'The screen shows your camera’s live picture, your name and the price.', 'The start screen: a photo of two friends, a photo strip, a round Start button and the price Rp 35.000.'],
@@ -66,7 +76,7 @@ const COPY = {
     wrong: 'When something goes wrong',
     wrongs: [
       ['The Wi-Fi drops', 'Guests keep shooting and printing. Their photos upload when it’s back. Only starting the app needs internet.'],
-      ['The paper runs out', 'Load a new roll, and staff print the missing strip again for free.'],
+      ['The paper runs out', 'The guest gets a code for the missing strip. It prints on this photobox once there’s a new roll, or on another one.'],
       ['A guest walks off', 'After five minutes without a touch, the start screen comes back.'],
       ['Staff type the wrong price', 'Correct it in Income. The first amount stays on the record.'],
       ['Someone guesses PINs', 'Five wrong ones lock the PIN pad for 30 seconds. After that every miss locks it longer.'],
@@ -75,12 +85,22 @@ const COPY = {
   },
   id: {
     headline: 'Jalankan photobooth dari laptop Anda',
-    lead: 'Aplikasi photobooth gratis untuk Windows dan Mac. Tamu berpose dan menghias fotonya, lalu pulang membawa hasil cetak dan kode QR.',
+    lead: 'Aplikasi photobooth gratis untuk Windows dan Mac. Tamu berpose, atau mengulang foto lama mereka, lalu pulang membawa hasil cetak dan kode QR.',
     start: 'Mulai',
     startLabel: 'Mulai photobooth online',
     here: 'Coba di sini',
     download: 'Unduh gratis',
     needs: 'Windows 10 ke atas, atau Mac dengan chip Apple.',
+    old: {
+      title: 'Bawa foto lama, ulangi posenya',
+      lead: 'Tamu memegang foto lama di depan kamera. Foto itu tampil samar di atas gambar langsung selagi mereka meniru posenya, lalu keduanya tercetak di satu strip.',
+      screenAlt: 'Layar kamera pada pose 1 dari 3. Foto masa kecil dua sahabat tampil samar di atas gambar langsung dua sahabat yang sama.',
+      stripAlt: 'Strip yang keluar: foto masa kecil berlabel Dulu, dan di bawahnya dua sahabat yang sama sekarang, berlabel Kini.',
+    },
+    help: [
+      ['Cetakan gagal tidak hilang', 'Tamu mendapat kode dan mencetak stripnya di photobox Anda yang lain, gratis. Tidak perlu ada yang datang membantu.', 'code', 'Layar terakhir setelah cetakan gagal: “Foto gagal dicetak”, dan kode delapan angka.'],
+      ['Tahu masalahnya, lalu membereskannya', 'Saat printer berhenti atau kamera macet, staf menekan Troubleshoot. Yang bisa diperbaiki langsung dibereskan, dan sisanya dijelaskan langkah demi langkah. Anda juga bisa melakukannya dari HP.', 'fix', 'Perbaikan di photobox: “Printer berhenti”, dengan tombol Perbaiki. Yang lain semuanya berfungsi.'],
+    ],
     guests: 'Yang dilihat tamu Anda',
     steps: [
       ['Mereka menekan Mulai', 'Layar menampilkan gambar langsung dari kamera, nama Anda, dan harganya.', 'Layar awal: foto dua sahabat, strip foto, tombol Mulai yang bulat, dan harga Rp 35.000.'],
@@ -125,7 +145,7 @@ const COPY = {
     wrong: 'Saat ada yang tidak beres',
     wrongs: [
       ['Wi-Fi putus', 'Tamu tetap bisa berfoto dan mencetak. Fotonya diunggah saat internet kembali. Hanya membuka aplikasi yang butuh internet.'],
-      ['Kertas habis', 'Pasang gulungan baru, lalu staf mencetak ulang strip yang kurang secara gratis.'],
+      ['Kertas habis', 'Tamu mendapat kode untuk strip yang belum keluar. Strip itu dicetak di photobox ini setelah gulungannya diganti, atau di photobox lain.'],
       ['Tamu pergi begitu saja', 'Setelah lima menit tanpa sentuhan, layar awal muncul lagi.'],
       ['Staf salah mengetik harga', 'Perbaiki di Pemasukan. Jumlah pertamanya tetap tercatat.'],
       ['Ada yang menebak PIN', 'Lima kali salah mengunci papan PIN selama 30 detik. Setelah itu, tiap kali salah kuncinya makin lama.'],
@@ -187,6 +207,44 @@ function Hero({ lang }: { lang: Lang }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Then & now, with the strip it makes. The strip is longer than this part of the page, like one that is still coming out. */
+function OldPhoto({ lang }: { lang: Lang }) {
+  const copy = COPY[lang].old;
+  return (
+    <section className="bg-paper text-ink overflow-clip">
+      <div className={`${wide} grid gap-x-20 lg:grid-cols-[minmax(0,17fr)_minmax(0,10fr)]`}>
+        <div className="pt-18 sm:pt-28 pb-14 lg:pb-28">
+          <h2 className={title.h2}>{copy.title}</h2>
+          <p className={`${lead} mt-6 max-w-[42rem]`}>{copy.lead}</p>
+          <Shot name="then-now" lang={lang} alt={copy.screenAlt} sizes="(min-width: 84rem) 750px, (min-width: 64rem) 56vw, 92vw" className="mt-12 rounded-2xl border-[0.6rem] border-ink bg-ink" />
+        </div>
+        <div className="relative max-lg:h-[min(39rem,144vw)] max-lg:overflow-hidden max-lg:-mx-5 max-lg:sm:-mx-10">
+          <div className="absolute top-3 lg:top-24 left-1/2 w-[min(20rem,76vw)] lg:w-full max-w-[25rem] -translate-x-1/2 rotate-3 shadow-[0_1rem_3rem_rgb(0_0_0/0.28)]">
+            <Shot name="strip-then-now" lang={lang} alt={copy.stripAlt} sizes="(min-width: 64rem) 400px, 320px" />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** What happens when a print or a machine fails, beside each other. */
+function Rescue({ lang }: { lang: Lang }) {
+  return (
+    <Band tone="grey">
+      <div className="grid gap-x-14 gap-y-16 lg:grid-cols-2">
+        {COPY[lang].help.map(([name, text, shot, alt]) => (
+          <div key={name} className="grid gap-4 content-start">
+            <Shot name={shot} lang={lang} alt={alt} sizes="(min-width: 84rem) 600px, (min-width: 64rem) 45vw, 92vw" className="mb-4 rounded-2xl border-[0.6rem] border-ink bg-ink" />
+            <h2 className="poster text-[clamp(2.1rem,3.2vw,3rem)]">{name}</h2>
+            <p className="text-[1.2rem] leading-[1.45] max-w-[36rem] text-pretty">{text}</p>
+          </div>
+        ))}
+      </div>
+    </Band>
   );
 }
 
@@ -314,6 +372,8 @@ export function Home({ lang }: { lang: Lang }) {
   return (
     <SitePage page="home" lang={lang} tone="accent">
       <Hero lang={lang} />
+      <OldPhoto lang={lang} />
+      <Rescue lang={lang} />
       <GuestStrip lang={lang} />
       <Looks lang={lang} />
       <Prices lang={lang} />

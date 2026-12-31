@@ -28,9 +28,9 @@ export class NoAnswer extends Error {
   }
 }
 
-/** Reads a record as whoever `token` belongs to. Null when it isn't there: the rules refuse a missing one like a forbidden one. */
-export async function readRecord(path: string, token: string): Promise<Raw | null> {
-  const res = await fetch(`${root()}/${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+/** Reads a record as whoever `token` belongs to, or as a visitor. Null when it isn't there: the rules refuse a missing one like a forbidden one. */
+export async function readRecord(path: string, { token, signal }: { token?: string; signal?: AbortSignal }): Promise<Raw | null> {
+  const res = await fetch(`${root()}/${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store', signal });
   if (res.status === 403 || res.status === 404) return null;
   if (!res.ok) throw new NoAnswer(res.status);
   return record(((await res.json()) as { fields?: Fields }).fields);

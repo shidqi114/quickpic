@@ -20,6 +20,8 @@ export interface BoothConfig {
   printCopies: number;
   /** The printer's name on the booth's computer; '' picks a DNP or Citizen. */
   printerName: string;
+  /** 4x6 sheets on a full paper roll, so the booth can warn before it runs out. 0 turns the warning off. */
+  rollSize: number;
   daemonUrl: string;
   activeEventId: string;
   mode: 'event' | 'regular';
@@ -61,6 +63,10 @@ export interface BoothConfig {
   unlimitedMax: number;
   /** Ask the guest for a name and WhatsApp before paying. */
   customerForm: boolean;
+  /** Smart pick: marks the sharpest photo, and fills the frame with the sharpest in one tap. */
+  smartPick: boolean;
+  /** Then & now: guests can hold up an old photo, and take the same pose again. */
+  thenNow: boolean;
   language: 'en' | 'id';
   accentColor: string;
   backdropColor: string;
@@ -91,6 +97,7 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   printEnabled: false,
   printCopies: 1,
   printerName: '',
+  rollSize: 0,
   daemonUrl: 'http://localhost:8000',
   activeEventId: '',
   mode: 'event',
@@ -119,6 +126,8 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   flow: 'photo_first',
   unlimitedMax: 20,
   customerForm: false,
+  smartPick: false,
+  thenNow: false,
   language: 'en',
   accentColor: '',
   backdropColor: '',
@@ -138,6 +147,8 @@ export type BoothField = keyof BoothConfig;
 export const PRICE_FIELDS = ['pricingModel', 'price', 'bundle2Price', 'bundle3Price', 'categoryPrices', 'extraPrintPrice'] as const satisfies readonly BoothField[];
 export const MAX_PRICE = 10_000_000;
 export const MAX_SHOTS = 12;
+/** 4x6 sheets on the largest roll. */
+export const MAX_ROLL = 5000;
 /** The most photos a session can have, with the flow set to unlimited. */
 export const MAX_UNLIMITED = 50;
 /** Longest that photos stay online, in days. */
@@ -219,6 +230,7 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.reviewSeconds = clampInt(c.reviewSeconds, 0, 15, DEFAULT_BOOTH_CONFIG.reviewSeconds);
   c.printCopies = clampInt(c.printCopies, 1, 10, 1);
   c.printerName = c.printerName.slice(0, 220);
+  c.rollSize = clampInt(c.rollSize, 0, MAX_ROLL, 0);
   if (!['general', 'own', 'staff'].includes(c.priceFrom)) c.priceFrom = 'general';
   // A price saved before there was a general one stays the booth's own.
   if (!map.priceFrom && [...PRICE_FIELDS, 'bundlePrice'].some((k) => map[k])) c.priceFrom = 'own';

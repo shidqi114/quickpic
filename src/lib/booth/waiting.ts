@@ -7,6 +7,9 @@ const STORE = 'sessions';
 
 const inMemory = new Map<string, SavedSession>();
 
+/** Sessions this computer couldn't store. They are gone when it is switched off. */
+export const onlyInMemory = () => inMemory.size;
+
 const open = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);

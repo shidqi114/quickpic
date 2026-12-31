@@ -21,6 +21,8 @@ export function useBoothSettings(pairing: LocalPairing, booth: BoothDoc | null, 
 
   const commit = useCallback(
     (next: FieldMap) => {
+      // Two changes can come before the next render, and the second must not undo the first.
+      fieldsRef.current = next;
       replaceCachedFields(id, next);
       setFields(next);
     },

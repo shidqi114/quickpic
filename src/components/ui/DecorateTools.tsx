@@ -1,6 +1,6 @@
 import { filterName, type FilterDef } from '@/lib/booth/filters';
 import { grainStyle } from '@/lib/booth/grain';
-import { EMOJI, LABELS } from '@/lib/booth/stickers';
+import { EMOJI, labelOf, LABELS } from '@/lib/booth/stickers';
 import type { WelcomeLanguage } from '@/types/photobooth';
 
 interface FilterChoicesProps {
@@ -36,13 +36,22 @@ export function FilterChoices({ filters, picked, photo, language, onPick, classN
   );
 }
 
-export function StickerChoices({ onPick, className, emojiClassName }: { onPick: (content: string) => void; className: string; /** Columns and text size of the emoji. */ emojiClassName: string }) {
+interface StickerChoicesProps {
+  onPick: (content: string) => void;
+  /** Labels for this guest alone, before the others. */
+  own?: string[];
+  className: string;
+  /** Columns and text size of the emoji. */
+  emojiClassName: string;
+}
+
+export function StickerChoices({ onPick, own = [], className, emojiClassName }: StickerChoicesProps) {
   return (
     <div className={`grid gap-3 content-start ${className}`}>
       <div className="flex flex-wrap gap-2.5">
-        {Object.entries(LABELS).map(([content, { fill, ink }]) => (
+        {[...own, ...Object.keys(LABELS)].map((content) => (
           <button key={content} type="button" onClick={() => onPick(content)} className="cursor-pointer active:scale-90 transition-transform text-[1.25rem]">
-            <span className="poster block px-3 py-2 rounded-md border border-stage-line whitespace-nowrap" style={{ backgroundColor: fill, color: ink }}>
+            <span className="poster block px-3 py-2 rounded-md border border-stage-line whitespace-nowrap" style={{ backgroundColor: labelOf(content)?.fill, color: labelOf(content)?.ink }}>
               {content}
             </span>
           </button>

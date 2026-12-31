@@ -27,7 +27,7 @@ Without `QUICKPIC_DAEMON_TOKEN` it answers QuickPic's own pages. With it, only r
 
 Build what the app ships with: `bash build-daemon.sh` on macOS, `powershell -ExecutionPolicy Bypass -File build-daemon.ps1` on Windows.
 
-Test the printing: `python3 -m unittest test_printing`
+Test the printing and the camera: `python3 -m unittest test_printing test_camera`
 
 ## When something isn't found
 
@@ -45,7 +45,9 @@ Test the printing: `python3 -m unittest test_printing`
 | `/camera/stream` | GET | Live view |
 | `/camera/preview` | GET | One picture from the live view |
 | `/camera/capture` | POST | Takes a photo |
+| `/camera/restart` | POST | Closes the camera session and looks for the camera again |
 | `/printer/status` | GET | The printer in use, its state, and every printer on this computer |
 | `/printer/print` | POST | Prints a strip or photo |
 | `/printer/test` | POST | Prints a test sheet |
+| `/printer/resume` | POST | Lets a stopped printer go on. With `?clear=true` it drops the waiting prints first |
 | `/debug/usb` | GET | What this computer sees |

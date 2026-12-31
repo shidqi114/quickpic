@@ -49,3 +49,7 @@ hardware-daemon/dist-canon-helper/
 
 # Firebase emulator logs
 *-debug.log
+
+# Python bytecode (hardware daemon)
+__pycache__/
+*.pyc

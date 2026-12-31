@@ -115,6 +115,35 @@ test('a voucher use counts once, also when the connection comes back after a res
   assert.deepEqual([...c.has], [['vouchers/o1_HALF', { usageCount: 1 }]]);
 });
 
+test('a pickup that changes while its first state is on the way arrives as it is now', async () => {
+  const PATH = 'pickups/s1';
+  const owed = { ownerId: 'o1', boothId: 'b1', open: true };
+  const printed = { ...owed, open: false };
+  const local = createLocalStore(memoryKeyValue());
+  const arrive: Array<() => void> = [];
+  const c = cloud(() => new Promise((r) => void arrive.push(r)));
+  const box = createOutbox(local, c.store);
+  // Offline: the print fails, staff put in paper and print it again.
+  await box.add(PATH, owed);
+  await box.add(PATH, printed);
+  await box.flush(BOOTH);
+  assert.deepEqual([c.tries, await local.get(PATH)], [[PATH], printed]);
+
+  arrive.shift()!();
+  await settled();
+  arrive.shift()!();
+  await settled();
+  assert.deepEqual(c.has.get(PATH), printed);
+  assert.deepEqual([c.tries.length, await local.list('pickups')], [2, []]);
+});
+
+test('a pickup that another booth has taken is let go of', async () => {
+  const local = createLocalStore(memoryKeyValue());
+  await createOutbox(local, cloud(async () => Promise.reject(refused())).store).add('pickups/s1', { ownerId: 'o1', boothId: 'b1', open: false });
+  await settled();
+  assert.deepEqual(await local.list('pickups'), []);
+});
+
 test('in the demo the browser is where everything stays', async () => {
   const local = createLocalStore(memoryKeyValue());
   const box = createOutbox(local, local);

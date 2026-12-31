@@ -14,8 +14,11 @@ function pageLanguage(): WelcomeLanguage {
   return navigator.language?.toLowerCase().startsWith('id') ? 'id' : 'en';
 }
 
-/** The language the photobox sent along, or else the phone's own. */
-export const useGuestLanguage = () => useSyncExternalStore<WelcomeLanguage>(never, pageLanguage, () => 'en');
+/** The language the photobox sent along, or else the phone's own. `first` is the server's guess, for until the page runs. */
+export const useGuestLanguage = (first: WelcomeLanguage = 'en') => useSyncExternalStore<WelcomeLanguage>(never, pageLanguage, () => first);
+
+/** False in the page as the server sends it. A server doesn't know what day it is where the phone is. */
+export const useOnPhone = () => useSyncExternalStore(never, () => true, () => false);
 
 export type Look = Omit<SharingLook, 'ownerId'>;
 

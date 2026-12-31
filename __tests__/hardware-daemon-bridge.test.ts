@@ -51,8 +51,8 @@ describe('Hardware daemon client', () => {
     const job = { printer: '', image: STRIP, copies: 3 };
 
     it('sends the names the daemon reads', async () => {
-      answer({ status: 'sent', job_id: 'DNP-7' });
-      assert.deepEqual(await printPicture({ ...job, daemonUrl: url, printer: 'DNP_DS_RX1' }), { ok: true, jobId: 'DNP-7' });
+      answer({ status: 'sent', job_id: 'DNP-7', sheets: 2 });
+      assert.deepEqual(await printPicture({ ...job, daemonUrl: url, printer: 'DNP_DS_RX1' }), { ok: true, jobId: 'DNP-7', sheets: 2 });
       assert.deepEqual(seen, [
         { path: '/printer/print', body: { image_url_or_base64: STRIP, copies: 3, printer: 'DNP_DS_RX1' } },
       ]);

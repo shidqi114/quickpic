@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { totalsByUser } from '../src/lib/dashboard/userTotals.ts';
-import { dayCounts, eventShareHref, extOf, filterSessions, groupByDay, monthGrid, sessionAssets, smallPicture } from '../src/lib/dashboard/gallery.ts';
+import { dayCounts, eventShareHref, extOf, filterSessions, goesOn, groupByDay, monthGrid, onlineSessions, sessionAssets, smallPicture } from '../src/lib/dashboard/gallery.ts';
+import { createLocalStore, memoryKeyValue } from '../src/lib/cloud/store.ts';
 import { dayKey } from '../src/lib/day.ts';
 import { crc32, zipStore } from '../src/lib/zip.ts';
 
@@ -83,6 +84,35 @@ test('consent filter keeps only sessions that agreed', () => {
   assert.deepEqual(filterSessions(list, { consentOnly: true }).map((s) => s.id), ['a']);
   assert.equal(filterSessions(list, {}).length, 3);
   assert.equal(eventShareHref('https://x.test', 'o 1', 'gala-2026'), 'https://x.test/e/o%201/gala-2026');
+});
+
+test('the cloud is asked for one Owner’s sessions that are online and pass the filter', async () => {
+  const DAY = 86_400_000;
+  const now = new Date(2026, 11, 14, 12).getTime();
+  const store = createLocalStore(memoryKeyValue());
+  const add = (id: string, more: object = {}) => store.set(`photo_sessions/${id}`, { ownerId: 'o1', boothId: 'b1', createdAt: now - 1000, expiresAt: now + DAY, ...more });
+  await add('now');
+  await add('shared', { consent: { granted: true }, createdAt: now - 2000 });
+  await add('elsewhere', { boothId: 'b2', createdAt: now - 3000 });
+  // The first and the last moment of a day belong to it.
+  await add('morning', { createdAt: new Date(2026, 11, 13).getTime() });
+  await add('night', { createdAt: new Date(2026, 11, 14).getTime() - 1 });
+  await add('expired', { expiresAt: now - 1 });
+  await add('other owner', { ownerId: 'o2' });
+  const asked = async (filter: object, until?: number) => (await store.list('photo_sessions', onlineSessions('o1', filter, now, until), { by: 'createdAt', limit: 9 })).map((s) => s.id);
+  assert.deepEqual(await asked({}), ['now', 'shared', 'elsewhere', 'night', 'morning']);
+  assert.deepEqual(await asked({ day: '2026-12-13' }), ['night', 'morning']);
+  assert.deepEqual(await asked({ boothId: 'b2' }), ['elsewhere']);
+  assert.deepEqual(await asked({ consentOnly: true }), ['shared']);
+  assert.deepEqual(await asked({}, now - 2000), ['shared', 'elsewhere', 'night', 'morning']);
+  assert.equal(await store.count('photo_sessions', onlineSessions('o1', { day: '2026-12-14' }, now), 'createdAt'), 3);
+});
+
+test('the list goes on from the last session of a full part, and always gets further', () => {
+  const part = [{ createdAt: 30 }, { createdAt: 20 }];
+  assert.equal(goesOn(part, 2, Infinity), 20);
+  assert.equal(goesOn(part, 3, Infinity), undefined);
+  assert.equal(goesOn([{ createdAt: 20 }, { createdAt: 20 }], 2, 20), 19);
 });
 
 test('totals per user, biggest first', () => {

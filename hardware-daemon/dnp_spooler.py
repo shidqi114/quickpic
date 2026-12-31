@@ -25,6 +25,8 @@ from PIL import Image, ImageDraw, ImageOps
 # How long to watch a job before calling it printed. A 4x6 takes 8 to 15 s, but an
 # unplugged or empty printer shows up within a few seconds.
 WATCH_SECONDS = 6.0
+# A print that stopped the printer before does so again within this time.
+RESUME_SECONDS = 4.0
 POLL_SECONDS = 0.5
 MAX_SIDE = 12000
 SHEET = (2400, 3600)  # 4x6 inches at 600 DPI
@@ -125,6 +127,11 @@ def is_photo_printer(*names: str) -> bool:
     return any(_PHOTO_PRINTER.search(n.replace("_", " ")) for n in names if n)
 
 
+def has_photo_printer(usb_devices: List[str]) -> bool:
+    """Whether one of these is a DNP or Citizen photo printer, by the maker's USB number (1452 and 1343)."""
+    return any(re.match(r"USB\\VID_(1343|1452)&", d, re.I) for d in usb_devices)
+
+
 # ----------------- MACOS AND LINUX -----------------
 
 
@@ -188,12 +195,18 @@ class CupsBackend:
             raise PrintError("error", res.stderr.strip())
         return m.group(1)
 
-    def pending(self, name: str, job: str) -> bool:
+    def jobs(self, name: str) -> List[str]:
         out = self._run("lpstat", "-W", "not-completed", "-o", name).stdout
-        return any(line.split()[:1] == [job] for line in out.splitlines())
+        return [line.split()[0] for line in out.splitlines() if line.strip()]
 
     def cancel(self, name: str, job: str) -> None:
         self._run("cancel", job)
+
+    def resume(self, name: str) -> None:
+        self._run("cupsenable", name)
+
+    def lacks_driver(self) -> bool:
+        return False  # Only Windows tells.
 
 
 # ----------------- WINDOWS -----------------
@@ -275,12 +288,12 @@ class WindowsBackend:
         finally:
             win32gui.DeleteDC(hdc)
 
-    def pending(self, name: str, job: str) -> bool:
+    def jobs(self, name: str) -> List[str]:
         import win32print
 
         handle = win32print.OpenPrinter(name)
         try:
-            return any(str(j["JobId"]) == job for j in win32print.EnumJobs(handle, 0, 999, 1))
+            return [str(j["JobId"]) for j in win32print.EnumJobs(handle, 0, 999, 1)]
         finally:
             win32print.ClosePrinter(handle)
 
@@ -292,6 +305,40 @@ class WindowsBackend:
             win32print.SetJob(handle, int(job), 0, None, win32print.JOB_CONTROL_DELETE)
         finally:
             win32print.ClosePrinter(handle)
+
+    def resume(self, name: str) -> None:
+        """Ends a pause, and the "Use Printer Offline" that Windows leaves on after a loose cable."""
+        import win32print
+
+        access = win32print.PRINTER_ACCESS_ADMINISTER | win32print.PRINTER_ACCESS_USE
+        handle = win32print.OpenPrinter(name, {"DesiredAccess": access})
+        try:
+            info = win32print.GetPrinter(handle, 2)
+            if info["Attributes"] & self._WORK_OFFLINE:
+                info["Attributes"] &= ~self._WORK_OFFLINE
+                info["pSecurityDescriptor"] = None
+                win32print.SetPrinter(handle, 2, info, 0)
+            win32print.SetPrinter(handle, 0, None, win32print.PRINTER_CONTROL_RESUME)
+        finally:
+            win32print.ClosePrinter(handle)
+
+    @staticmethod
+    def usb_devices() -> List[str]:
+        """What is on the USB cables now, with a driver or without, such as "USB\\VID_1343&PID_0005\\123"."""
+        import ctypes
+
+        cfgmgr = ctypes.WinDLL("cfgmgr32")
+        present_usb = 0x1 | 0x100  # CM_GETIDLIST_FILTER_ENUMERATOR, CM_GETIDLIST_FILTER_PRESENT
+        size = ctypes.c_ulong()
+        if cfgmgr.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), "USB", present_usb):
+            return []
+        names = ctypes.create_unicode_buffer(size.value)
+        if cfgmgr.CM_Get_Device_ID_ListW("USB", names, size, present_usb):
+            return []
+        return [n for n in names[:].split("\0") if n]
+
+    def lacks_driver(self) -> bool:
+        return has_photo_printer(self.usb_devices())
 
 
 # ----------------- WHAT THE DAEMON USES -----------------
@@ -316,13 +363,21 @@ class PrinterSpooler:
         photo = [p for p in printers if is_photo_printer(p["name"], p["label"])]
         return next((p for p in photo if p["state"] == "ready"), photo[0] if photo else None)
 
+    def _why_missing(self) -> str:
+        """'driver': a photo printer is plugged in, but it can't be used until the maker's driver is installed."""
+        try:
+            return "driver" if self.backend.lacks_driver() else "missing"
+        except Exception as e:
+            print(f"[Print] Could not look for a printer without a driver: {e}")
+            return "missing"
+
     def get_status(self, wanted: str = "") -> Dict[str, Any]:
         printers = self._printers()
         chosen = self._pick(printers, wanted)
         return {
             "name": chosen["name"] if chosen else None,
             "label": chosen["label"] if chosen else None,
-            "state": chosen["state"] if chosen else "missing",
+            "state": chosen["state"] if chosen else self._why_missing(),
             "printers": printers,
         }
 
@@ -341,6 +396,34 @@ class PrinterSpooler:
         print(f"[Print] {job}: {sheets} sheet(s) on {name}")
         return {"status": "sent", "job_id": job, "printer": name, "sheets": sheets}
 
+    def _state_of(self, name: str) -> str:
+        return next((p["state"] for p in self._printers() if p["name"] == name), "missing")
+
+    def resume(self, wanted: str = "", clear: bool = False) -> Dict[str, Any]:
+        """
+        Lets a stopped printer go on. Prints that wait in its queue come out then; `clear` drops
+        them first, for a printer that one of them stops again and again, and names them. Never raises.
+        """
+        dropped: List[str] = []
+        with self.lock:
+            chosen = self._pick(self._printers(), wanted)
+            if not chosen:
+                return {"state": "missing", "dropped": dropped}
+            name = chosen["name"]
+            try:
+                for job in self.backend.jobs(name) if clear else []:
+                    self.backend.cancel(name, job)
+                    dropped.append(job)
+                self.backend.resume(name)
+                end = time.monotonic() + RESUME_SECONDS
+                while self._state_of(name) != "stopped" and self.backend.jobs(name) and time.monotonic() < end:
+                    time.sleep(POLL_SECONDS)
+            except Exception as e:
+                print(f"[Print] Could not start {name} again: {e}")
+            state = self._state_of(name)
+        print(f"[Print] {name} is {state} after a new start, dropped: {dropped or 'nothing'}")
+        return {"state": state, "dropped": dropped}
+
     def _watch(self, name: str, job: str) -> None:
         """
         The queue accepts jobs for a printer that is unplugged or out of paper. Such a job
@@ -351,7 +434,7 @@ class PrinterSpooler:
         try:
             while time.monotonic() < end:
                 time.sleep(POLL_SECONDS)
-                if not self.backend.pending(name, job):
+                if job not in self.backend.jobs(name):
                     return
                 state = next((p["state"] for p in self.backend.printers() if p["name"] == name), "missing")
                 if state in ("stopped", "missing"):
