@@ -461,14 +461,17 @@ const KIOSK = process.env.QUICKPIC_WINDOWED !== '1';
 let allowQuit = false;
 
 function lockScreen(lock) {
-  if (KIOSK && mainWindow && mainWindow.isKiosk() !== lock) mainWindow.setKiosk(lock);
+  if (!KIOSK || !mainWindow) return;
+  if (mainWindow.isKiosk() !== lock) mainWindow.setKiosk(lock);
+  // Windows lets no program take the front by itself, so the browser or the taskbar could stay over a full screen.
+  if (process.platform === 'win32') mainWindow.setAlwaysOnTop(lock, 'screen-saver');
 }
 
 /** Shows the window over the browser or settings that were in front. */
 function comeForward() {
   if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
-  // Windows lets no program take the front by itself, unless it stays on top.
+  // On Windows a window can only come forward by itself through this.
   mainWindow.setAlwaysOnTop(true);
   mainWindow.show();
   app.focus({ steal: true });

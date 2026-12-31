@@ -33,11 +33,26 @@ const powershell = (script: string) => execFileSync('powershell', ['-NoProfile',
 const running = (name: string) => execFileSync('tasklist', ['/FI', `IMAGENAME eq ${name}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).includes(name);
 const whatIsOpen = () => `Open windows: ${powershell("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ' \"' + $_.MainWindowTitle + '\"' }) -join ', '")}`;
 
-/** The program whose window is in front of all others. */
-const inFront = () =>
-  powershell(
-    `$user = Add-Type -PassThru -Name User -Namespace Win -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint id);'; $id = 0; [void]$user::GetWindowThreadProcessId($user::GetForegroundWindow(), [ref]$id); (Get-Process -Id $id).ProcessName`
-  );
+/** The programs that a person sees: in the middle of the screen, in two corners, and where the taskbar is. */
+function seen(): string[] {
+  const names = powershell(`
+    $user = Add-Type -PassThru -Name User -Namespace Win -MemberDefinition '
+      [DllImport("user32.dll")] public static extern int GetSystemMetrics(int what);
+      [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long point);
+      [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint id);'
+    $w = $user::GetSystemMetrics(0); $h = $user::GetSystemMetrics(1)
+    foreach ($p in @(($w/2),($h/2)), @(8,8), @(($w-8),8), @(8,($h-8)), @(($w/2),($h-8))) {
+      $id = 0
+      [void]$user::GetWindowThreadProcessId($user::WindowFromPoint(([long][int]$p[1] -shl 32) -bor [long][int]$p[0]), [ref]$id)
+      (Get-Process -Id $id).ProcessName
+    }`);
+  return names.split(/\s*\r?\n/).map((name) => `${name}.exe`);
+}
+/** What is in the middle, once it is what it should be. */
+const inTheMiddle = (what: string, name: RegExp) =>
+  until(what, () => name.exec(seen()[0]), 15_000).catch((err) => {
+    throw new Error(`Seen: ${seen()}. ${err}`);
+  });
 
 let pictures = 0;
 /** What is on the screen, to look at when a test fails. */
@@ -66,6 +81,7 @@ const folderOf = ({ QuietUninstallString }: Installed) => path.dirname(QuietUnin
 const page = (script: string) => `<!DOCTYPE html><title>Stand-in</title><body><script type="module">
 const say = (what, value = true) => fetch('/said', { method: 'POST', body: JSON.stringify({ what, value }) });
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const reach = async (n) => { while ((await fetch('/step').then((res) => res.json())) < n) await wait(300); };
 const size = () => ({ width: innerWidth, height: innerHeight, screenWidth: screen.width, screenHeight: screen.height });
 try { ${script} } catch (err) { say('error', String(err)); }
 </script>`;
@@ -95,13 +111,14 @@ const PAGES: Record<string, string> = {
     say('blocked', await blocked());
     say('printer', printer);
     if (printer) say('camera', await fetch('http://localhost:8000/camera/status').then((res) => res.json()));
+    await reach(2);
     await app.setupDone?.();
     await wait(2500);
     say('locked', { ...size(), full: await app.toggleFullScreen(), settingUp: (await app.isSettingUp?.()) ?? null });`),
   '/dashboard/photobox/pair': page(`
     const asked = new URLSearchParams(location.hash.slice(1));
     await say('dashboard', { from: document.referrer, port: asked.get('port') });
-    while (!(await fetch('/signed-in').then((res) => res.json()))) await wait(300);
+    await reach(1);
     location.replace('http://127.0.0.1:' + asked.get('port') + '/code?code=${CODE}&state=' + asked.get('state'));`),
   '/dashboard/photobox': page(`say('backInTheDashboard');`),
 };
@@ -116,8 +133,8 @@ const heard = <T,>(what: string, ms?: number) =>
 
 let site: Server;
 let address = '';
-/** The Owner has to sign in to the dashboard first. */
-let signedIn = false;
+/** Holds the pages while a test looks at the screen: 1 lets the Owner sign in, 2 ends the first check of the photobox. */
+let step = 0;
 
 /** Tells the app that is installed next where its website is. */
 function useStandIn(more: object = {}) {
@@ -159,7 +176,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
         });
         return;
       }
-      if (req.url === '/signed-in') return void res.end(String(signedIn));
+      if (req.url === '/step') return void res.end(String(step));
       const found = PAGES[(req.url ?? '').split('?')[0]];
       res.writeHead(found ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(found);
     });
@@ -194,14 +211,14 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
     const dashboard = await heard<{ from: string; port: string }>('dashboard', 90_000);
     assert.equal(dashboard.from, `http://127.0.0.1:${dashboard.port}/`);
     // Whoever still has to sign in there has to see it. The photobox comes to the front again after that.
-    const browser = await until('a browser in front', () => /^(msedge|chrome|firefox)$/.exec(inFront())?.[0], 15_000).catch((err) => {
-      throw new Error(`"${inFront()}" is in front of the browser. ${err}`);
-    });
-    console.log(`  in front while signing in: ${browser}`);
+    await inTheMiddle('a browser to sign in with', /^(msedge|chrome|firefox)\.exe$/);
     picture('signing-in');
-    signedIn = true;
+    step = 1;
     assert.equal(await heard('code'), CODE);
     await heard('backInTheDashboard');
+    await inTheMiddle('the photobox again', new RegExp(`^${APP}$`));
+    picture('checking');
+    step = 2;
 
     // The page asks at port 8000, and reaches the service that listens elsewhere.
     const printer = await heard<{ state: string; printers: unknown[] }>('printer', 120_000);
@@ -213,7 +230,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
     const locked = await heard<Record<string, unknown>>('locked');
     assert.deepEqual([locked.full, locked.settingUp, locked.width, locked.height], [true, false, locked.screenWidth, locked.screenHeight]);
     assert.equal(config().settingUp, false);
-    assert.equal(`${inFront()}.exe`, APP);
+    assert.deepEqual(seen(), Array(5).fill(APP));
     console.log(`  ready for guests after ${Math.round((Date.now() - start) / 1000)} s, with no click`);
     assert.equal(installed().length, 1);
   });
