@@ -137,7 +137,7 @@ let address = '';
 let step = 0;
 
 /** Tells the app that is installed next where its website is. */
-function useStandIn(more: object = {}) {
+function swapInStandIn(more: object = {}) {
   mkdirSync(DATA, { recursive: true });
   writeFileSync(path.join(DATA, 'quickpic-config.json'), JSON.stringify({ appUrl: address, ...more }));
 }
@@ -196,7 +196,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
   });
 
   it('opening the installer is all it takes: the photobox is paired and its screen locked', async () => {
-    useStandIn();
+    swapInStandIn();
     const start = Date.now();
     open(INSTALLER);
     assert.equal(await heard('settingUp', 180_000), true);
@@ -283,7 +283,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
     /** A photobox that runs the released version. */
     async function released(whom: 'currentuser' | 'allusers') {
       await removeAll();
-      useStandIn();
+      swapInStandIn();
       open(OLD_INSTALLER, ['/S', `/${whom}`]);
       const old = await until('the released version', () => installed()[0], 180_000);
       await until('all of its files', () => existsSync(path.join(folderOf(old), APP)) && !running(path.basename(OLD_INSTALLER)), 120_000);

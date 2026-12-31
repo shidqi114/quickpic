@@ -3,7 +3,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getCountFromServer, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { emptied } from '../../src/lib/booth/sessionAssets.ts';
 
 let env: RulesTestEnvironment;
@@ -260,6 +260,14 @@ describe('sessions across Owners (H2, M5)', () => {
     await no(getDocs(collection(nobody(), 'photo_sessions')));
   });
   it('lists the Owner\'s own sessions', () => ok(getDocs(query(collection(owner('ownerA'), 'photo_sessions'), where('ownerId', '==', 'ownerA')))));
+  it('counts sessions for those who may open the Gallery only', async () => {
+    const count = (db: ReturnType<typeof nobody>) => getCountFromServer(query(collection(db, 'photo_sessions'), where('ownerId', '==', 'ownerA')));
+    await ok(count(owner('ownerA')));
+    await ok(count(await only('gallery')));
+    await no(count(await only('income')));
+    await no(count(owner('ownerB')));
+    await no(count(nobody()));
+  });
   it('lets anyone list the photos guests agreed to share', () =>
     ok(getDocs(query(collection(nobody(), 'photo_sessions'), where('ownerId', '==', 'ownerA'), where('eventId', '==', 'e'), where('consent.granted', '==', true)))));
   it('refuses the shared photos of all Owners at once', () => no(getDocs(query(collection(nobody(), 'photo_sessions'), where('consent.granted', '==', true)))));

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLocalStore, memoryKeyValue } from '../src/lib/cloud/store.ts';
+import { createLocalStore, memoryKeyValue, type Where } from '../src/lib/cloud/store.ts';
 
 const ids = (docs: Array<{ id: string }>) => docs.map((d) => d.id).sort();
 const settled = () => new Promise((r) => setTimeout(r, 0));
@@ -14,6 +14,16 @@ test('a list is filtered by value, by a number from a minimum, and by a nested f
   assert.deepEqual(ids(await store.list('sessions', [['ownerId', 'o1']])), ['a', 'b', 'd']);
   assert.deepEqual(ids(await store.list('sessions', [['ownerId', 'o1'], ['at', '>=', 20]])), ['b']);
   assert.deepEqual(ids(await store.list('sessions', [['consent.granted', true]])), ['a']);
+});
+
+test('a list can hold only the highest few, and be counted', async () => {
+  const store = createLocalStore(memoryKeyValue());
+  for (const [id, at] of [['a', 10], ['b', 40], ['c', 20], ['d', 30]] as const) await store.set(`sessions/${id}`, { ownerId: 'o1', at });
+  await store.set('sessions/e', { ownerId: 'o1' });
+  const newest = async (where: Where[], limit: number) => (await store.list('sessions', where, { by: 'at', limit })).map((d) => d.id);
+  assert.deepEqual(await newest([['ownerId', 'o1']], 3), ['b', 'd', 'c']);
+  assert.deepEqual(await newest([['ownerId', 'o1'], ['at', '>=', 20], ['at', '<=', 30]], 9), ['d', 'c']);
+  assert.equal(await store.count('sessions', [['at', '<=', 20]], 'at'), 2);
 });
 
 test('a merge keeps other fields, also nested ones; a plain save replaces', async () => {

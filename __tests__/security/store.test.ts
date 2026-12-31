@@ -8,6 +8,7 @@ import { createOutbox } from '../../src/lib/booth/outbox.ts';
 import { emptied } from '../../src/lib/booth/sessionAssets.ts';
 import { createFirestoreStore } from '../../src/lib/cloud/firestore.ts';
 import { createLocalStore, memoryKeyValue } from '../../src/lib/cloud/store.ts';
+import { onlineSessions } from '../../src/lib/dashboard/gallery.ts';
 
 const projectId = 'demo-quickpic-store';
 const PATH = 'booths/boothA';
@@ -50,6 +51,24 @@ it('a booth first sees its whole record, not only what it has just written there
     });
   });
   assert.deepEqual(first, { ...BOOTH, lastSeenAt: 5 });
+});
+
+it('the Gallery reads the newest sessions of a filter, and counts them without reading any', async () => {
+  const now = Date.now();
+  const DAY = 86_400_000;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    for (let i = 0; i < 6; i++) {
+      const session = { id: `s${i}`, ownerId: 'ownerA', boothId: i % 2 ? 'boothA' : 'boothB', createdAt: now - i * 1000, expiresAt: now + (i === 1 ? -1 : DAY), consent: { granted: i > 3 } };
+      await setDoc(doc(ctx.firestore(), `photo_sessions/s${i}`), session);
+    }
+  });
+  const store = createFirestoreStore(env.authenticatedContext('ownerA', { firebase: { sign_in_provider: 'password' } }).firestore() as unknown as Firestore);
+  const asked = async (filter: object, limit: number, until?: number) => (await store.list('photo_sessions', onlineSessions('ownerA', filter, now, until), { by: 'createdAt', limit })).map((s) => s.id);
+  assert.deepEqual(await asked({}, 3), ['s0', 's2', 's3']);
+  assert.deepEqual(await asked({}, 3, now - 3000), ['s3', 's4', 's5']);
+  assert.deepEqual(await asked({ boothId: 'boothA' }, 3), ['s3', 's5']);
+  assert.deepEqual(await asked({ boothId: 'boothA', consentOnly: true }, 3), ['s5']);
+  assert.equal(await store.count('photo_sessions', onlineSessions('ownerA', {}, now), 'createdAt'), 5);
 });
 
 it('without a connection a read fails, instead of giving only what was just written', async () => {

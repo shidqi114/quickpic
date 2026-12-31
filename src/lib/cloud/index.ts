@@ -3,7 +3,7 @@ import { getFirebaseDb } from '@/lib/firebase';
 import { OfflineError, problemOf, within } from '@/lib/problem';
 import { deviceFirebase, onBoothRoute } from './device';
 import { createFirestoreStore } from './firestore';
-import { createLocalStore, type DocData, type DocStore, type Where } from './store';
+import { createLocalStore, type DocData, type DocStore, type Newest, type Where } from './store';
 
 export type { DocStore, DocData, Where } from './store';
 
@@ -53,7 +53,8 @@ export function ownerStore(kind: DocStore['kind'] = 'firestore'): DocStore {
   return {
     kind: s.kind,
     get: <T>(path: string) => run(READ_MS, () => s.get<T>(path)),
-    list: <T>(col: string, where?: Where[]) => run(READ_MS, () => s.list<T>(col, where)),
+    list: <T>(col: string, where?: Where[], newest?: Newest) => run(READ_MS, () => s.list<T>(col, where, newest)),
+    count: (col, where, by) => run(READ_MS, () => s.count(col, where, by)),
     set: (path, data, opts) => run(SAVE_MS, () => s.set(path, data, opts)),
     add: (path, field, n) => run(SAVE_MS, () => s.add(path, field, n)),
     change: (path, next) => run(SAVE_MS, () => s.change(path, next)),
