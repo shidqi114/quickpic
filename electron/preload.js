@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   quitApp: () => ipcRenderer.invoke('quit-app'),
   checkForUpdate: () => ipcRenderer.invoke('check-for-update'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
+  restartHardwareService: () => ipcRenderer.invoke('restart-hardware-service'),
   onUpdate: (cb) => {
     const handler = (_e, update) => cb(update);
     ipcRenderer.on('update-status', handler);

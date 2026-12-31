@@ -720,6 +720,16 @@ class CanonCameraController:
         if t is not threading.current_thread():
             t.join(timeout=15)
 
+    def restart(self) -> Dict[str, Any]:
+        """Staff troubleshoot: close the camera session and find the camera again, so a stuck live view recovers."""
+        try:
+            self.stop_liveview()
+        except Exception as e:
+            print(f"[Camera] Stop during restart failed: {e}")
+        time.sleep(0.5)
+        status = self.detect_camera(force=True)
+        return {"status": "restarted", "connected": bool(status.get("connected"))}
+
     @staticmethod
     def _read_jpeg(path: str) -> Optional[bytes]:
         try:

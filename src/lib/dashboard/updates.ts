@@ -11,6 +11,14 @@ export interface UpdateEntry {
 
 export const UPDATES: UpdateEntry[] = [
   {
+    date: '2026-12-31',
+    title: { en: 'Fix the booth yourself, and never miss a shot', id: 'Perbaiki photobox sendiri, dan jangan lewatkan foto terbaik' },
+    body: {
+      en: 'Staff can now open Troubleshoot from the booth’s staff menu. It checks the internet, cloud, camera, printer, paper, uploads, clock and storage, and fixes the common problems with one tap — syncing, retrying uploads, restarting the camera or service, clearing a stuck print queue, and freeing space — so there’s less waiting on support. Set Prints per roll in the printer settings and the booth warns you before the paper runs out; after you change the roll, tap Paper changed. Turn on Smart pick and the booth marks the sharpest, best-framed photos and fills the strip with them in one tap.',
+      id: 'Staf kini bisa membuka Perbaikan dari menu staf di photobox. Ia memeriksa internet, cloud, kamera, printer, kertas, unggahan, jam, dan penyimpanan, lalu memperbaiki masalah umum dengan satu ketuk — sinkron, mengulang unggahan, memulai ulang kamera atau layanan, membersihkan antrean cetak yang tersangkut, dan mengosongkan ruang — jadi tidak perlu lama menunggu bantuan. Atur Cetakan per roll di pengaturan printer dan photobox memperingatkan sebelum kertas habis; setelah mengganti roll, ketuk Kertas diganti. Nyalakan Pilih terbaik dan photobox menandai foto paling tajam dan paling pas, lalu mengisi strip dengan satu ketuk.',
+    },
+  },
+  {
     date: '2026-12-25',
     title: { en: 'Fixes in every part of the app', id: 'Perbaikan di semua bagian aplikasi' },
     body: {

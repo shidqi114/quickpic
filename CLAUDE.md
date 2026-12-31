@@ -89,8 +89,12 @@ flowchart TD
 - A voucher takes money off the sessions, not off extra prints. A guest can add up to 10 extra prints ([`purchase.ts`](src/lib/booth/purchase.ts)).
 - A kiosk's clock can be wrong. Use `timeNow()` from [`clock.ts`](src/lib/clock.ts) for every time that is stored or compared with a stored one.
 - Photos deleted in the dashboard (`/api/photos`) are deleted on the booth too, also while they still wait to be uploaded ([`deletedSessions.ts`](src/lib/booth/deletedSessions.ts)).
-- Tapping the corner of the start screen opens the staff PIN pad, then sessions and settings.
+- Tapping the corner of the start screen opens the staff PIN pad, then sessions, settings and **Troubleshoot**.
+- Troubleshoot ([`StaffTroubleshoot.tsx`](src/components/ux/StaffTroubleshoot.tsx)) checks the booth and fixes common problems on the spot, so staff rarely wait on support. The diagnosis is pure ([`troubleshoot.ts`](src/lib/booth/troubleshoot.ts)); the probes and fixes that touch the browser, daemon and cloud live in [`fixes.ts`](src/lib/booth/fixes.ts). It also estimates prints left on the roll from `rollSize` and the prints counted since the last reload.
+- Smart pick ([`bestShot.ts`](src/lib/booth/bestShot.ts), off by default via `config.smartPick`) scores the shots by sharpness and faces, marks the best on the photo-pick screen, and fills the strip in one tap. Scoring is pure and tested; the pixel work is browser-only.
 - A session has one clock from the first shot to the QR. The screens before it, and the staff's, go back to the start after five minutes without a touch ([`useLeftAlone.ts`](src/lib/booth/useLeftAlone.ts)).
+- Every interaction has a response-time target in [`perf.ts`](src/lib/perf.ts), enforced by `__tests__/perf.test.ts` and explained in [`docs/response-time-budget.md`](docs/response-time-budget.md). Wrap a timed path in `measure()`/`startSpan()` and add its budget there.
+- The client can't be made unreadable, so a copy is made worthless instead ([ADR 0002](docs/adr/0002-make-a-copied-client-worthless.md)): [`genuine.ts`](src/lib/booth/genuine.ts) marks a client with neither the genuine shell nor a backend as a decoy, and its strips are stamped SAMPLE by the compositor.
 
 ---
 

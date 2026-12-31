@@ -233,6 +233,11 @@ def update_camera_settings(req: CameraSettingsRequest):
 def trigger_capture():
     return canon_camera.trigger_flash_capture()
 
+@app.post("/camera/restart")
+def restart_camera():
+    """Staff troubleshoot: restart the camera session to recover a stuck or dropped live view."""
+    return canon_camera.restart()
+
 # ----------------- PRINTER SPOOLER ENDPOINTS -----------------
 
 @app.get("/printer/status")
@@ -257,6 +262,11 @@ def print_test_sheet(req: TestPrintRequest):
         return dnp_spooler.print_picture(make_test_strip(), 1, req.printer)
     except PrintError as e:
         return _print_failed(e)
+
+@app.post("/printer/clear")
+def clear_printer(printer: str = Query(default="", max_length=220)):
+    """Staff troubleshoot: clear a stuck queue and re-enable a stopped printer."""
+    return dnp_spooler.clear_jobs(printer)
 
 def _stop_with_app(server, pid: int):
     """Ends us once the desktop app that started us is gone, also when it was killed.

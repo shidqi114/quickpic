@@ -15,6 +15,8 @@ export interface ElectronBridge {
   checkForUpdate(): Promise<UpdateCheck>;
   installUpdate?(): Promise<boolean>;
   onUpdate?(cb: (u: UpdateCheck) => void): () => void;
+  /** Restart the local hardware service (camera + printer bridge). Older shells may not have it. */
+  restartHardwareService?(): Promise<boolean>;
 }
 
 export function electron(): ElectronBridge | undefined {

@@ -156,6 +156,20 @@ export async function renderStrip(
     ctx.fillText(footer.date, width / 2, line + width * size.date * 1.5, width * 0.9);
   }
 
+  // A preview/decoy build stamps the strip so a copy can never pass as a real print.
+  if (footer.watermark) {
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(-Math.PI / 6);
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = template.textColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `800 ${width * 0.085}px ${POSTER}`;
+    ctx.fillText(footer.watermark, 0, 0, width * 1.3);
+    ctx.restore();
+  }
+
   const strip = canvas.toDataURL('image/jpeg', 0.95);
   // What a browser answers when it has no memory left.
   if (strip === 'data:,') throw new Error('Strip not drawn');

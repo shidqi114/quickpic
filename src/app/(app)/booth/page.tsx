@@ -34,7 +34,7 @@ import { checkClock, timeNow } from '@/lib/clock';
 import { dayKey } from '@/lib/day';
 import { guestGalleryUrl } from '@/lib/routes';
 import { livePhotoRecorder } from '@/lib/livephoto';
-import { recordPrint } from '@/lib/booth/sessionNotes';
+import { addPrintsMade, recordPrint } from '@/lib/booth/sessionNotes';
 import { printPicture, triggerHardwareDslrCapture } from '@/lib/hardware/daemon-client';
 import { useBoothPairing } from '@/lib/booth/useBoothPairing';
 import type { BoothDoc, LocalPairing } from '@/lib/booth/repo';
@@ -42,6 +42,9 @@ import { useBoothSettings } from '@/lib/booth/useBoothSettings';
 import { useBoothHealth } from '@/lib/booth/useBoothHealth';
 import { useCameraExposure } from '@/lib/booth/useCameraExposure';
 import { useBoothUpdate } from '@/lib/booth/useBoothUpdate';
+import { electron } from '@/lib/booth/electron';
+import { isDecoy, previewWatermark } from '@/lib/booth/genuine';
+import { isFirebaseConfigured } from '@/lib/firebase';
 import { useLeftAlone, WAIT_SECONDS } from '@/lib/booth/useLeftAlone';
 import { boothPackages, needsPayment } from '@/lib/booth/pricing';
 import { freeSession, nextSession, paidSession, printsNow, typedSession, type Purchase } from '@/lib/booth/purchase';
@@ -61,6 +64,7 @@ import { StaffCorner, StaffPinPad, StaffMenu } from '@/components/ux/StaffAccess
 import { PayStaff } from '@/components/ux/StaffPrice';
 import { StaffSessions } from '@/components/ux/StaffSessions';
 import { StaffSettings } from '@/components/ux/StaffSettings';
+import { StaffTroubleshoot } from '@/components/ux/StaffTroubleshoot';
 
 type KioskStep =
   | 'WELCOME'
@@ -107,7 +111,7 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   // made during a guest session wait until the booth is idle again.
   const idle = currentStep === 'WELCOME';
   const boothSettings = useBoothSettings(pairing, booth, !idle);
-  const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions' | 'settings'>(null);
+  const [staff, setStaff] = useState<null | 'pin' | 'menu' | 'sessions' | 'settings' | 'troubleshoot'>(null);
   const { config: boothConfig } = boothSettings;
   // Each guest starts in the booth's language; sales saved offline go up when idle.
   useEffect(() => {
@@ -154,6 +158,8 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   const footer = {
     title: (boothConfig.eventTitle || 'QuickPic').toUpperCase(),
     date: new Date(`${today}T12:00:00`).toLocaleDateString(guestLanguage === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+    // A copy with no backend and no genuine shell prints a plainly-marked SAMPLE, never a clean strip.
+    watermark: isDecoy({ backendConfigured: isFirebaseConfigured, genuineShell: !!electron() }) ? previewWatermark(guestLanguage) : undefined,
   };
   const liveFrames = useMemo(() => {
     const live = byOrder(mergeFrames<Pickable>(FRAME_TEMPLATES, ownerFrames)).filter((f) => frameIsLive(f, today));
@@ -631,10 +637,13 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
     }));
 
   /** Photos in the windows one by one, or by chance. */
-  const fillWindows = (how: 'order' | 'shuffle') => {
-    const order = takenShots(capturedPhotos).map((index) => ({ index, at: how === 'order' ? index : Math.random() }));
-    order.sort((a, b) => a.at - b.at);
-    windowIds.forEach((id, i) => adjust([id], { photoIndex: order[i % order.length].index }));
+  const fillWindows = (how: 'order' | 'shuffle' | 'best', ranked?: number[]) => {
+    const taken = takenShots(capturedPhotos);
+    // Smart Capture passes a best-first ranking; keep only shots that were actually taken.
+    const seq = how === 'best' && ranked?.length ? ranked.filter((i) => capturedPhotos[i]) : null;
+    const order = seq?.length ? seq : takenShots(capturedPhotos).map((index) => ({ index, at: how === 'order' ? index : Math.random() })).sort((a, b) => a.at - b.at).map((o) => o.index);
+    const list = order.length ? order : taken;
+    windowIds.forEach((id, i) => adjust([id], { photoIndex: list[i % list.length] }));
   };
 
   /** The guest's link works at once, and shows the photos as they come online. With the strip's address it works without the database too. */
@@ -701,6 +710,7 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
           session.printStatus = 'failed';
         }
         recordPrint(sessionId, printed.ok, prints);
+        if (printed.ok) addPrintsMade(pairing.boothId, prints);
       }
 
       setPurchase({ ...purchase, recorded: true });
@@ -889,6 +899,7 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
             onFill={fillWindows}
             footer={footer}
             afterCamera={isAfterCamera('PHOTO_PICK_SLOTS')}
+            smartPick={boothConfig.smartPick}
             onBack={isAfterCamera('PHOTO_PICK_SLOTS') ? backToCamera : () => setCurrentStep('FRAME_PICK')}
             onNext={() => setCurrentStep('SPLIT_FRAME_EDITOR')}
           />
@@ -953,6 +964,7 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
           onSync={boothSettings.sync}
           onSettings={() => setStaff('settings')}
           onSessions={() => setStaff('sessions')}
+          onTroubleshoot={() => setStaff('troubleshoot')}
           onClose={() => setStaff(null)}
         />
       )}
@@ -961,6 +973,21 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
       )}
       {staff === 'settings' && (
         <StaffSettings config={boothConfig} update={boothSettings.update} exposure={cameraExposure} onBack={() => setStaff('menu')} />
+      )}
+      {staff === 'troubleshoot' && (
+        <StaffTroubleshoot
+          pairing={pairing}
+          config={boothConfig}
+          booth={booth}
+          live={{ uploadsStuck: uploads.newest.stuck, updateReady: appUpdate?.status === 'ready', hasStaff: ownerStaff.length > 0 }}
+          actions={{
+            resync: boothSettings.sync,
+            retryUploads: uploads.retry,
+            installUpdate: () => void electron()?.installUpdate?.(),
+            openSessions: () => setStaff('sessions'),
+          }}
+          onBack={() => setStaff('menu')}
+        />
       )}
     </Kiosk>
   );

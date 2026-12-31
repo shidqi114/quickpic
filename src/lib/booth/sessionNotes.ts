@@ -4,6 +4,8 @@ import type { PrintFailure } from '../hardware/daemon-client.ts';
 
 const FAILED = 'quickpic_failed_prints';
 const PRICES = 'quickpic_late_prices';
+/** Prints made since staff last changed the paper, per booth, so the booth can warn before a roll runs out. */
+const PAPER = 'quickpic_prints_since_reload';
 const KEEP = 100;
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -43,6 +45,17 @@ export const recordPrint = (sessionId: string, ok: boolean, prints: number, s: S
 export const latePrices = (s: Store | null = store()) => read(PRICES, s);
 
 export const recordLatePrice = (sessionId: string, amount: number, s: Store | null = store()) => write(PRICES, sessionId, amount, s);
+
+/** How many prints this booth has made since staff last changed the paper. */
+export const printsSinceReload = (boothId: string, s: Store | null = store()): number => read(PAPER, s)[boothId] ?? 0;
+
+/** Adds to the prints-since-reload count after prints actually leave for the printer. */
+export const addPrintsMade = (boothId: string, prints: number, s: Store | null = store()) => {
+  if (prints > 0) write(PAPER, boothId, printsSinceReload(boothId, s) + prints, s);
+};
+
+/** Staff changed the paper: start the count again. */
+export const resetPrintsSinceReload = (boothId: string, s: Store | null = store()) => write(PAPER, boothId, 0, s);
 
 const TEXT: Record<PrintFailure, string> = {
   missing: 'No printer',

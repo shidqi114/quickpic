@@ -326,6 +326,25 @@ async function startHardwareDaemon() {
   }
 }
 
+// Staff "restart the hardware service" from the booth's troubleshoot screen: stop
+// the daemon and start it again now, without the exit-handler's growing backoff.
+async function restartHardwareService() {
+  try {
+    const dying = daemonProcess;
+    if (dying) {
+      daemonProcess = null;
+      try { dying.removeAllListeners('exit'); } catch {}
+      try { dying.kill('SIGTERM'); } catch {}
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+    await startHardwareDaemon();
+    return true;
+  } catch (err) {
+    console.warn('[Electron] Restarting the hardware service failed:', err?.message);
+    return false;
+  }
+}
+
 // The kiosk lives at /booth; a bare origin (dev server or saved URL) opens it there.
 function boothUrl(url) {
   try {
@@ -457,6 +476,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
+      // No developer tools on a locked kiosk: nobody can open a console to read the app or its state.
+      devTools: !KIOSK,
       // The booth page talks to the local daemon on port 8000, which sets no CORS headers for it.
       // Only our own site can load here (see the navigation guard), and the daemon wants our token.
       webSecurity: false
@@ -621,6 +642,7 @@ handle('quit-app', ['booth', 'setup'], () => {
   allowQuit = true;
   app.quit();
 });
+handle('restart-hardware-service', ['booth'], () => restartHardwareService());
 handle('check-for-update', ['booth'], () => checkForUpdates());
 handle('install-update', ['booth'], () => {
   if (updateState.status !== 'ready' || updaterBlocked()) return false;

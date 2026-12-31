@@ -195,6 +195,12 @@ class CupsBackend:
     def cancel(self, name: str, job: str) -> None:
         self._run("cancel", job)
 
+    def clear_jobs(self, name: str) -> None:
+        # Drop every queued job and re-enable a queue a failure had disabled.
+        self._run("cancel", "-a", name) if name else self._run("cancel", "-a")
+        if name:
+            self._run("cupsenable", name)
+
 
 # ----------------- WINDOWS -----------------
 
@@ -293,6 +299,24 @@ class WindowsBackend:
         finally:
             win32print.ClosePrinter(handle)
 
+    def clear_jobs(self, name: str) -> None:
+        import win32print
+
+        handle = win32print.OpenPrinter(name)
+        try:
+            for job in win32print.EnumJobs(handle, 0, 999, 1):
+                try:
+                    win32print.SetJob(handle, job["JobId"], 0, None, win32print.JOB_CONTROL_DELETE)
+                except Exception as e:
+                    print(f"[Print] Could not delete job {job.get('JobId')}: {e}")
+            # Resume a printer a job error had paused.
+            try:
+                win32print.SetPrinter(handle, 0, None, win32print.PRINTER_CONTROL_RESUME)
+            except Exception:
+                pass
+        finally:
+            win32print.ClosePrinter(handle)
+
 
 # ----------------- WHAT THE DAEMON USES -----------------
 
@@ -340,6 +364,21 @@ class PrinterSpooler:
             self._watch(name, job)
         print(f"[Print] {job}: {sheets} sheet(s) on {name}")
         return {"status": "sent", "job_id": job, "printer": name, "sheets": sheets}
+
+    def clear_jobs(self, wanted: str = "") -> Dict[str, Any]:
+        """Clears a stuck print queue so the next guest's strip is not held up. Never raises."""
+        with self.lock:
+            chosen = self._pick(self._printers(), wanted)
+            if not chosen:
+                return {"status": "sent", "cleared": False, "reason": "missing"}
+            name = chosen["name"]
+            try:
+                self.backend.clear_jobs(name)
+            except Exception as e:
+                print(f"[Print] Could not clear {name}: {e}")
+                return {"status": "sent", "cleared": False, "printer": name}
+        print(f"[Print] Cleared the queue on {name}")
+        return {"status": "sent", "cleared": True, "printer": name}
 
     def _watch(self, name: str, job: str) -> None:
         """

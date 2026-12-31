@@ -20,6 +20,8 @@ export interface BoothConfig {
   printCopies: number;
   /** The printer's name on the booth's computer; '' picks a DNP or Citizen. */
   printerName: string;
+  /** Prints per paper roll, so the booth can warn before it runs out. 0 turns the warning off. */
+  rollSize: number;
   daemonUrl: string;
   activeEventId: string;
   mode: 'event' | 'regular';
@@ -61,6 +63,8 @@ export interface BoothConfig {
   unlimitedMax: number;
   /** Ask the guest for a name and WhatsApp before paying. */
   customerForm: boolean;
+  /** Smart Capture: highlight and auto-pick the sharpest, best-framed shots on the photo-pick screen. */
+  smartPick: boolean;
   language: 'en' | 'id';
   accentColor: string;
   backdropColor: string;
@@ -91,6 +95,7 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   printEnabled: false,
   printCopies: 1,
   printerName: '',
+  rollSize: 0,
   daemonUrl: 'http://localhost:8000',
   activeEventId: '',
   mode: 'event',
@@ -119,6 +124,7 @@ export const DEFAULT_BOOTH_CONFIG: BoothConfig = {
   flow: 'photo_first',
   unlimitedMax: 20,
   customerForm: false,
+  smartPick: false,
   language: 'en',
   accentColor: '',
   backdropColor: '',
@@ -219,6 +225,7 @@ export function toConfig(map: FieldMap = {}): BoothConfig {
   c.reviewSeconds = clampInt(c.reviewSeconds, 0, 15, DEFAULT_BOOTH_CONFIG.reviewSeconds);
   c.printCopies = clampInt(c.printCopies, 1, 10, 1);
   c.printerName = c.printerName.slice(0, 220);
+  c.rollSize = clampInt(c.rollSize, 0, 5000, 0);
   if (!['general', 'own', 'staff'].includes(c.priceFrom)) c.priceFrom = 'general';
   // A price saved before there was a general one stays the booth's own.
   if (!map.priceFrom && [...PRICE_FIELDS, 'bundlePrice'].some((k) => map[k])) c.priceFrom = 'own';

@@ -15,7 +15,7 @@ import { rupiah } from '@/lib/booth/pricing';
 import { MAX_EXTRA_PRINTS } from '@/lib/booth/purchase';
 import { hasPhotos } from '@/lib/booth/sessionAssets';
 import { logBypass, logTransaction, type LocalPairing } from '@/lib/booth/repo';
-import { failedPrints, latePrices, printFailureText, recordLatePrice, recordPrint } from '@/lib/booth/sessionNotes';
+import { addPrintsMade, failedPrints, latePrices, printFailureText, recordLatePrice, recordPrint } from '@/lib/booth/sessionNotes';
 import type { BoothConfig } from '@/lib/booth/settings';
 import type { StaffMember } from '@/lib/booth/staff';
 import { makeLatePrice, makeReprint } from '@/lib/booth/transaction';
@@ -77,6 +77,7 @@ export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: S
     const res = await printPicture({ daemonUrl: config.daemonUrl, printer: config.printerName, image: s.compositeUrl, copies });
     // A paid Reprint that fails is owed to the guest too.
     recordPrint(s.id, res.ok, copies);
+    if (res.ok) addPrintsMade(pairing.boothId, copies);
     setFailed(failedPrints());
     setMsg(res.ok ? 'Printing' : printFailureText(res.reason));
     setStep(null);

@@ -90,5 +90,8 @@ export function useUploads({ ownerId }: LocalPairing, retentionDays: number) {
     [work]
   );
 
-  return { add, newest };
+  /** Try the waiting uploads now, e.g. from the troubleshoot screen. */
+  const retry = useCallback(() => void work(), [work]);
+
+  return { add, newest, retry };
 }

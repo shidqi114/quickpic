@@ -12,6 +12,9 @@ let ahead = 0;
 /** This moment, in milliseconds. */
 export const timeNow = () => Date.now() - ahead;
 
+/** How far this computer's clock is off from the server, in milliseconds (0 until a comparison is made). */
+export const clockOffset = () => ahead;
+
 /** Compares this computer's clock with the website's, which names the time in every answer. Without one, nothing changes. */
 export async function checkClock(): Promise<void> {
   try {

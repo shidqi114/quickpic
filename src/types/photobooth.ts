@@ -48,6 +48,8 @@ export interface FrameTemplate {
 export interface StripFooter {
   title: string;
   date: string;
+  /** Diagonal "SAMPLE" stamp for preview/decoy builds; absent on a genuine, configured booth. */
+  watermark?: string;
 }
 
 /** What a guest chose for one window of the frame. */
