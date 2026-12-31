@@ -23,7 +23,7 @@ export const TARGETS = {
   online: { ms: 10_000, why: 'About the time it takes to open a phone, scan the code and wait for the page.' },
   // Staff at the booth
   pin: { ms: 400, why: 'The PIN is compared on the booth. Staff open the menu with guests in line.' },
-  check: { ms: 3_000, why: 'Staff stand at a booth that has a problem. Every check runs at the same time.' },
+  check: { ms: 3_000, why: 'Staff stand at a booth that has a problem. Everything is checked at once, and a camera that hangs keeps no other answer waiting.' },
   fix: { ms: 20_000, why: 'Starting the camera and printer service again takes most of it, and beats any phone call.' },
   // The dashboard
   page: { ms: 2_500, why: 'Opening the dashboard on venue Wi-Fi, with the numbers in it.' },

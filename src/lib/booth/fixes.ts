@@ -39,15 +39,17 @@ function canonSeen(now: boolean): boolean {
   }
 }
 
-/** Looks at the camera and printer. `tryCameras` switches them on for a moment, so not while nobody asked for it. */
-async function lookAtHardware({ config }: BoothNow, tryCameras: boolean): Promise<Hardware> {
-  const { daemonUrl, printEnabled: printing, preferDslr: wantsCanon } = config;
-  // One that hangs would keep the other two questions waiting as well.
-  const service = await serviceAnswers(daemonUrl);
-  const [canon, printer] = await Promise.all([
-    service && wantsCanon ? canonState(daemonUrl, tryCameras) : ('none' as const),
-    service && printing ? fetchPrinterStatus(daemonUrl, config.printerName, 8_000).then((p) => p.state) : ('missing' as const),
-  ]);
+type Camera = Pick<Hardware, 'canon' | 'hadCanon' | 'webcam'>;
+const NOT_LOOKED: Camera = { canon: 'none', hadCanon: false, webcam: null };
+
+/** Looks at the camera. `tryIt` switches it on for a moment, so not while nobody asked for it. */
+async function lookAtCamera({ daemonUrl, preferDslr }: BoothConfig, service: boolean, tryIt: boolean): Promise<Camera> {
+  const canon = service && preferDslr ? await canonState(daemonUrl, tryIt) : 'none';
+  return { canon, hadCanon: canonSeen(canon === 'ready'), webcam: tryIt && canon !== 'ready' ? await webcamState() : null };
+}
+
+/** Looks at the printer and at the service that runs it. */
+async function lookAtPrinter({ daemonUrl, printerName, printEnabled: printing, preferDslr: wantsCanon }: BoothConfig, service: boolean): Promise<Omit<Hardware, keyof Camera>> {
   const bridge = electron();
   return {
     desktop: bridge !== undefined,
@@ -55,11 +57,8 @@ async function lookAtHardware({ config }: BoothNow, tryCameras: boolean): Promis
     blocked: !service && ((await bridge?.isHardwareServiceBlocked?.()) ?? false),
     service,
     printing,
-    printer,
+    printer: service && printing ? (await fetchPrinterStatus(daemonUrl, printerName, 8_000)).state : 'missing',
     wantsCanon,
-    canon,
-    hadCanon: canonSeen(canon === 'ready'),
-    webcam: tryCameras && canon !== 'ready' ? await webcamState() : null,
   };
 }
 
@@ -80,13 +79,22 @@ async function freeMb(): Promise<number | null> {
   return usage === undefined || quota === undefined ? null : Math.round((quota - usage) / 1_000_000);
 }
 
-/** Checks everything at the same time. Never throws. */
-export async function look(booth: BoothNow): Promise<Check[]> {
+/** A camera that wakes up faster than this holds nobody up. */
+const CAMERA_WAKES_MS = 500;
+
+/**
+ * Checks everything at the same time. Never throws. A camera can take seconds to wake up, and more when it hangs:
+ * `early` then gets everything else first.
+ */
+export async function look(booth: BoothNow, early?: (checks: Check[]) => void): Promise<Check[]> {
   const { pairing, config, uploads } = booth;
   const { boothId } = pairing;
   const demo = storeOf('firestore').kind === 'local';
-  const [hardware, website, fields, waiting, sales, free] = await Promise.all([
-    lookAtHardware(booth, true),
+  // One that hangs would keep the questions about camera and printer waiting as well.
+  const service = serviceAnswers(config.daemonUrl);
+  const camera = service.then((answers) => lookAtCamera(config, answers, true));
+  const [printer, website, fields, waiting, sales, free] = await Promise.all([
+    service.then((answers) => lookAtPrinter(config, answers)),
     checkClock(4_000),
     demo ? null : cloudFields(pairing),
     waitingIds(),
@@ -94,8 +102,8 @@ export async function look(booth: BoothNow): Promise<Check[]> {
     freeMb(),
   ]);
   const owed = failedPrints();
-  const now: Snapshot = {
-    ...hardware,
+  const now: Omit<Snapshot, keyof Camera> = {
+    ...printer,
     network: navigator.onLine,
     website,
     cloud: demo ? null : fields !== null,
@@ -113,7 +121,10 @@ export async function look(booth: BoothNow): Promise<Check[]> {
     slow: slowSpots(),
     updateReady: booth.updateReady,
   };
-  return diagnose(now);
+  const timer = setTimeout(() => early?.(diagnose({ ...now, ...NOT_LOOKED })), CAMERA_WAKES_MS);
+  const seen = await camera;
+  clearTimeout(timer);
+  return diagnose({ ...now, ...seen });
 }
 
 /** Waits until nothing is left to send, or until it takes too long. */
@@ -191,7 +202,11 @@ export async function newPaper({ pairing, config }: BoothNow): Promise<void> {
 }
 
 /** What the camera and printer say, without switching anything on. */
-export const hardwareChecks = async (booth: BoothNow): Promise<Check[]> => checkHardware(await lookAtHardware(booth, false));
+export async function hardwareChecks({ config }: BoothNow): Promise<Check[]> {
+  const service = await serviceAnswers(config.daemonUrl);
+  const [camera, printer] = await Promise.all([lookAtCamera(config, service, false), lookAtPrinter(config, service)]);
+  return checkHardware({ ...printer, ...camera });
+}
 
 /** Runs a fix while nobody looks after the booth. Waiting prints are never dropped here: that takes someone who can print them again. */
 export async function runQuietly(fix: AutoFix, booth: BoothNow): Promise<void> {

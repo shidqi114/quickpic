@@ -14,6 +14,7 @@ const COPY = {
     title: 'Troubleshoot',
     back: 'Back',
     checking: 'Checking…',
+    camera: 'Checking the camera…',
     fixing: 'Fixing. This can take half a minute.',
     fine: 'Everything works.',
     problems: (n: number) => (n === 1 ? '1 problem' : `${n} problems`),
@@ -25,6 +26,7 @@ const COPY = {
     title: 'Perbaikan',
     back: 'Kembali',
     checking: 'Memeriksa…',
+    camera: 'Memeriksa kamera…',
     fixing: 'Memperbaiki. Bisa sampai setengah menit.',
     fine: 'Semuanya berfungsi.',
     problems: (n: number) => `${n} masalah`,
@@ -38,7 +40,8 @@ const COPY = {
 export function StaffTroubleshoot({ booth, onSessions, onBack }: { booth: BoothNow; onSessions: () => void; onBack: () => void }) {
   const lang = booth.config.language;
   const copy = COPY[lang];
-  const [doing, setDoing] = useState<'check' | 'fix' | null>('check');
+  /** 'camera': only the camera has not answered yet. */
+  const [doing, setDoing] = useState<'check' | 'camera' | 'fix' | null>('check');
   const [result, setResult] = useState<Report | null>(null);
   /** Things change while a fix runs, so each step looks at the booth of that moment. */
   const latest = useRef(booth);
@@ -50,7 +53,11 @@ export function StaffTroubleshoot({ booth, onSessions, onBack }: { booth: BoothN
     setResult(next);
     setDoing(null);
   };
-  const checkOver = async () => show({ checks: await look(latest.current), fixed: [], tried: [] });
+  const early = (checks: Check[]) => {
+    setResult({ checks, fixed: [], tried: [] });
+    setDoing('camera');
+  };
+  const checkOver = async () => show({ checks: await look(latest.current, early), fixed: [], tried: [] });
   const firstLook = useEffectEvent(checkOver);
   useEffect(() => void firstLook(), []);
 
@@ -91,7 +98,7 @@ export function StaffTroubleshoot({ booth, onSessions, onBack }: { booth: BoothN
         title={copy.title}
         tools={
           <p role="status" className="text-[1.75rem] text-stage-muted">
-            {doing === 'fix' ? copy.fixing : doing ? copy.checking : problems.length ? copy.problems(problems.length) : copy.fine}
+            {doing ? { check: copy.checking, camera: copy.camera, fix: copy.fixing }[doing] : problems.length ? copy.problems(problems.length) : copy.fine}
           </p>
         }
         back={<PushButton onClick={onBack}>{copy.back}</PushButton>}
