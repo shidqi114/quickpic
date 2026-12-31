@@ -5,8 +5,11 @@ import { useSearchParams } from 'next/navigation';
 import confetti from 'canvas-confetti';
 import { guestButton, guestDate, GuestHeader, GuestPage, useGuestLanguage } from '@/components/ui/guest';
 import { GuestPhotos } from '@/components/ui/GuestPhotos';
+import { toPickup, type Pickup } from '@/lib/booth/pickup';
 import { emptied, hasPhotos } from '@/lib/booth/sessionAssets';
 import { getSharing } from '@/lib/booth/sharingRepo';
+import type { Raw } from '@/lib/clean';
+import { storeOf } from '@/lib/cloud';
 import { saveBlob } from '@/lib/download';
 import { guestSlides, isExpired, linkedStrip, type Slide } from '@/lib/guestGallery';
 import type { AnySession, ShownSession } from '@/lib/sessionRecord';
@@ -95,6 +98,16 @@ export function GuestGallery({ id, cloud }: { id: string; cloud: string }) {
     getSharing(ownerId).then((found) => { if (live) setLook(found); }).catch(() => {});
     return () => { live = false; };
   }, [ownerId]);
+  // It comes by itself when the printer fails while the guest is looking, and goes once it is collected.
+  const [pickup, setPickup] = useState<Pickup | null>(null);
+  useEffect(
+    () =>
+      storeOf('firestore').watch<Raw>(`pickups/${id}`, (raw) => {
+        const found = raw && toPickup({ ...raw, id });
+        setPickup(found?.open && found.until > Date.now() ? found : null);
+      }),
+    [id]
+  );
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -239,6 +252,7 @@ export function GuestGallery({ id, cloud }: { id: string; cloud: string }) {
       keptUntil={session.expiresAt}
       slides={slides}
       more={!!kept?.uploading}
+      pickup={pickup}
       saving={saving}
       copied={copied}
       onSave={(which) => void saveSlides(which)}

@@ -290,6 +290,24 @@ service cloud.firestore {
         && change.changedKeys().hasOnly(['deletedAt']);
     }
 
+    // A print that failed. The guest collects it with a code, on any of the Owner's booths that works.
+    match /pickups/{sessionId} {
+      // A booth speaks for itself: it owes the print, or it has printed it.
+      function goodPickup() {
+        return device(sent().ownerId) && sent().boothId == deviceRec().boothId
+          && sent().keys().hasOnly(['ownerId', 'boothId', 'code', 'prints', 'anywhere', 'open', 'at', 'until'])
+          && sent().code.matches('[0-9]{8}') && sent().prints is int && sent().prints > 0 && sent().prints <= 100
+          && sent().anywhere is bool && sent().open is bool && sent().at is number && sent().until is number;
+      }
+      // The session's random id is its name, so only the guest's link leads here. Codes can't be tried out.
+      allow get: if true;
+      allow list: if device(resource.data.ownerId) || member(resource.data.ownerId);
+      allow create: if goodPickup();
+      // It is printed once. Only the booth that took it can give it back, when its own printer fails too.
+      allow update: if sameOwner() && goodPickup() && (resource.data.open || resource.data.boothId == sent().boothId);
+      allow delete: if device(resource.data.ownerId) && resource.data.until < request.time.toMillis();
+    }
+
     match /transactions/{txId} {
       allow create: if device(sent().ownerId)
         && text(sent().boothId, 100) && text(sent().method, 20) && sent().at is number && sent().get('customer', {}) is map

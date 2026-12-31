@@ -9,6 +9,7 @@ import { fetchFrames } from './frameRepo';
 import type { BoothHealth } from './health';
 import { createOutbox } from './outbox';
 import { isCodeExpired, isPairingCode, toBooth, type BoothDoc, type LocalPairing, type PairingCodeDoc } from './pairing';
+import type { Pickup } from './pickup';
 import { toFields, type FieldMap } from './settings';
 import { newTransactionId, type Transaction } from './transaction';
 import { voucherDocId } from './vouchers';
@@ -148,8 +149,11 @@ export async function saveNotedSale() {
 export const countVoucherUse = ({ ownerId, boothId }: LocalPairing, code: string) =>
   unsent().add(`voucherUses/${crypto.randomUUID()}`, { ownerId, boothId, voucher: voucherDocId(ownerId, code) });
 
+/** Booth: tells the Owner's other booths of a print that it owes, or no longer owes. */
+export const savePickup = ({ id, ...pickup }: Pickup) => unsent().add(`pickups/${id}`, pickup);
+
 /** Booth: sends what is still waiting on this computer. */
 export const flushUnsent = (pairing: LocalPairing) => unsent().flush(pairing);
 
-/** Booth: how many sales, Bypasses and voucher uses are only on this computer. */
+/** Booth: how many sales, Bypasses, voucher uses and pickups are only on this computer. */
 export const unsentCount = ({ ownerId }: LocalPairing) => unsent().size(ownerId);

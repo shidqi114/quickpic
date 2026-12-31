@@ -11,6 +11,7 @@ import { printPicture } from '@/lib/hardware/daemon-client';
 import { makeBypassEntry } from '@/lib/booth/bypass';
 import { rupiah } from '@/lib/booth/pricing';
 import { MAX_EXTRA_PRINTS } from '@/lib/booth/purchase';
+import { printOwed, tellPickups } from '@/lib/booth/pickupRepo';
 import { logBypass, logTransaction, type LocalPairing } from '@/lib/booth/repo';
 import { addSheets, failedPrints, latePrices, printFailureText, recordJob, recordLatePrice, recordPrint } from '@/lib/booth/sessionNotes';
 import type { BoothConfig } from '@/lib/booth/settings';
@@ -60,6 +61,12 @@ export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: S
   /** What the guest paid for this session, at its start or later. */
   const paidFor = (s: SavedSession) => late[s.id] ?? (s.payment.method === 'cash_bypass' ? 0 : s.payment.amount);
 
+  const done = (msg: string) => {
+    setFailed(failedPrints());
+    setMsg(msg);
+    setStep(null);
+  };
+
   const print = async (s: SavedSession, copies: number) => {
     setStep('printing');
     const res = await printPicture({ daemonUrl: config.daemonUrl, printer: config.printerName, image: s.compositeUrl, copies });
@@ -69,15 +76,21 @@ export function StaffSessions({ pairing, config, staff, reloadStaff, onBack }: S
       recordJob(res.jobId, s.id, copies);
       addSheets(pairing.boothId, res.sheets);
     }
-    setFailed(failedPrints());
-    setMsg(res.ok ? 'Printing' : printFailureText(res.reason));
-    setStep(null);
+    tellPickups(pairing, config);
+    done(res.ok ? 'Printing' : printFailureText(res.reason));
+  };
+
+  /** The guest may have collected it on another photobooth by now. */
+  const printFailed = async (s: SavedSession, prints: number) => {
+    setStep('printing');
+    const res = await printOwed(pairing, config, { id: s.id, prints, strip: s.compositeUrl });
+    done(res.ok ? 'Printing' : res.reason === 'used' ? 'Already collected on another photobooth' : res.reason === 'offline' ? 'Offline' : printFailureText(res.reason));
   };
 
   const reprint = (s: SavedSession) => {
     setMsg('');
     // A failed print owes the guest everything they bought, extra prints included.
-    if (s.id in failed) return void print(s, failed[s.id] || s.prints || config.printCopies);
+    if (s.id in failed) return void printFailed(s, failed[s.id] || s.prints || config.printCopies);
     setPrints(config.printCopies);
     setStep('reprint');
   };

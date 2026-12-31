@@ -11,9 +11,9 @@ import type { WelcomeLanguage } from '@/types/photobooth';
 
 const IDLE_AD_MS = 45_000;
 
-const COPY: Record<WelcomeLanguage, { start: string; free: string; from: string; other: string }> = {
-  en: { start: 'Start', free: 'Free', from: 'From', other: 'Bahasa Indonesia' },
-  id: { start: 'Mulai', free: 'Gratis', from: 'Mulai dari', other: 'English' },
+const COPY: Record<WelcomeLanguage, { start: string; free: string; from: string; collect: string; other: string }> = {
+  en: { start: 'Start', free: 'Free', from: 'From', collect: 'Collect a print', other: 'Bahasa Indonesia' },
+  id: { start: 'Mulai', free: 'Gratis', from: 'Mulai dari', collect: 'Ambil cetakan', other: 'English' },
 };
 
 export interface StartScreenProps {
@@ -41,6 +41,8 @@ export interface StartScreenProps {
   idleAdUrl?: string;
   /** Top-left corner slot (staff access) */
   corner?: React.ReactNode;
+  /** Given while a failed print waits that a guest can collect here. */
+  onCollect?: () => void;
 }
 
 /** What an Owner chose for the start screen. */
@@ -115,18 +117,20 @@ function PriceTag({ price, language, className }: StartScreenProps & { className
   );
 }
 
-function LanguageButton({ language, onLanguageChange, className }: StartScreenProps & { className: string }) {
+/** Beside the start: another language, and a print that failed earlier. */
+function MoreButtons({ language, onLanguageChange, onCollect, className = '' }: StartScreenProps & { className?: string }) {
+  const button = `h-12 px-5 rounded-full border-[0.12rem] border-current text-[1.25rem] font-semibold cursor-pointer ${className}`;
   return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onLanguageChange(language === 'en' ? 'id' : 'en');
-      }}
-      className={`absolute z-20 h-12 px-5 rounded-full border-[0.12rem] border-current text-[1.25rem] font-semibold cursor-pointer ${className}`}
-    >
-      {COPY[language].other}
-    </button>
+    <div className="absolute z-20 bottom-8 right-8 flex gap-4" onClick={(e) => e.stopPropagation()}>
+      {onCollect && (
+        <button type="button" onClick={onCollect} className={button}>
+          {COPY[language].collect}
+        </button>
+      )}
+      <button type="button" onClick={() => onLanguageChange(language === 'en' ? 'id' : 'en')} className={button}>
+        {COPY[language].other}
+      </button>
+    </div>
   );
 }
 
@@ -244,7 +248,7 @@ function StripStart(p: StartScreenProps) {
           <PriceTag {...p} className="bg-stage-ink text-stage" />
         </div>
       </div>
-      <LanguageButton {...p} className="bottom-8 right-8" />
+      <MoreButtons {...p} />
     </div>
   );
 }
@@ -289,7 +293,7 @@ function PictureStart({ style, ...p }: StartScreenProps & { style: WelcomeStyle 
           </div>
         </div>
       </div>
-      <LanguageButton {...p} className="bottom-8 right-8 bg-black/30" />
+      <MoreButtons {...p} className="bg-black/30" />
     </div>
   );
 }

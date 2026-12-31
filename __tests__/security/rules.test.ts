@@ -271,6 +271,68 @@ describe("deleting a guest's photos", () => {
   });
 });
 
+describe('failed prints that guests collect', () => {
+  const HOUR = 3_600_000;
+  const owed = (change = {}) => ({ ownerId: 'ownerA', boothId: 'boothA', code: '12345678', prints: 2, anywhere: true, open: true, at: 5, until: Date.now() + HOUR, ...change });
+  const at = (db: ReturnType<typeof nobody>) => doc(db, 'pickups/s1');
+  const stored = (change = {}) => env.withSecurityRulesDisabled(async (ctx) => setDoc(at(ctx.firestore()), owed(change)));
+  /** A second photobox of ownerA. */
+  const second = async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'booths/boothA2'), { ownerId: 'ownerA', outletId: 'o', name: 'A2', createdAt: 1, deviceUid: 'devA2' });
+      await setDoc(doc(ctx.firestore(), 'devices/devA2'), { boothId: 'boothA2', ownerId: 'ownerA', outletId: 'o', pairCode: '3', pairedAt: 1 });
+    });
+    return device('devA2');
+  };
+
+  it('come from a booth that speaks for itself', async () => {
+    for (const bad of [{ boothId: 'boothB' }, { ownerId: 'ownerB' }, { code: '1234' }, { prints: 0 }, { prints: 101 }, { open: 'yes' }, { until: 'x' }, { note: 'x' }]) {
+      await no(setDoc(at(device('devA')), owed(bad)));
+    }
+    for (const db of [nobody(), owner(), device('devB')]) await no(setDoc(at(db), owed()));
+    await ok(setDoc(at(device('devA')), owed()));
+  });
+
+  it('are printed once: the second booth to ask is refused', async () => {
+    await stored();
+    const other = await second();
+    await ok(updateDoc(at(other), { open: false, boothId: 'boothA2', at: 6 }));
+    await no(updateDoc(at(device('devA')), { open: false, boothId: 'boothA', at: 7 }));
+    await no(setDoc(at(device('devA')), owed()));
+  });
+
+  it('can be given back, by the booth that took them only', async () => {
+    await stored({ open: false, boothId: 'boothA2' });
+    const other = await second();
+    await no(updateDoc(at(device('devA')), { open: true, boothId: 'boothA' }));
+    await no(updateDoc(at(other), { open: true, ownerId: 'ownerB' }));
+    await ok(updateDoc(at(other), { open: true }));
+  });
+
+  it("are not for another Owner's booths", async () => {
+    await stored();
+    await no(updateDoc(at(device('devB')), { open: false, boothId: 'boothB' }));
+    await no(ownedBy(device('devB'), 'pickups'));
+    await ok(ownedBy(device('devA'), 'pickups'));
+    await ok(getDocs(query(collection(device('devA'), 'pickups'), where('ownerId', '==', 'ownerA'), where('code', '==', '12345678'))));
+  });
+
+  it("are shown on the guest's page, but codes can't be tried out from there", async () => {
+    await stored();
+    await ok(getDoc(at(nobody())));
+    await ok(getDoc(doc(nobody(), 'pickups/none')));
+    await no(getDocs(query(collection(nobody(), 'pickups'), where('ownerId', '==', 'ownerA'), where('code', '==', '12345678'))));
+  });
+
+  it('are deleted once they are too old', async () => {
+    await stored();
+    await no(deleteDoc(at(device('devA'))));
+    await stored({ until: Date.now() - HOUR });
+    for (const db of [nobody(), device('devB')]) await no(deleteDoc(at(db)));
+    await ok(deleteDoc(at(device('devA'))));
+  });
+});
+
 describe('invites (H3, M6)', () => {
   const as = (email: string, email_verified = true, uid = 'n1') => env.authenticatedContext(uid, { email, email_verified }).firestore();
   const profile = (email: string, uid = 'n1') => ({ uid, email, displayName: 'n', createdAt: 1 });

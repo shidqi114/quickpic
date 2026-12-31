@@ -55,8 +55,11 @@ import { canonOnScreen, canonPhoto, liveFrame } from '@/lib/booth/capture';
 import { firstStep, shotsAllowed, stepAfter, stepBefore } from '@/lib/booth/flow';
 import { makeTransaction, type Customer, type TxInput } from '@/lib/booth/transaction';
 import { countVoucherUse, flushUnsent, logBypass, logTransaction, noteSale, saveNotedSale } from '@/lib/booth/repo';
+import { makePickup, type Pickup } from '@/lib/booth/pickup';
+import { tellPickups, usePickups } from '@/lib/booth/pickupRepo';
 import { repeat } from '@/lib/booth/repeat';
 import { readStaff, useOwnerStaff } from '@/lib/booth/staffRepo';
+import { CollectPrint } from '@/components/ux/CollectPrint';
 import { CustomerForm } from '@/components/ux/CustomerForm';
 import { secondsLeft } from '@/lib/booth/sessionClock';
 import { labelThenNow, POSE_SECONDS, showsBoth, THEN_NOW } from '@/lib/booth/thenNow';
@@ -76,6 +79,7 @@ type KioskStep =
   | 'WELCOME'
   | 'CUSTOMER_FORM'
   | 'PACKAGE_PAYMENT'
+  | 'COLLECT_PRINT'
   | 'OLD_PHOTO'
   | 'CAMERA_SESSION'
   | 'FRAME_PICK'
@@ -143,6 +147,11 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   const ownerVouchers = useOwnerVouchers(pairing, idle);
   const ownerStaff = useOwnerStaff(pairing, idle);
   const ownerSharing = useOwnerSharing(pairing, idle);
+  const pickups = usePickups(pairing, boothConfig);
+  // Also after a power cut, and after staff have emptied the printer's queue or printed one again.
+  useEffect(() => {
+    if (idle && staff === null) tellPickups(pairing, boothConfig);
+  }, [idle, staff, pairing, boothConfig]);
   const reloadStaff = () => readStaff(pairing);
   const operatorSettings = useMemo(
     () => ({
@@ -222,6 +231,8 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   /** The strip is being drawn. */
   const [processing, setProcessing] = useState(false);
   const [currentSession, setCurrentSession] = useState<SavedSession | null>(null);
+  /** For a print that didn't come out. */
+  const [pickup, setPickup] = useState<Pickup | null>(null);
   const uploads = useUploads(pairing, boothConfig.retentionDays);
   const startWait = useSpeed(capturedPhotos, currentSession !== null);
   /** What Troubleshoot looks at. */
@@ -616,6 +627,8 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
       addSheets(boothId, printed.sheets);
     } else {
       console.warn('Print failed:', printed.reason);
+      tellPickups(pairing, boothConfig);
+      if (session.compositeUrl) setPickup(makePickup(pairing, boothConfig, { id: session.id, prints: copies, open: true }, timeNow()));
     }
     setCurrentSession((now) => (now?.id === session.id ? { ...now, printStatus: printed.ok ? 'printed' : 'failed' } : now));
   };
@@ -673,6 +686,7 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
       };
 
       setPurchase({ ...purchase, recorded: true });
+      setPickup(null);
       setCurrentSession(session);
       if (prints) void printStrip(session, prints);
       void uploads.add(session);
@@ -760,8 +774,11 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
             onLanguageChange={setGuestLanguage}
             onStart={handleStartFromWelcome}
             corner={<StaffCorner onOpen={() => setStaff('pin')} />}
+            onCollect={pickups.waiting && boothConfig.printEnabled ? () => setCurrentStep('COLLECT_PRINT') : undefined}
           />
         )}
+
+        {currentStep === 'COLLECT_PRINT' && <CollectPrint language={guestLanguage} pairing={pairing} config={boothConfig} onBack={handleResetKiosk} />}
 
         {currentStep === 'CUSTOMER_FORM' && (
           <CustomerForm
@@ -920,6 +937,7 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
             guestUrl={guestLink(currentSession.id)}
             stuck={uploads.newest.stuck && !uploads.newest.strip}
             language={guestLanguage}
+            pickup={pickups.on && pickup?.id === currentSession.id ? pickup : null}
             more={moreSessions}
             onReset={() => {
               handleResetKiosk();

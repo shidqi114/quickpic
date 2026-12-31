@@ -56,6 +56,7 @@ export function ownerStore(kind: DocStore['kind'] = 'firestore'): DocStore {
     list: <T>(col: string, where?: Where[]) => run(READ_MS, () => s.list<T>(col, where)),
     set: (path, data, opts) => run(SAVE_MS, () => s.set(path, data, opts)),
     add: (path, field, n) => run(SAVE_MS, () => s.add(path, field, n)),
+    change: (path, next) => run(SAVE_MS, () => s.change(path, next)),
     // The rules refuse a missing record like one that isn't yours to delete. Only a record that can still be read was really refused.
     remove: (path) =>
       run(SAVE_MS, () => s.remove(path)).catch(async (err) => {

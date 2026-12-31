@@ -6,6 +6,7 @@ const FAILED = 'quickpic_failed_prints';
 const PRICES = 'quickpic_late_prices';
 const PAPER = 'quickpic_sheets_used';
 const JOBS = 'quickpic_print_jobs';
+const PICKUPS = 'quickpic_pickups';
 const KEEP = 100;
 /** Far more than a printer's queue ever holds. */
 const KEEP_JOBS = 30;
@@ -48,6 +49,11 @@ export const failedPrints = (s: Store | null = store()) => read(FAILED, s);
 
 /** Call after every print of a session: remembers a failure, and forgets it once a print goes through. */
 export const recordPrint = (sessionId: string, ok: boolean, prints: number, s: Store | null = store()) => write(FAILED, sessionId, ok ? null : prints, s);
+
+/** Failed prints that the cloud knows of, with how many, so that guests can collect them. 0 while this booth prints one. */
+export const toldPickups = (s: Store | null = store()) => read(PICKUPS, s);
+
+export const recordPickup = (sessionId: string, prints: number | null, s: Store | null = store()) => write(PICKUPS, sessionId, prints, s);
 
 /** Remembers whose print a job of the printer is: a queue that has to be emptied must not lose it silently. */
 export function recordJob(jobId: string, sessionId: string, prints: number, s: Store | null = store()) {

@@ -16,6 +16,7 @@ import {
   increment,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where as fsWhere,
@@ -74,6 +75,21 @@ export function createFirestoreStore(db: Firestore, ready: Promise<unknown> = Pr
     async add(path, field, n) {
       await ready;
       await updateDoc(doc(db, path), { [field]: increment(n) });
+    },
+    async change(path, next) {
+      await ready;
+      const run = () =>
+        runTransaction(db, async (tx) => {
+          const ref = doc(db, path);
+          const now = await tx.get(ref);
+          const change = next(now.exists() ? now.data() : null);
+          if (change) tx.set(ref, change, { merge: true });
+        });
+      // When somebody else was first, the rules refuse this before the library sees that it has to look again.
+      await run().catch((err) => {
+        if ((err as { code?: string }).code !== 'permission-denied') throw err;
+        return run();
+      });
     },
     async remove(path) {
       await ready;

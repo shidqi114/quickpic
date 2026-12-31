@@ -40,7 +40,14 @@ One 4x6 piece of printer paper. It holds two strips or one 4x6 photo, so an odd 
 _Avoid_: page, cut
 
 **Failed print**:
-A session whose strips never reached the printer. Staff print it again without charge.
+A session whose strips never came out of the printer. Staff print it again without charge, or the guest collects it: see **Pickup**.
+
+**Pickup**:
+A **Failed print** that waits for its guest. The guest types its eight-digit **Pickup code** on any of the owner's paid booths and gets the strips there, once. It lasts 30 days, or as long as the photos are kept if that is shorter. At a private event it works for a day, on the event's own booth only.
+_Avoid_: voucher, claim, refund
+
+**Pickup code**:
+The eight digits of a **Pickup**, shown on the booth and on the guest's photo page. They follow from the session, so a booth without internet can show them too.
 
 **Reprint**:
 Extra prints of a session that already printed. Paid by QRIS or in **Cash**, or done by **Bypass**.
@@ -72,6 +79,7 @@ _Avoid_: fake app, honeypot
 - **Cash** is taken by one **User** and recorded on that session's transaction, or on one of its own when typed after the session
 - A **Sheet** holds two **Strips**
 - Printing a **Failed print** again is not a **Reprint**: it is free and not a **Bypass**
+- A **Pickup** belongs to the booth that owes it. Collecting it moves it to the booth that printed it
 
 ## Flagged ambiguities
 

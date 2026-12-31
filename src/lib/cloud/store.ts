@@ -14,6 +14,11 @@ export interface DocStore {
   set(path: string, data: DocData, opts?: { merge?: boolean }): Promise<void>;
   /** Adds to a number of an existing document. The cloud does the sum, so two booths never overwrite each other. */
   add(path: string, field: string, n: number): Promise<void>;
+  /**
+   * Reads a document and merges what `next` makes of it, in one go: when two booths do this at once, the second
+   * sees what the first has left. Null changes nothing. `next` can run more than once. Fails without a connection.
+   */
+  change(path: string, next: (now: DocData | null) => DocData | null): Promise<void>;
   remove(path: string): Promise<void>;
   list<T = DocData>(collection: string, where?: Where[]): Promise<Array<T & { id: string }>>;
   /** `onDenied` fires when the cloud refuses the read, e.g. the booth is no longer bound to this device. */
@@ -126,6 +131,13 @@ export function createLocalStore(kv: KeyValue = browserKeyValue() ?? memoryKeyVa
       const data = read(path);
       if (!data) return;
       kv.setItem(PREFIX + path, JSON.stringify({ ...data, [field]: (Number(data[field]) || 0) + n }));
+      emit(path);
+    },
+    async change(path, next) {
+      const now = read(path);
+      const change = next(now);
+      if (!change) return;
+      kv.setItem(PREFIX + path, JSON.stringify(deepMerge(now ?? {}, change)));
       emit(path);
     },
     async remove(path) {

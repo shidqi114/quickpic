@@ -2,15 +2,16 @@
 
 import { useRef, useState } from 'react';
 import { Download, Share2 } from 'lucide-react';
+import { spacedCode, type Pickup } from '@/lib/booth/pickup';
 import { slideAt, type Slide } from '@/lib/guestGallery';
 import { profileUrl } from '@/lib/sharing';
 import { pathOf } from '@/lib/site/pages';
 import type { WelcomeLanguage } from '@/types/photobooth';
 import { guestButton, guestDate, GuestHeader, GuestPage, type Look } from './guest';
 
-const COPY: Record<WelcomeLanguage, { save: string; saveAll: string; saving: string; share: string; copied: string; more: string; keptUntil: (day: string) => string; privacy: string; review: string }> = {
-  en: { save: 'Save', saveAll: 'Save all', saving: 'Saving…', share: 'Share', copied: 'Link copied', more: 'More photos are on their way.', keptUntil: (d) => `Kept until ${d}.`, privacy: 'Privacy', review: 'Review us on Google Maps' },
-  id: { save: 'Simpan', saveAll: 'Simpan semua', saving: 'Menyimpan…', share: 'Bagikan', copied: 'Tautan disalin', more: 'Foto lainnya segera menyusul.', keptUntil: (d) => `Disimpan sampai ${d}.`, privacy: 'Privasi', review: 'Beri ulasan di Google Maps' },
+const COPY: Record<WelcomeLanguage, { save: string; saveAll: string; saving: string; share: string; copied: string; more: string; pickup: string; anywhere: (day: string) => string; here: (day: string) => string; keptUntil: (day: string) => string; privacy: string; review: string }> = {
+  en: { save: 'Save', saveAll: 'Save all', saving: 'Saving…', share: 'Share', copied: 'Link copied', more: 'More photos are on their way.', pickup: 'Your print is waiting', anywhere: (d) => `Tap “Collect a print” on any of our photobooths and type this code. Free, until ${d}.`, here: (d) => `Once the printer works again, tap “Collect a print” on the same photobooth and type this code. Until ${d}.`, keptUntil: (d) => `Kept until ${d}.`, privacy: 'Privacy', review: 'Review us on Google Maps' },
+  id: { save: 'Simpan', saveAll: 'Simpan semua', saving: 'Menyimpan…', share: 'Bagikan', copied: 'Tautan disalin', more: 'Foto lainnya segera menyusul.', pickup: 'Cetakan Anda menunggu', anywhere: (d) => `Ketuk “Ambil cetakan” di salah satu photobooth kami, lalu ketik kode ini. Gratis, sampai ${d}.`, here: (d) => `Setelah printer berfungsi lagi, ketuk “Ambil cetakan” di photobooth yang sama, lalu ketik kode ini. Sampai ${d}.`, keptUntil: (d) => `Disimpan sampai ${d}.`, privacy: 'Privasi', review: 'Beri ulasan di Google Maps' },
 };
 
 interface GuestPhotosProps {
@@ -23,6 +24,8 @@ interface GuestPhotosProps {
   slides: Slide[];
   /** The booth is still sending the rest. */
   more?: boolean;
+  /** A print that failed, and that the guest can still collect. */
+  pickup?: Pick<Pickup, 'code' | 'anywhere' | 'until'> | null;
   saving?: boolean;
   copied?: boolean;
   /** Saves the slides at these places. */
@@ -31,7 +34,7 @@ interface GuestPhotosProps {
 }
 
 /** A guest's strip and photos, one at a time. The dashboard shows it too, as the preview of an Owner's look. */
-export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, slides, more, saving, copied, onSave, onShare }: GuestPhotosProps) {
+export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, slides, more, pickup, saving, copied, onSave, onShare }: GuestPhotosProps) {
   const copy = COPY[language];
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -87,6 +90,14 @@ export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, sli
             </button>
           ))}
         </div>
+      )}
+
+      {pickup && (
+        <section role="status" className="mx-5 px-5 py-4 rounded-2xl bg-white text-[#111] grid gap-1">
+          <h2 className="text-[17px] font-semibold">{copy.pickup}</h2>
+          <p className="poster text-[40px] tabular-nums select-text">{spacedCode(pickup.code)}</p>
+          <p className="text-[15px] leading-normal">{(pickup.anywhere ? copy.anywhere : copy.here)(guestDate(pickup.until, language))}</p>
+        </section>
       )}
 
       <div className="px-5 grid gap-3">

@@ -35,6 +35,17 @@ test('adding counts up a number and never makes a new document', async () => {
   assert.equal(await store.get('vouchers/gone'), null);
 });
 
+test('a change is made of what is there, or not at all', async () => {
+  const store = createLocalStore(memoryKeyValue());
+  await store.set('pickups/p', { open: true, prints: 2 });
+  const take = () => store.change('pickups/p', (now) => (now?.open ? { open: false } : null));
+  await take();
+  assert.deepEqual(await store.get('pickups/p'), { open: false, prints: 2 });
+  await take();
+  await store.change('pickups/gone', (now) => now && { open: false });
+  assert.equal(await store.get('pickups/gone'), null);
+});
+
 test('a watched list reports changes in its own collection until it is stopped', async () => {
   const store = createLocalStore(memoryKeyValue());
   const seen: string[][] = [];
