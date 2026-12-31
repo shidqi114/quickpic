@@ -3,7 +3,7 @@ import { filterCss, filterGrain, FilterDef } from '@/lib/booth/filters';
 import { filterPixels } from '@/lib/booth/filterPixels';
 import { drawGrain } from '@/lib/booth/grain';
 import { BORDER, FOOTER_LINE, footerSize, PRINT_SIZE } from '@/lib/booth/printSize';
-import { EMOJI_SIZE, LABEL_SHAPE, LABEL_SIZE, LABELS } from '@/lib/booth/stickers';
+import { EMOJI_SIZE, LABEL_SHAPE, LABEL_SIZE, labelOf } from '@/lib/booth/stickers';
 
 const FONT = '"Bricolage Grotesque", sans-serif';
 /** The heavy, narrow type of the booth's titles. */
@@ -64,7 +64,7 @@ async function loadImage(src: string): Promise<HTMLImageElement | null> {
 /** Draws a sticker as ui/Sticker.tsx shows it. */
 function drawSticker(ctx: CanvasRenderingContext2D, { content, x, y, scale, rotation }: StickerItem) {
   const { width, height } = ctx.canvas;
-  const label = LABELS[content];
+  const label = labelOf(content);
   const size = width * (label ? LABEL_SIZE : EMOJI_SIZE) * scale;
   ctx.save();
   ctx.translate((x / 100) * width, (y / 100) * height);

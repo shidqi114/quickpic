@@ -77,7 +77,7 @@ const LINES: Record<string, Line> = {
     steps: [
       w('Is the camera on, and the battery charged?', 'Apakah kamera menyala dan baterainya terisi?'),
       usbAgain,
-      w('Is there no Canon here any more? Switch “Prefer DSLR” off in Settings.', 'Memang tidak pakai Canon lagi? Matikan “Prefer DSLR” di Settings.'),
+      w('Is there no Canon here any more? Switch “Use DSLR” off in Settings.', 'Memang tidak pakai Canon lagi? Matikan “Use DSLR” di Settings.'),
     ],
   },
   'camera.denied': {

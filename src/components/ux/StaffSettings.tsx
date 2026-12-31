@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Loader2, Minus, Plus } from 'lucide-react';
 import { PushButton, Screen, Tabs } from '@/components/ui/kiosk';
 import { LiveBackdrop } from '@/components/ui/LiveBackdrop';
-import { MAX_SHOTS, type BoothConfig, type BoothField } from '@/lib/booth/settings';
+import { MAX_ROLL, MAX_SHOTS, type BoothConfig, type BoothField } from '@/lib/booth/settings';
 import { fetchPrinterStatus, printTestSheet, type PrinterState, type PrinterStatus } from '@/lib/hardware/daemon-client';
 import { addSheets, printFailureText } from '@/lib/booth/sessionNotes';
 import { EXPOSURE_KEYS, exposureLabel, NO_EXPOSURE, optionsFor, type CameraExposure } from '@/lib/hardware/exposure';
@@ -139,7 +139,8 @@ export function StaffSettings({ boothId, config, update, onBack, exposure = NO_E
                 <Stepper label="Session timer" value={config.sessionSeconds} min={30} max={900} step={30} unit="s" onChange={(v) => update('sessionSeconds', v)} />
                 <Stepper label="Review" value={config.reviewSeconds} min={0} max={15} unit="s" onChange={(v) => update('reviewSeconds', v)} />
                 <Toggle label="Sounds" value={config.playAudio} onChange={(v) => update('playAudio', v)} />
-                <Toggle label="Smart pick (highlight best shots)" value={config.smartPick} onChange={(v) => update('smartPick', v)} />
+                <Toggle label="Then & now (match an old photo)" value={config.thenNow} onChange={(v) => update('thenNow', v)} />
+                <Toggle label="Smart pick (mark the sharpest photo)" value={config.smartPick} onChange={(v) => update('smartPick', v)} />
               </>
             )}
 
@@ -217,7 +218,7 @@ export function StaffSettings({ boothId, config, update, onBack, exposure = NO_E
                 </div>
                 <Toggle label="Print" value={config.printEnabled} onChange={(v) => update('printEnabled', v)} />
                 <Stepper label="Copies" value={config.printCopies} min={1} max={10} onChange={(v) => update('printCopies', v)} />
-                <Stepper label="Sheets per roll (0 = off)" value={config.rollSize} min={0} max={5000} step={50} onChange={(v) => update('rollSize', v)} />
+                <Stepper label="Sheets per roll (0 = off)" value={config.rollSize} min={0} max={MAX_ROLL} step={50} onChange={(v) => update('rollSize', v)} />
                 <PushButton tone="main" onClick={testPrint} disabled={printing}>
                   {printing && <Loader2 className="w-7 h-7 animate-spin" />}
                   Test print

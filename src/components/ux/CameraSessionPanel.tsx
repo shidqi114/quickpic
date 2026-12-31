@@ -1,7 +1,7 @@
 'use client';
 
 import { useContext, useEffect, useState } from 'react';
-import { Camera, FlipHorizontal2, RotateCcw } from 'lucide-react';
+import { Camera, Eye, EyeOff, FlipHorizontal2, RotateCcw } from 'lucide-react';
 import { CameraViewfinder } from '@/components/CameraViewfinder';
 import { behind, Countdown, OwnLook, PhotoGrid, Print, PushButton, Shout, TILE } from '@/components/ui/kiosk';
 import type { WelcomeLanguage } from '@/types/photobooth';
@@ -18,6 +18,8 @@ const COPY = {
     retake: 'Retake',
     shoot: 'Take a photo',
     mirror: 'Mirror',
+    match: 'Match your old photo',
+    old: 'Your old photo',
     next: 'Next',
   },
   id: {
@@ -31,6 +33,8 @@ const COPY = {
     retake: 'Ulangi',
     shoot: 'Ambil foto',
     mirror: 'Cermin',
+    match: 'Samakan dengan foto lama',
+    old: 'Foto lama Anda',
     next: 'Lanjut',
   },
 } satisfies Record<WelcomeLanguage, unknown>;
@@ -58,6 +62,8 @@ interface CameraSessionPanelProps {
   daemonUrl: string;
   /** One place for every photo of the session; null is still to be taken. */
   photos: (string | null)[];
+  /** Shown over the camera's picture, so the guest can take the same pose. */
+  oldPhoto: string | null;
   /** The guest takes as many as they like, one at a time. */
   unlimited: boolean;
   onToggleAudio: () => void;
@@ -74,6 +80,7 @@ export function CameraSessionPanel(p: CameraSessionPanelProps) {
   const copy = COPY[p.language];
   const own = useContext(OwnLook);
   const [picked, setPicked] = useState<number | null>(null);
+  const [ghost, setGhost] = useState(true);
 
   const next = p.photos.findIndex((photo) => !photo);
   const taken = p.photos.filter(Boolean).length;
@@ -103,7 +110,7 @@ export function CameraSessionPanel(p: CameraSessionPanelProps) {
     >
       <header className={`min-h-12 pr-32 flex flex-col justify-center gap-2 ${done ? '' : 'landscape:col-start-2'}`}>
         <h1 className={`poster ${done ? 'text-[3.25rem]' : 'text-[2.6rem]'}`}>{title}</h1>
-        {done && <p className="text-[1.4rem] text-stage-muted">{copy.hint}</p>}
+        {(done || p.oldPhoto) && <p className="text-[1.4rem] text-stage-muted">{done ? copy.hint : copy.match}</p>}
       </header>
 
       {/* Stays loaded while the photos are checked: starting a camera again takes seconds. */}
@@ -138,6 +145,19 @@ export function CameraSessionPanel(p: CameraSessionPanelProps) {
           <FlipHorizontal2 className={`w-5 h-5 ${p.mirror ? '' : 'text-stage-muted'}`} />
         </button>
 
+        {p.oldPhoto && (
+          <>
+            {/* As large as the camera's picture and of the same shape, so both lie on each other. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {ghost && <img src={p.oldPhoto} alt="" className="absolute inset-0 z-10 w-full h-full object-cover opacity-40 pointer-events-none" />}
+            <button type="button" aria-pressed={ghost} aria-label={copy.old} onClick={() => setGhost(!ghost)} className="absolute z-20 left-6 bottom-6 w-48 aspect-[4/3] cursor-pointer active:scale-95 transition-transform">
+              <Print src={p.oldPhoto}>
+                <span className="absolute right-2 bottom-2 w-11 h-11 rounded-full bg-white text-ink grid place-items-center">{ghost ? <Eye className="w-6 h-6" /> : <EyeOff className="w-6 h-6" />}</span>
+              </Print>
+            </button>
+          </>
+        )}
+
         {/* On top, where the camera is, and clear of faces. */}
         <div className="absolute z-[45] top-6 inset-x-0 grid justify-items-center pointer-events-none text-white">
           {counting && (p.shutterFiring ? <Shout>{copy.smile}</Shout> : <Countdown left={p.countdown!} from={p.countFrom} />)}
@@ -160,7 +180,12 @@ export function CameraSessionPanel(p: CameraSessionPanelProps) {
       </div>
 
       <div className={`min-h-0 ${done ? '' : 'landscape:col-start-2'}`} onClick={() => setPicked(null)}>
-        <PhotoGrid count={places}>
+        <PhotoGrid count={places + (done && p.oldPhoto ? 1 : 0)}>
+          {done && p.oldPhoto && (
+            <div aria-label={copy.old} role="img" className={`${TILE} cursor-default`}>
+              <Print src={p.oldPhoto} index={5} />
+            </div>
+          )}
           {Array.from({ length: places }, (_, i) => {
             const photo = p.photos[i];
             if (!photo) {

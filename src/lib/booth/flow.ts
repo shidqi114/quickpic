@@ -2,7 +2,7 @@
  * Order of guest screens for each flow.
  * Pure module: unit tests import it directly.
  */
-import type { BoothConfig } from './settings.ts';
+import { MAX_UNLIMITED, type BoothConfig } from './settings.ts';
 
 export type FlowStep = 'CAMERA_SESSION' | 'FRAME_PICK' | 'PHOTO_PICK_SLOTS';
 type Flow = BoothConfig['flow'];
@@ -32,5 +32,6 @@ export function stepBefore(flow: Flow, from: FlowStep): FlowStep | 'WELCOME' {
   return i > 0 ? o[i - 1] : 'WELCOME';
 }
 
-/** How many photos the camera takes: the booth's shot count, or up to the cap when unlimited. */
-export const shotsAllowed = (c: Pick<BoothConfig, 'flow' | 'shotCount' | 'unlimitedMax'>) => (c.flow === 'unlimited' ? c.unlimitedMax : c.shotCount);
+/** How many photos the camera takes: the booth's shot count, or up to the cap when unlimited. An old photo needs a place too. */
+export const shotsAllowed = (c: Pick<BoothConfig, 'flow' | 'shotCount' | 'unlimitedMax' | 'thenNow'>) =>
+  c.flow === 'unlimited' ? Math.min(c.unlimitedMax, MAX_UNLIMITED - (c.thenNow ? 1 : 0)) : c.shotCount;

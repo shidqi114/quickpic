@@ -16,8 +16,11 @@ test('photo first shoots, then picks a frame; frame first picks, then shoots', (
 });
 
 test('unlimited flow takes up to the cap', () => {
-  assert.equal(shotsAllowed({ flow: 'unlimited', shotCount: 4, unlimitedMax: 20 }), 20);
-  assert.equal(shotsAllowed({ flow: 'photo_first', shotCount: 4, unlimitedMax: 20 }), 4);
+  assert.equal(shotsAllowed({ flow: 'unlimited', shotCount: 4, unlimitedMax: 20, thenNow: true }), 20);
+  assert.equal(shotsAllowed({ flow: 'photo_first', shotCount: 4, unlimitedMax: 20, thenNow: true }), 4);
+  // An old photo is stored with the others, and a session has 50 places.
+  assert.equal(shotsAllowed({ flow: 'unlimited', shotCount: 4, unlimitedMax: 50, thenNow: true }), 49);
+  assert.equal(shotsAllowed({ flow: 'unlimited', shotCount: 4, unlimitedMax: 50, thenNow: false }), 50);
 });
 
 test('bundle pricing offers 1, 2 and 3 sessions; zero hides an option', () => {

@@ -97,7 +97,7 @@ export async function triggerHardwareDslrCapture(
 /** Whether the camera and printer service on this computer answers. */
 export async function serviceAnswers(daemonUrl: string): Promise<boolean> {
   try {
-    return (await fetch(`${daemonUrl}/`, { signal: AbortSignal.timeout(3_000) })).ok;
+    return (await fetch(`${daemonUrl}/`, { signal: AbortSignal.timeout(2_500) })).ok;
   } catch {
     return false;
   }

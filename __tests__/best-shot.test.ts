@@ -1,59 +1,65 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bestOrder, rankShots, scoreShots, shotFlags, type ShotMetrics } from '../src/lib/booth/bestShot.ts';
+import { blurOf, sharpestFirst } from '../src/lib/booth/bestShot.ts';
 
-test('sharper shots rank first', () => {
-  const m: ShotMetrics[] = [{ sharpness: 10 }, { sharpness: 100 }, { sharpness: 50 }];
-  assert.deepEqual(rankShots(m), [1, 2, 0]);
+const W = 160;
+const H = 120;
+
+/** A picture of `n` boxes in different greys, the same for the same `seed`. */
+function scene(n: number, seed = 1): Float32Array {
+  let r = seed;
+  const next = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  const out = new Float32Array(W * H).fill(120);
+  for (let k = 0; k < n; k++) {
+    const [x, y, w, h, grey] = [next() * W, next() * H, 8 + next() * 40, 8 + next() * 40, next() * 255];
+    for (let j = Math.floor(y); j < Math.min(H, y + h); j++) for (let i = Math.floor(x); i < Math.min(W, x + w); i++) out[j * W + i] = grey;
+  }
+  return out;
+}
+
+/** Each point becomes the average of its neighbours, as when somebody moves (`dx` or `dy`) or the lens is out of focus (both). */
+function blurred(from: Float32Array, dx: number, dy: number): Float32Array {
+  const out = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      let sum = 0;
+      let n = 0;
+      for (let j = Math.max(0, y - dy); j <= Math.min(H - 1, y + dy); j++)
+        for (let i = Math.max(0, x - dx); i <= Math.min(W - 1, x + dx); i++) {
+          sum += from[j * W + i];
+          n++;
+        }
+      out[y * W + x] = sum / n;
+    }
+  return out;
+}
+
+const blur = (picture: Float32Array) => blurOf(picture, W, H);
+
+test('the more a picture is out of focus, the more blur it has', () => {
+  const sharp = scene(20);
+  const steps = [sharp, blurred(sharp, 1, 1), blurred(sharp, 2, 2), blurred(sharp, 4, 4)].map(blur);
+  assert.deepEqual([...steps].sort((a, b) => a - b), steps);
+  assert.ok(steps[3] - steps[0] > 0.3, `${steps}`);
 });
 
-test('scores are normalised to the sharpest shot', () => {
-  const s = scoreShots([{ sharpness: 50 }, { sharpness: 100 }, { sharpness: 0 }]);
-  assert.equal(s[1], 1);
-  assert.equal(s[0], 0.5);
-  assert.equal(s[2], 0);
+test('movement counts in any direction', () => {
+  const sharp = scene(20);
+  assert.ok(blur(blurred(sharp, 4, 0)) > blur(sharp) + 0.2);
+  assert.ok(blur(blurred(sharp, 0, 4)) > blur(sharp) + 0.2);
 });
 
-test('a face breaks a tie between equally sharp shots', () => {
-  const m: ShotMetrics[] = [
-    { sharpness: 100, faces: 0 },
-    { sharpness: 100, faces: 1 },
-  ];
-  assert.deepEqual(rankShots(m), [1, 0]);
+test('a busy pose does not win from a sharp one', () => {
+  const plain = scene(3, 7);
+  const busyButMoved = blurred(scene(90, 3), 2, 1);
+  assert.ok(blur(plain) < blur(busyButMoved));
 });
 
-test('ranking is stable when scores are equal', () => {
-  const m: ShotMetrics[] = [{ sharpness: 100 }, { sharpness: 100 }, { sharpness: 100 }];
-  assert.deepEqual(rankShots(m), [0, 1, 2]);
+test('an empty picture is no sharp one', () => {
+  assert.equal(blur(new Float32Array(W * H).fill(40)), 1);
 });
 
-test('face weighting never outranks a much sharper shot', () => {
-  // A sharp, faceless shot should still beat a blurry one with a face.
-  const m: ShotMetrics[] = [
-    { sharpness: 100, faces: 0 },
-    { sharpness: 1, faces: 2 },
-  ];
-  assert.deepEqual(rankShots(m), [0, 1]);
-});
-
-test('bestOrder fills each window with the best unused shot', () => {
-  const m: ShotMetrics[] = [{ sharpness: 10 }, { sharpness: 90 }, { sharpness: 50 }, { sharpness: 70 }];
-  assert.deepEqual(bestOrder(m, 4), [1, 3, 2, 0]);
-});
-
-test('bestOrder repeats the best shots when there are fewer photos than windows', () => {
-  const m: ShotMetrics[] = [{ sharpness: 90 }, { sharpness: 10 }];
-  // 3 windows, 2 photos: best, next, then wrap to best again.
-  assert.deepEqual(bestOrder(m, 3), [0, 1, 0]);
-});
-
-test('bestOrder is safe with no photos', () => {
-  assert.deepEqual(bestOrder([], 2), [0, 0]);
-});
-
-test('shotFlags marks a clearly soft frame as blurry', () => {
-  const m: ShotMetrics[] = [{ sharpness: 100 }, { sharpness: 20 }, { sharpness: 90 }];
-  assert.equal(shotFlags(m, 1).blurry, true); // 20/100 = 0.2 < 0.35
-  assert.equal(shotFlags(m, 2).blurry, false); // 0.9
-  assert.equal(shotFlags(m, 0).blurry, false);
+test('photos go from sharp to blurred, without the places that are empty', () => {
+  assert.deepEqual(sharpestFirst([0.5, null, 0.2, 0.9, 0.2]), [2, 4, 0, 3]);
+  assert.deepEqual(sharpestFirst([null, null]), []);
 });

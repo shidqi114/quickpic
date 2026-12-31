@@ -50,12 +50,16 @@ The staff screen on the booth that checks the booth over and fixes the common pr
 _Avoid_: diagnostics, support mode
 
 **Prints per roll**:
-A number the owner sets for a booth so it can count down the prints left on the paper roll and warn before it runs out. 0 turns the count off. The printer can't report this itself, so the booth counts the prints it makes since the last **Paper changed**.
+How many **Sheets** a full roll has. The booth counts the sheets it prints since staff last tapped **Paper changed** and warns before the roll is empty. 0 turns the count off. The printer reports when it is out of paper, but the way the booth prints doesn't tell how much is left.
 _Avoid_: ribbon count
 
 **Smart pick**:
-A booth setting that marks the sharpest, best-framed shots on the photo-pick screen and fills the strip with them in one tap. Off by default; the guest can always choose for themselves.
-_Avoid_: AI pick, auto-select
+A booth setting that marks the sharpest photo on the photo-pick screen and can fill the strip with the sharpest ones in one tap. It looks at sharpness only, not at faces or poses. Off by default; the guest can always choose for themselves.
+_Avoid_: best shot, AI pick, auto-select
+
+**Then & now**:
+A booth setting. The guest holds an old photo, on paper or on a phone, up to the camera and takes the same pose again with that photo faintly over the camera's picture. Both go on the strip. The old photo is one of the session's photos, so it is stored, shown and deleted like the others. Off by default.
+_Avoid_: recreate mode, ghost
 
 **Decoy**:
 What a copied client gets. A build with neither the genuine desktop app nor the owner's backend runs a plainly-marked **SAMPLE** app and can touch no real data, so copying the client is worthless.

@@ -25,6 +25,12 @@ export const LABELS: Record<string, { fill: string; ink: string }> = {
   'TOP TIER VIP': BLACK,
 };
 
+/** For an old photo and the one that matches it. Offered only beside an old photo. */
+const PAIR: typeof LABELS = { THEN: WHITE, NOW: BLUE, DULU: WHITE, KINI: BLUE };
+
+/** The colours of a label. Undefined for an emoji. */
+export const labelOf = (content: string): { fill: string; ink: string } | undefined => LABELS[content] ?? PAIR[content];
+
 /** Text sizes at scale 1, as a share of the photo's width. */
 export const EMOJI_SIZE = 0.24;
 export const LABEL_SIZE = 0.1;
@@ -40,7 +46,7 @@ const TILT = [-6, 5, -3, 8, -8];
 
 /** A new sticker, in the spot farthest from the others. */
 export function newSticker(content: string, placed: StickerItem[]): StickerItem {
-  const label = content in LABELS;
+  const label = labelOf(content) !== undefined;
   const spots = label ? LABEL_SPOTS : EMOJI_SPOTS;
   const n = placed.length;
   const room = ([x, y]: number[]) => Math.min(...placed.map((s) => Math.hypot(s.x - x, s.y - y)));
