@@ -38,14 +38,14 @@ interface GuestPhotosProps {
   onShare: () => void;
 }
 
-/** A clip that moves while it is the slide on the screen. Nothing of it is loaded before. */
-function Clip({ slide, playing, className }: { slide: Slide; playing: boolean; className: string }) {
+/** A clip that moves while it is the slide on the screen. Nothing of it is loaded before. Its still picture is, as soon as it has one. */
+function Clip({ url, still, playing, className }: { url: string; still?: string; playing: boolean; className: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (playing) void ref.current?.play().catch(() => {});
     else ref.current?.pause();
   }, [playing]);
-  return <video ref={ref} src={slide.url} poster={slide.still} preload="none" loop muted playsInline className={className} />;
+  return <video ref={ref} src={url} poster={still} preload="none" loop muted playsInline className={className} />;
 }
 
 /** A guest's strip and photos, one at a time. The dashboard shows it too, as the preview of an Owner's look. */
@@ -84,7 +84,7 @@ export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, sli
             <div key={slide.url} className="w-full h-full shrink-0 snap-center px-8 pt-4 pb-11 grid grid-rows-1 grid-cols-1 place-items-center">
               {/* The strip comes with its own paper; a pose gets a white edge. */}
               {slide.kind === 'video' ? (
-                <Clip slide={slide} playing={i === index} className={`${SLIDE} ${tilt(i)} p-2.5 bg-white`} />
+                <Clip url={slide.url} still={shown ? slide.still : undefined} playing={i === index} className={`${SLIDE} ${tilt(i)} p-2.5 bg-white`} />
               ) : (
                 (shown || i === 0) && (
                   // eslint-disable-next-line @next/next/no-img-element
