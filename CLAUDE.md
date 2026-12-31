@@ -28,7 +28,7 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
 | **Media CDN** | Cloudinary | Auto-optimized photo strip storage and instant public QR code URLs. |
 | **Hardware Bridge** | Local Python Daemon (`hardware-daemon/app.py`) | REST endpoints for Canon EDSDK and DNP spooling. The booth asks port 8000. The installed app runs the daemon on port 47813, or another free one, and maps 8000 to it. |
 | **Desktop Wrapper** | Electron | Locked full screen kiosk. Loads its screens from the website, so only `dependencies` in `package.json` (the updater) are packed. Everything the website needs is a `devDependency`. |
-| **Testing** | Node.js Test Runner (`--experimental-strip-types`) | Unit tests in `__tests__`; access rules and the cloud store in `__tests__/security`; the Windows installer in `__tests__/windows`, which only runs on GitHub (`test-printing.yml`). |
+| **Testing** | Node.js Test Runner (`--experimental-strip-types`) | Unit tests in `__tests__`; access rules and the cloud store in `__tests__/security`; installing the desktop app in `__tests__/desktop`, which only runs on GitHub (`test-printing.yml`). |
 | **Code Intelligence** | Graphify (`graphify-out/graph.json`) | AST-level persistent codebase knowledge graph. |
 
 ---
@@ -119,7 +119,7 @@ flowchart TD
 ├── electron/                  # Desktop app: installer, window, updater, pairing, hardware daemon
 ├── hardware-daemon/           # Python daemon for the Canon camera and the printer
 ├── scripts/cleanup-expired.mts # Deletes expired pictures, run daily by GitHub Actions
-├── __tests__/                 # Unit tests; security/ runs against the Firestore emulator
+├── __tests__/                 # Unit tests; security/ runs against the Firestore emulator, desktop/ on GitHub
 ├── public/site/               # The website's drawn guests and pictures of the app
 └── src/
     ├── proxy.ts               # Who gets the kiosk; security headers; the desktop app at / → /booth

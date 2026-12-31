@@ -1,13 +1,12 @@
-// Installs QuickPic on a real Windows computer the way somebody does who only opens the installer: nothing here clicks
-// or types. A stand-in for the website says what the app does. Only for a computer that may be thrown away, such as
-// GitHub's: .github/workflows/test-printing.yml runs it there.
+// Installs QuickPic on a real Windows computer the way somebody does who only opens the installer. Only for a computer
+// that may be thrown away, such as GitHub's: .github/workflows/test-printing.yml runs it there.
 import { after, afterEach, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import { createServer as createPlainServer } from 'node:net';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import path from 'node:path';
+import { CODE, open, standIn, wait } from './stand-in.ts';
 
 const HERE = process.platform === 'win32' && process.env.CI === 'true';
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -18,20 +17,11 @@ const APP = 'QuickPic Photobooth.exe';
 const SERVICE = 'quickpic-daemon.exe';
 const DATA = path.join(process.env.APPDATA ?? '', 'quickpic');
 const PICTURES = path.resolve('dist/pictures');
-const CODE = '1234567890';
-
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until<T>(what: string, look: () => T | Promise<T>, ms = 60_000): Promise<NonNullable<T>> {
-  for (const end = Date.now() + ms; Date.now() < end; await wait(250)) {
-    const found = await look();
-    if (found) return found;
-  }
-  throw new Error(`Waited ${ms / 1000} s for ${what}. ${whatIsOpen()}`);
-}
 
 const powershell = (script: string) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
 const running = (name: string) => execFileSync('tasklist', ['/FI', `IMAGENAME eq ${name}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).includes(name);
-const whatIsOpen = () => `Open windows: ${powershell("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ' \"' + $_.MainWindowTitle + '\"' }) -join ', '")}`;
+const site = standIn(DATA, () => `Open windows: ${powershell("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ' \"' + $_.MainWindowTitle + '\"' }) -join ', '")}`);
+const { heard, until } = site;
 
 /** The programs that a person sees: in the middle of the screen, in two corners, and where the taskbar is. */
 function seen(): string[] {
@@ -78,78 +68,10 @@ function installed(): Installed[] {
 }
 const folderOf = ({ QuietUninstallString }: Installed) => path.dirname(QuietUninstallString.split('"')[1]);
 
-const page = (script: string) => `<!DOCTYPE html><title>Stand-in</title><body><script type="module">
-const say = (what, value = true) => fetch('/said', { method: 'POST', body: JSON.stringify({ what, value }) });
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const reach = async (n) => { while ((await fetch('/step').then((res) => res.json())) < n) await wait(300); };
-const size = () => ({ width: innerWidth, height: innerHeight, screenWidth: screen.width, screenHeight: screen.height });
-try { ${script} } catch (err) { say('error', String(err)); }
-</script>`;
-
-/**
- * What the real pages do with the app: src/components/ux and src/app/(app)/dashboard/photobox/pair.
- * Older versions of the app know less, so the newer calls may be missing.
- */
-const PAGES: Record<string, string> = {
-  '/booth': page(`
-    const app = window.electronAPI;
-    say('version', await app.getAppVersion());
-    const settingUp = (await app.isSettingUp?.()) ?? null;
-    say('settingUp', settingUp);
-    say('kept', localStorage.getItem('kept'));
-    localStorage.setItem('kept', 'yes');
-    if (settingUp) {
-      say('open', size());
-      say('code', await app.pairHere());
-    }
-    const blocked = async () => (await app.isHardwareServiceBlocked?.()) ?? false;
-    let printer = null;
-    for (let i = 0; i < 90 && !printer && !(await blocked()); i++) {
-      printer = await fetch('http://localhost:8000/printer/status').then((res) => (res.ok ? res.json() : null), () => null);
-      if (!printer) await wait(1000);
-    }
-    say('blocked', await blocked());
-    say('printer', printer);
-    if (printer) say('camera', await fetch('http://localhost:8000/camera/status').then((res) => res.json()));
-    await reach(2);
-    await app.setupDone?.();
-    await wait(2500);
-    say('locked', { ...size(), full: await app.toggleFullScreen(), settingUp: (await app.isSettingUp?.()) ?? null });`),
-  '/dashboard/photobox/pair': page(`
-    const asked = new URLSearchParams(location.hash.slice(1));
-    await say('dashboard', { from: document.referrer, port: asked.get('port') });
-    await reach(1);
-    location.replace('http://127.0.0.1:' + asked.get('port') + '/code?code=${CODE}&state=' + asked.get('state'));`),
-  '/dashboard/photobox': page(`say('backInTheDashboard');`),
-};
-
-const said: Array<{ what: string; value: unknown }> = [];
-const heard = <T,>(what: string, ms?: number) =>
-  until(`"${what}" from the app, which said: ${JSON.stringify(said)}`, () => {
-    const wrong = said.find((s) => s.what === 'error');
-    if (wrong) throw new Error(String(wrong.value));
-    return said.find((s) => s.what === what);
-  }, ms).then((found) => found.value as T);
-
-let site: Server;
-let address = '';
-/** Holds the pages while a test looks at the screen: 1 lets the Owner sign in, 2 ends the first check of the photobox. */
-let step = 0;
-
-/** Tells the app that is installed next where its website is. */
-function swapInStandIn(more: object = {}) {
-  mkdirSync(DATA, { recursive: true });
-  writeFileSync(path.join(DATA, 'quickpic-config.json'), JSON.stringify({ appUrl: address, ...more }));
-}
-const config = () => JSON.parse(readFileSync(path.join(DATA, 'quickpic-config.json'), 'utf8'));
-
 function close() {
   for (const name of [APP, SERVICE])
     if (running(name)) execFileSync('taskkill', ['/F', '/IM', name], { stdio: 'ignore' });
 }
-/** Opens a program like a double click does. */
-const open = (file: string, args: string[] = []) => spawn(file, args, { detached: true, stdio: 'ignore' }).unref();
-
 async function removePrograms() {
   close();
   for (const program of installed()) {
@@ -166,37 +88,19 @@ async function removeAll() {
 
 describe('on a real Windows computer', { skip: !HERE && 'only on a Windows computer of CI', concurrency: 1 }, () => {
   before(async () => {
-    site = createServer((req, res) => {
-      if (req.method === 'POST') {
-        let body = '';
-        req.on('data', (part) => (body += part)).on('end', () => {
-          said.push(JSON.parse(body));
-          console.log('  the app says', body);
-          res.end();
-        });
-        return;
-      }
-      if (req.url === '/step') return void res.end(String(step));
-      const found = PAGES[(req.url ?? '').split('?')[0]];
-      res.writeHead(found ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(found);
-    });
-    await new Promise<void>((done) => site.listen(4141, '127.0.0.1', done));
-    address = 'http://127.0.0.1:4141/';
+    await site.start();
     await removeAll();
   });
   afterEach(async (t) => {
     picture(t.name.replace(/\W+/g, '-').slice(0, 40));
-    said.length = 0;
+    site.forget();
     close();
     await wait(1500);
   });
-  after(() => {
-    site.close();
-    site.closeAllConnections();
-  });
+  after(site.stop);
 
   it('opening the installer is all it takes: the photobox is paired and its screen locked', async () => {
-    swapInStandIn();
+    site.swapIn();
     const start = Date.now();
     open(INSTALLER);
     assert.equal(await heard('settingUp', 180_000), true);
@@ -213,12 +117,12 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
     // Whoever still has to sign in there has to see it. The photobox comes to the front again after that.
     await inTheMiddle('a browser to sign in with', /^(msedge|chrome|firefox)\.exe$/);
     picture('signing-in');
-    step = 1;
+    site.step = 1;
     assert.equal(await heard('code'), CODE);
     await heard('backInTheDashboard');
     await inTheMiddle('the photobox again', new RegExp(`^${APP}$`));
     picture('checking');
-    step = 2;
+    site.step = 2;
 
     // The page asks at port 8000, and reaches the service that listens elsewhere.
     const printer = await heard<{ state: string; printers: unknown[] }>('printer', 120_000);
@@ -229,7 +133,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
 
     const locked = await heard<Record<string, unknown>>('locked');
     assert.deepEqual([locked.full, locked.settingUp, locked.width, locked.height], [true, false, locked.screenWidth, locked.screenHeight]);
-    assert.equal(config().settingUp, false);
+    assert.equal(site.config().settingUp, false);
     assert.deepEqual(seen(), Array(5).fill(APP));
     console.log(`  ready for guests after ${Math.round((Date.now() - start) / 1000)} s, with no click`);
     assert.equal(installed().length, 1);
@@ -239,7 +143,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
     const [program] = installed();
     open(path.join(folderOf(program), APP));
     await heard('locked', 120_000);
-    said.length = 0;
+    site.forget();
     open(INSTALLER);
     // It isn't being set up any more: it goes straight on.
     assert.equal(await heard('settingUp', 180_000), false);
@@ -249,11 +153,11 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
   });
 
   it('gives way when another program has its port', async () => {
-    const other = createPlainServer().listen(47813, '127.0.0.1');
+    const other = createServer().listen(47813, '127.0.0.1');
     try {
       open(path.join(folderOf(installed()[0]), APP));
       assert.ok(await heard('printer', 150_000));
-      assert.notEqual(config().daemonPort ?? 47813, 47813);
+      assert.notEqual(site.config().daemonPort ?? 47813, 47813);
     } finally {
       other.close();
     }
@@ -283,7 +187,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
     /** A photobox that runs the released version. */
     async function released(whom: 'currentuser' | 'allusers') {
       await removeAll();
-      swapInStandIn();
+      site.swapIn();
       open(OLD_INSTALLER, ['/S', `/${whom}`]);
       const old = await until('the released version', () => installed()[0], 180_000);
       await until('all of its files', () => existsSync(path.join(folderOf(old), APP)) && !running(path.basename(OLD_INSTALLER)), 120_000);
@@ -291,7 +195,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
       assert.equal(await heard('version', 120_000), old.DisplayVersion);
       await heard('locked', 150_000);
       await wait(6000); // Chromium writes what a page keeps some seconds later.
-      said.length = 0;
+      site.forget();
     }
     /** It was a working photobox before, so it isn't set up again, and it still knows what it knew. */
     async function goesOn() {
