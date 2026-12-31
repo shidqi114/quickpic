@@ -37,13 +37,13 @@ export async function callerOf(req: Request): Promise<Caller | null> {
   const claims = await claimsOf(req);
   if (!token || !claims) return null;
   if (claims.provider === 'anonymous') {
-    const dev = await readRecord(`devices/${claims.uid}`, token);
+    const dev = await readRecord(`devices/${claims.uid}`, { token });
     const boothId = text(dev?.boothId);
     const ownerId = text(dev?.ownerId);
-    if (!boothId || !ownerId || !(await readRecord(`booths/${boothId}`, token))) return null;
+    if (!boothId || !ownerId || !(await readRecord(`booths/${boothId}`, { token }))) return null;
     return { uid: claims.uid, kind: 'device', ownerId, opens: async () => false };
   }
-  const me = await readRecord(`users/${claims.uid}`, token);
+  const me = await readRecord(`users/${claims.uid}`, { token });
   if (!me || me.role === 'removed') return null;
   const person = { role: text(me.role), ownerId: text(me.ownerId) };
   const ownerId = person.ownerId ?? claims.uid;
@@ -54,7 +54,7 @@ export async function callerOf(req: Request): Promise<Caller | null> {
     opens: async (...pages) => {
       const hasRole = person.ownerId && person.role && person.role !== 'admin';
       // Fails unless it is certain that the Role has no record: Staff would get its default pages.
-      const role = hasRole ? await readRecord(`roles/${roleDocId(ownerId, person.role!)}`, token) : null;
+      const role = hasRole ? await readRecord(`roles/${roleDocId(ownerId, person.role!)}`, { token }) : null;
       return pages.some((page) => mayOpen(person, role, page));
     },
   };

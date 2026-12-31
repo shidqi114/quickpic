@@ -8,7 +8,7 @@ export interface GallerySession {
   boothId?: string;
   compositeUrl?: string;
   rawPhotos?: string[];
-  livePhotos?: Array<{ gifUrl?: string; videoUrl?: string }>;
+  livePhotos?: Array<{ photoIndex?: number; gifUrl?: string; videoUrl?: string }>;
   consent?: { granted?: boolean };
   eventId?: string;
 }

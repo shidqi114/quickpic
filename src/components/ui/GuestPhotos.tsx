@@ -1,7 +1,7 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { Download, Share2 } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Download, Play, Share2 } from 'lucide-react';
 import { spacedCode, type Pickup } from '@/lib/booth/pickup';
 import { slideAt, type Slide } from '@/lib/guestGallery';
 import { profileUrl } from '@/lib/sharing';
@@ -13,6 +13,9 @@ const COPY: Record<WelcomeLanguage, { save: string; saveAll: string; saving: str
   en: { save: 'Save', saveAll: 'Save all', saving: 'Saving…', share: 'Share', copied: 'Link copied', more: 'More photos are on their way.', pickup: 'Your print is waiting', anywhere: (d) => `Tap “Collect a print” on any of our photobooths and type this code. Free, until ${d}.`, here: (d) => `Once the printer works again, tap “Collect a print” on the same photobooth and type this code. Until ${d}.`, keptUntil: (d) => `Kept until ${d}.`, privacy: 'Privacy', review: 'Review us on Google Maps' },
   id: { save: 'Simpan', saveAll: 'Simpan semua', saving: 'Menyimpan…', share: 'Bagikan', copied: 'Tautan disalin', more: 'Foto lainnya segera menyusul.', pickup: 'Cetakan Anda menunggu', anywhere: (d) => `Ketuk “Ambil cetakan” di salah satu photobooth kami, lalu ketik kode ini. Gratis, sampai ${d}.`, here: (d) => `Setelah printer berfungsi lagi, ketuk “Ambil cetakan” di photobooth yang sama, lalu ketik kode ini. Sampai ${d}.`, keptUntil: (d) => `Disimpan sampai ${d}.`, privacy: 'Privasi', review: 'Beri ulasan di Google Maps' },
 };
+
+const SLIDE = 'max-w-full max-h-full min-h-0 shadow-[0_12px_32px_rgb(0_0_0/0.35)]';
+const tilt = (i: number) => (i % 2 ? 'rotate-[1.2deg]' : '-rotate-[1.5deg]');
 
 interface GuestPhotosProps {
   look: Look | null;
@@ -28,28 +31,44 @@ interface GuestPhotosProps {
   pickup?: Pick<Pickup, 'code' | 'anywhere' | 'until'> | null;
   saving?: boolean;
   copied?: boolean;
+  /** The first picture is on the screen. */
+  onShown?: () => void;
   /** Saves the slides at these places. */
   onSave: (which: number[]) => void;
   onShare: () => void;
 }
 
+/** A clip that moves while it is the slide on the screen. Nothing of it is loaded before. */
+function Clip({ slide, playing, className }: { slide: Slide; playing: boolean; className: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (playing) void ref.current?.play().catch(() => {});
+    else ref.current?.pause();
+  }, [playing]);
+  return <video ref={ref} src={slide.url} poster={slide.still} preload="none" loop muted playsInline className={className} />;
+}
+
 /** A guest's strip and photos, one at a time. The dashboard shows it too, as the preview of an Owner's look. */
-export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, slides, more, pickup, saving, copied, onSave, onShare }: GuestPhotosProps) {
+export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, slides, more, pickup, saving, copied, onShown, onSave, onShare }: GuestPhotosProps) {
   const copy = COPY[language];
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
+  /** On mobile data the strip has to itself what the connection can carry. The rest follows once it is there. */
+  const [shown, setShown] = useState(false);
+  const first = useRef<HTMLImageElement>(null);
+  const showRest = useEffectEvent(() => {
+    setShown(true);
+    onShown?.();
+  });
+  useEffect(() => {
+    // The strip can be there before the page runs, so its "load" may have passed. One that doesn't come holds nothing up.
+    void Promise.resolve(first.current?.decode()).catch(() => {}).then(() => showRest());
+  }, []);
   const total = slides.length;
   const profiles = (['instagram', 'tiktok'] as const).flatMap((site) => {
     const href = profileUrl(site, look?.[site]);
     return href ? [{ href, name: site === 'instagram' ? 'Instagram' : 'TikTok' }] : [];
   });
-  const media = (slide: Slide, className: string, eager: boolean) =>
-    slide.kind === 'video' ? (
-      <video src={slide.url} autoPlay={eager} loop muted playsInline className={className} />
-    ) : (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={slide.url} alt="" loading={eager ? 'eager' : 'lazy'} className={className} />
-    );
 
   return (
     <GuestPage look={look} className="max-w-md py-5 flex flex-col gap-4 select-none">
@@ -64,7 +83,14 @@ export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, sli
           {slides.map((slide, i) => (
             <div key={slide.url} className="w-full h-full shrink-0 snap-center px-8 pt-4 pb-11 grid grid-rows-1 grid-cols-1 place-items-center">
               {/* The strip comes with its own paper; a pose gets a white edge. */}
-              {media(slide, `max-w-full max-h-full min-h-0 shadow-[0_12px_32px_rgb(0_0_0/0.35)] ${i % 2 ? 'rotate-[1.2deg]' : '-rotate-[1.5deg]'} ${i ? 'p-2.5 bg-white' : 'animate-pop-in'}`, i < 2)}
+              {slide.kind === 'video' ? (
+                <Clip slide={slide} playing={i === index} className={`${SLIDE} ${tilt(i)} p-2.5 bg-white`} />
+              ) : (
+                (shown || i === 0) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img ref={i ? undefined : first} src={slide.url} alt="" fetchPriority={i ? 'auto' : 'high'} className={`${SLIDE} ${tilt(i)} ${i ? 'p-2.5 bg-white' : 'animate-pop-in'}`} />
+                )
+              )}
             </div>
           ))}
         </div>
@@ -84,9 +110,13 @@ export function GuestPhotos({ look, language, boothName, takenAt, keptUntil, sli
               onClick={() => track.current?.scrollTo({ left: i * track.current.clientWidth, behavior: 'smooth' })}
               aria-label={`${i + 1}/${total}`}
               aria-current={i === index}
-              className={`shrink-0 w-14 h-[68px] p-1 bg-white shadow-[0_2px_8px_rgb(0_0_0/0.3)] cursor-pointer transition-[rotate,scale,opacity] ${i % 2 ? 'rotate-2' : '-rotate-2'} ${i === index ? 'scale-110' : 'opacity-60'}`}
+              className={`relative shrink-0 w-14 h-[68px] p-1 bg-white shadow-[0_2px_8px_rgb(0_0_0/0.3)] cursor-pointer transition-[rotate,scale,opacity] ${i % 2 ? 'rotate-2' : '-rotate-2'} ${i === index ? 'scale-110' : 'opacity-60'}`}
             >
-              {media(slide, 'w-full h-full object-cover', false)}
+              {(shown || i === 0) && (slide.kind === 'image' || slide.still) && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={slide.still ?? slide.url} alt="" className="w-full h-full object-cover" />
+              )}
+              {slide.kind === 'video' && <Play className="absolute inset-0 m-auto w-7 h-7 p-1.5 rounded-full bg-white text-[#111] fill-current" />}
             </button>
           ))}
         </div>

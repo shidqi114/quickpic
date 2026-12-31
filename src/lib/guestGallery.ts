@@ -9,23 +9,25 @@ export interface Slide {
   url: string;
   kind: 'image' | 'video';
   name: string;
+  /** For a clip: the photo of the same pose, to show until it plays. */
+  still?: string;
 }
 
-/** Strip first, then each pose, then each boomerang (GIF, or its video when there is no GIF). */
+const VIDEO = ['mp4', 'webm', 'mov'];
+
+/** Strip first, then each pose, then each clip. Once a clip is online, `gifUrl` has the address of the video too. */
 export function guestSlides(s: GallerySession): Slide[] {
   const out: Slide[] = [];
   const seen = new Set<string>();
-  const add = (url: string | undefined, kind: Slide['kind'], base: string, fallback: string) => {
+  const add = (url: string | undefined, base: string, fallback: string, still?: string) => {
     if (!url || seen.has(url)) return;
     seen.add(url);
-    out.push({ url, kind, name: `${base}.${extOf(url, fallback)}` });
+    const ext = extOf(url, fallback);
+    out.push(VIDEO.includes(ext) ? { url, kind: 'video', name: `${base}.${ext}`, ...(still ? { still } : {}) } : { url, kind: 'image', name: `${base}.${ext}` });
   };
-  add(s.compositeUrl, 'image', 'strip', 'jpg');
-  (s.rawPhotos ?? []).forEach((u, i) => add(u, 'image', `pose-${i + 1}`, 'jpg'));
-  (s.livePhotos ?? []).forEach((l, i) => {
-    if (l.gifUrl) add(l.gifUrl, 'image', `live-${i + 1}`, 'gif');
-    else add(l.videoUrl, 'video', `live-${i + 1}`, 'mp4');
-  });
+  add(s.compositeUrl, 'strip', 'jpg');
+  (s.rawPhotos ?? []).forEach((u, i) => add(u, `pose-${i + 1}`, 'jpg'));
+  (s.livePhotos ?? []).forEach((l, i) => add(l.gifUrl || l.videoUrl, `live-${i + 1}`, l.gifUrl ? 'gif' : 'mp4', s.rawPhotos?.[l.photoIndex ?? i]));
   return out;
 }
 

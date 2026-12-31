@@ -1,5 +1,8 @@
 import { asDataUrl } from './picture.ts';
 
+/** The first one this browser can record. Every phone plays an MP4 and can keep it among its photos; iPhones had trouble with WebM for years. */
+const TYPES = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'];
+
 /** Records the short clip of each pose. */
 export class LivePhotoRecorder {
   private recorder: MediaRecorder | null = null;
@@ -13,7 +16,7 @@ export class LivePhotoRecorder {
   startRecording(stream: MediaStream) {
     void this.stopRecording();
     try {
-      const mimeType = ['video/webm;codecs=vp9', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type)) ?? 'video/mp4';
+      const mimeType = TYPES.find((type) => MediaRecorder.isTypeSupported(type)) ?? 'video/mp4';
       const recorder = new MediaRecorder(stream, { mimeType });
       const chunks: Blob[] = [];
       recorder.ondataavailable = (event) => {
