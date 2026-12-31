@@ -12,6 +12,7 @@ import { expiresAt } from '@/lib/booth/sessionAssets';
 import { useUploads } from '@/lib/booth/useUploads';
 import { StartScreen, startLook } from '@/components/ux/StartScreen';
 import { SettingsWait } from '@/components/ux/SettingsWait';
+import { SetupCheck } from '@/components/ux/SetupCheck';
 import { CameraSessionPanel } from '@/components/ux/CameraSessionPanel';
 import { PhotoPickSlots } from '@/components/ux/PhotoPickSlots';
 import { FramePicker } from '@/components/ux/FramePicker';
@@ -44,6 +45,7 @@ import { useBoothHealth } from '@/lib/booth/useBoothHealth';
 import { useCameraExposure } from '@/lib/booth/useCameraExposure';
 import { useBoothUpdate } from '@/lib/booth/useBoothUpdate';
 import { isFromUs, sampleStamp } from '@/lib/booth/genuine';
+import { useFirstStart, useLatePrinter } from '@/lib/booth/useFirstStart';
 import { useHelp } from '@/lib/booth/useHelp';
 import { useLeftAlone, WAIT_SECONDS } from '@/lib/booth/useLeftAlone';
 import { usePass } from '@/lib/booth/pass';
@@ -145,7 +147,8 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
     if (idle) onLeave?.();
   }, [idle, onLeave]);
   const cameraExposure = useCameraExposure(pairing, booth, boothConfig);
-  const appUpdate = useBoothUpdate(currentStep, staff !== null);
+  const [settingUp, setupDone] = useFirstStart();
+  const appUpdate = useBoothUpdate(currentStep, staff !== null || settingUp !== false);
   const ownerFrames = useOwnerFrames(pairing, idle);
   const ownerFilters = useOwnerFilters(pairing, idle);
   const ownerVouchers = useOwnerVouchers(pairing, idle);
@@ -236,11 +239,13 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   const startWait = useSpeed(capturedPhotos, currentSession !== null);
   /** What Troubleshoot looks at. */
   const boothNow: BoothNow = { pairing, config: boothConfig, uploads, sync: boothSettings.sync, updateReady: appUpdate?.status === 'ready' };
-  const repairing = useHelp(booth, boothNow, idle && staff === null);
+  const repairing = useHelp(booth, boothNow, idle && staff === null && settingUp === false);
   /** Nobody uses the booth, and nobody works on it. */
-  const free = idle && staff === null && !repairing;
+  const free = idle && staff === null && !repairing && settingUp === false;
   const trouble = useSelfRepair(boothNow, free);
   useBoothHealth(pairing, booth, boothConfig, trouble, free);
+  const printsChosen = boothSettings.fields.printEnabled !== undefined;
+  useLatePrinter(boothConfig.daemonUrl, printsChosen, free, () => boothSettings.update('printEnabled', true));
   // Also after a power cut, and after the printer's queue was emptied or staff printed one again.
   useEffect(() => {
     if (free) tellPickups(pairing, boothConfig);
@@ -768,9 +773,22 @@ function PhotoboothKiosk({ pairing, booth, onLeave }: PhotoboothKioskProps) {
   return (
     <Kiosk colors={boothConfig}>
       <OwnLook value={lookOf(currentStep)}>
-        {currentStep === 'WELCOME' && !boothSettings.known && <SettingsWait />}
+        {currentStep === 'WELCOME' && (!boothSettings.known || settingUp === null) && <SettingsWait />}
 
-        {currentStep === 'WELCOME' && boothSettings.known && (
+        {currentStep === 'WELCOME' && boothSettings.known && settingUp && (
+          <SetupCheck
+            booth={boothNow}
+            printing={!printsChosen || boothConfig.printEnabled}
+            onPrinter={() => !printsChosen && boothSettings.update('printEnabled', true)}
+            onPick={(printer) => {
+              boothSettings.update('printerName', printer);
+              boothSettings.update('printEnabled', true);
+            }}
+            onDone={setupDone}
+          />
+        )}
+
+        {currentStep === 'WELCOME' && boothSettings.known && settingUp === false && (
           <StartScreen
             {...startLook(boothConfig, packages)}
             daemonUrl={operatorSettings.hardwareDaemonUrl}

@@ -71,6 +71,64 @@ before(async () => {
 after(async () => env.cleanup());
 beforeEach(seed);
 
+describe('pairing with a phone', () => {
+  const ID = 'abcdefghijkmnpqrst23';
+  const path = `pairingRequests/${ID}`;
+  const asked = { deviceUid: 'new', number: '0427', expiresAt: FAR };
+  const put = (change = {}) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), { ...asked, ...change }));
+
+  it('lets a photobox without an Owner ask, and look at its own request', async () => {
+    await ok(setDoc(doc(device('new'), path), asked));
+    await ok(getDoc(doc(device('new'), path)));
+    await no(getDoc(doc(device('other'), path)));
+  });
+  it('refuses a request in somebody else’s name, without an end, or with more in it', async () => {
+    await no(setDoc(doc(device('other'), path), asked));
+    await no(setDoc(doc(owner(), path), { ...asked, deviceUid: 'ownerA' }));
+    await no(setDoc(doc(nobody(), path), asked));
+    await no(setDoc(doc(device('new'), path), { ...asked, expiresAt: FAR + 2 * 3_600_000 }));
+    await no(setDoc(doc(device('new'), path), { ...asked, number: 'call me' }));
+    await no(setDoc(doc(device('new'), path), { ...asked, code: '1234567890' }));
+    await no(setDoc(doc(device('new'), 'pairingRequests/short'), asked));
+  });
+
+  it('lets whoever may pair photoboxes answer it, once, with a code of their own', async () => {
+    await put();
+    await ok(getDoc(doc(owner(), path)));
+    // No such code, or one of another Owner.
+    await no(updateDoc(doc(owner(), path), { code: '9999999999' }));
+    await no(updateDoc(doc(owner('ownerB'), path), { code: '1234567890' }));
+    await no(updateDoc(doc(owner(), path), { code: '1234567890', deviceUid: 'other' }));
+    await ok(updateDoc(doc(owner(), path), { code: '1234567890' }));
+    // From here on it is only for the photobox.
+    await no(updateDoc(doc(owner(), path), { code: '1111111111' }));
+    await no(getDoc(doc(owner(), path)));
+    await ok(getDoc(doc(device('new'), path)));
+  });
+  it('lets a Role with the Photobox page answer, and no other', async () => {
+    await put();
+    await no(updateDoc(doc(await only('gallery'), path), { code: '1234567890' }));
+    await ok(updateDoc(doc(await only('photobox'), path), { code: '1234567890' }));
+  });
+  it('refuses an answer after its time, or from a photobox', async () => {
+    await put();
+    await no(updateDoc(doc(device('new'), path), { code: '1234567890' }));
+    await no(updateDoc(doc(device('devA'), path), { code: '1234567890' }));
+    await put({ expiresAt: 1 });
+    await no(updateDoc(doc(owner(), path), { code: '1234567890' }));
+    await no(getDoc(doc(owner(), path)));
+  });
+
+  it('refuses to list them, and only its photobox takes one away', async () => {
+    await put();
+    await no(getDocs(collection(owner(), 'pairingRequests')));
+    await no(getDocs(collection(device('new'), 'pairingRequests')));
+    await no(deleteDoc(doc(owner(), path)));
+    await no(deleteDoc(doc(device('other'), path)));
+    await ok(deleteDoc(doc(device('new'), path)));
+  });
+});
+
 describe('booth takeover (C1)', () => {
   it('refuses an unsigned writer', () => no(updateDoc(doc(nobody(), 'booths/boothA'), { fields: { pin: '0' } })));
   it('refuses a device that is not bound to the booth', () => no(updateDoc(doc(device('devB'), 'booths/boothA'), { fields: { pin: '0' } })));

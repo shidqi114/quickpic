@@ -1,4 +1,5 @@
-// Ending a program this app started, and waiting for one that starts. Needs no Electron: tests require it directly.
+// Ending a program this app started, waiting for one that starts, and finding it a port. Needs no Electron: tests require it directly.
+const net = require('net');
 
 /** Ends a program: politely first, and by force when it is still there after `patience`. Done once it is gone. */
 function stopProgram(child, patience = 8_000) {
@@ -24,4 +25,16 @@ async function untilTrue(ask, ms, every = 300) {
   return false;
 }
 
-module.exports = { stopProgram, untilTrue };
+/** The port when a program can listen on it, on this computer only. Null when it is taken, or kept by Windows. 0 finds a free one. */
+function tryPort(port) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.once('error', () => resolve(null));
+    server.listen(port, '127.0.0.1', () => {
+      const found = server.address().port;
+      server.close(() => resolve(found));
+    });
+  });
+}
+
+module.exports = { stopProgram, untilTrue, tryPort };

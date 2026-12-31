@@ -36,6 +36,22 @@ export interface PairingCodeDoc {
   expiresAt: number;
 }
 
+/**
+ * A photobox that isn't paired yet shows the address of its request as a QR code. Whoever scans it and may pair
+ * photoboxes answers with a code.
+ */
+export interface PairingRequest {
+  deviceUid: string;
+  /** Four digits that the photobox shows as well, so nobody pairs somebody else's by accident. */
+  number: string;
+  expiresAt: number;
+  code?: string;
+}
+
+export const REQUEST_TTL_MS = 10 * 60 * 1000;
+
+export const newRequestNumber = (random: RandomFill = defaultRandom) => String(random(new Uint32Array(1))[0] % 10_000).padStart(4, '0');
+
 export function isCodeExpired(code: Pick<PairingCodeDoc, 'expiresAt'>, now = timeNow()): boolean {
   return now >= code.expiresAt;
 }

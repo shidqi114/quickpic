@@ -78,6 +78,33 @@ class Paper(unittest.TestCase):
         for name in ("Canon_G2010_series", "HP LaserJet", "CITIZEN CT-S310II", "Microsoft Print to PDF"):
             self.assertFalse(d.is_photo_printer(name), name)
 
+    def test_photo_printers_on_a_cable(self):
+        for usb in ("USB\\VID_1343&PID_0005\\RX1HS8A1", "USB\\VID_1452&PID_9201\\6&2A", "usb\\vid_1452&pid_8b01\\1"):
+            self.assertTrue(d.has_photo_printer(["USB\\ROOT_HUB30\\4&1", usb]), usb)
+        self.assertFalse(d.has_photo_printer(["USB\\ROOT_HUB30\\4&1", "USB\\VID_04A9&PID_32E9\\1", "USB\\VID_13430&PID_1\\1"]))
+
+
+class Undriven:
+    """A computer with a photo printer on the cable that no driver knows."""
+
+    def __init__(self, *printers):
+        self.found = [{"name": n, "label": n, "state": "ready"} for n in printers]
+
+    def printers(self):
+        return self.found
+
+    def lacks_driver(self):
+        return True
+
+
+class Drivers(unittest.TestCase):
+    def test_a_printer_without_a_driver_is_told_apart(self):
+        self.assertEqual(d.PrinterSpooler(Undriven("Microsoft Print to PDF")).get_status()["state"], "driver")
+        self.assertEqual(d.PrinterSpooler(Undriven("DS-RX1")).get_status()["state"], "ready")
+
+    def test_the_picked_printer_may_be_a_third_one(self):
+        self.assertEqual(d.PrinterSpooler(Undriven("Office")).get_status("Office")["state"], "ready")
+
 
 FAKE = """#!%s
 import json, os, shutil, sys
@@ -241,6 +268,11 @@ class Windows(unittest.TestCase):
 
     def test_an_office_printer_is_not_picked(self):
         self.assertEqual(d.PrinterSpooler().get_status()["state"], "missing")
+
+    def test_lists_what_is_plugged_in(self):
+        devices = d.WindowsBackend.usb_devices()
+        print("usb:", devices)
+        self.assertTrue(all(name.upper().startswith("USB\\") for name in devices), devices)
 
     def test_a_paused_printer_goes_on(self):
         import win32print

@@ -27,6 +27,7 @@ const PRINTER_STATE: Record<PrinterState, string> = {
   paper: 'Out of paper',
   stopped: 'Stopped',
   missing: 'No printer',
+  driver: 'Needs its driver',
 };
 
 const card = 'min-h-[5.5rem] px-6 py-3 rounded-3xl bg-stage-2 flex items-center justify-between gap-5 text-[1.5rem] font-medium';

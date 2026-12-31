@@ -127,6 +127,11 @@ def is_photo_printer(*names: str) -> bool:
     return any(_PHOTO_PRINTER.search(n.replace("_", " ")) for n in names if n)
 
 
+def has_photo_printer(usb_devices: List[str]) -> bool:
+    """Whether one of these is a DNP or Citizen photo printer, by the maker's USB number (1452 and 1343)."""
+    return any(re.match(r"USB\\VID_(1343|1452)&", d, re.I) for d in usb_devices)
+
+
 # ----------------- MACOS AND LINUX -----------------
 
 
@@ -199,6 +204,9 @@ class CupsBackend:
 
     def resume(self, name: str) -> None:
         self._run("cupsenable", name)
+
+    def lacks_driver(self) -> bool:
+        return False  # Only Windows tells.
 
 
 # ----------------- WINDOWS -----------------
@@ -314,6 +322,24 @@ class WindowsBackend:
         finally:
             win32print.ClosePrinter(handle)
 
+    @staticmethod
+    def usb_devices() -> List[str]:
+        """What is on the USB cables now, with a driver or without, such as "USB\\VID_1343&PID_0005\\123"."""
+        import ctypes
+
+        cfgmgr = ctypes.WinDLL("cfgmgr32")
+        present_usb = 0x1 | 0x100  # CM_GETIDLIST_FILTER_ENUMERATOR, CM_GETIDLIST_FILTER_PRESENT
+        size = ctypes.c_ulong()
+        if cfgmgr.CM_Get_Device_ID_List_SizeW(ctypes.byref(size), "USB", present_usb):
+            return []
+        names = ctypes.create_unicode_buffer(size.value)
+        if cfgmgr.CM_Get_Device_ID_ListW("USB", names, size, present_usb):
+            return []
+        return [n for n in names[:].split("\0") if n]
+
+    def lacks_driver(self) -> bool:
+        return has_photo_printer(self.usb_devices())
+
 
 # ----------------- WHAT THE DAEMON USES -----------------
 
@@ -337,13 +363,21 @@ class PrinterSpooler:
         photo = [p for p in printers if is_photo_printer(p["name"], p["label"])]
         return next((p for p in photo if p["state"] == "ready"), photo[0] if photo else None)
 
+    def _why_missing(self) -> str:
+        """'driver': a photo printer is plugged in, but it can't be used until the maker's driver is installed."""
+        try:
+            return "driver" if self.backend.lacks_driver() else "missing"
+        except Exception as e:
+            print(f"[Print] Could not look for a printer without a driver: {e}")
+            return "missing"
+
     def get_status(self, wanted: str = "") -> Dict[str, Any]:
         printers = self._printers()
         chosen = self._pick(printers, wanted)
         return {
             "name": chosen["name"] if chosen else None,
             "label": chosen["label"] if chosen else None,
-            "state": chosen["state"] if chosen else "missing",
+            "state": chosen["state"] if chosen else self._why_missing(),
             "printers": printers,
         }
 

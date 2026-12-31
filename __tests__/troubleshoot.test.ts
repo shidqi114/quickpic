@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { autoFixes, CHECK_IDS, isProblem, type AutoFix, type Check, type CheckId } from '../src/lib/booth/checks.ts';
+import type { Door } from '../src/lib/booth/electron.ts';
 import { checkHardware, diagnose, repair, SelfRepair, DISK_LOW_MB, PAPER_LOW, type Snapshot } from '../src/lib/booth/troubleshoot.ts';
-import { checkSays, checkSteps, checkTitle, isAutoFix, isStaffFix, problemMessage, staffFixLabel } from '../src/lib/booth/troubleshootText.ts';
+import { checkSays, checkSteps, checkTitle, doorLabel, doorOf, isAutoFix, isStaffFix, problemMessage, staffFixLabel } from '../src/lib/booth/troubleshootText.ts';
 
 /** A booth where everything works. */
 const booth = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -11,6 +12,7 @@ const booth = (over: Partial<Snapshot> = {}): Snapshot => ({
   cloud: true,
   desktop: true,
   canRestart: true,
+  blocked: false,
   service: true,
   printing: true,
   printer: 'ready',
@@ -64,6 +66,10 @@ describe('what a booth finds wrong', () => {
     const down = { service: false, canon: 'none', printer: 'missing', webcam: 'none' } as const;
     assert.deepEqual(problems(down), ['service']);
     assert.equal(check(down, 'service').fix, 'restartService');
+  });
+  test('a service that the computer stops says so, and is still tried once more', () => {
+    const c = check({ service: false, blocked: true, canon: 'none', printer: 'missing' }, 'service');
+    assert.deepEqual([c.tag, c.fix], ['blocked', 'restartService']);
   });
   test('an older app can’t restart the service, so staff get the steps', () => {
     const c = check({ service: false, canRestart: false, canon: 'none', printer: 'missing' }, 'service');
@@ -132,7 +138,8 @@ describe('words', () => {
     { canon: 'stuck' },
     { canon: 'none' },
     ...(['denied', 'inUse', 'none'] as const).map((webcam) => ({ wantsCanon: false, webcam })),
-    ...(['paper', 'stopped', 'offline', 'missing'] as const).map((printer) => ({ printer })),
+    { service: false, blocked: true },
+    ...(['paper', 'stopped', 'offline', 'missing', 'driver'] as const).map((printer) => ({ printer })),
     { sheetsUsed: 690 },
     { sheetsUsed: 700 },
     { owedPrints: 1 },
@@ -163,9 +170,20 @@ describe('words', () => {
     for (const c of all) if (isStaffFix(c.fix)) assert.ok(staffFixLabel(c.fix, 'id'));
     for (const c of all) assert.equal(checkSteps(c, 'en').length, checkSteps(c, 'id').length);
   });
+  test('send nobody to the booth’s Settings before there are any', () => {
+    for (const c of all) for (const lang of ['en', 'id'] as const) assert.ok(!checkSteps(c, lang, false).some((s) => /di Settings|in Settings/.test(s)), `${c.id}.${c.tag}`);
+    assert.equal(checkSteps(check({ printer: 'missing' }, 'printer'), 'en').length, 3);
+  });
+  test('open the computer’s own settings only where the steps lead there', () => {
+    const doors: Record<string, Door> = Object.fromEntries(all.flatMap((c) => (doorOf(c) ? [[c.tag ? `${c.id}.${c.tag}` : c.id, doorOf(c)!]] : [])));
+    for (const door of Object.values(doors)) for (const lang of ['en', 'id'] as const) assert.ok(doorLabel(door, lang));
+    assert.deepEqual(doors, { 'internet.none': 'wifi', 'internet.blocked': 'signin', 'camera.denied': 'camera', 'printer.missing': 'printers', 'printer.driver': 'driver', clock: 'clock' });
+  });
   test('a good check says so, or what still waits', () => {
     assert.equal(checkSays({ id: 'internet', status: 'ok' }, 'en'), 'Works');
     assert.equal(checkSays({ id: 'uploads', status: 'ok', n: 3 }, 'en'), '3 on their way');
+    assert.equal(checkSays(check({}, 'camera'), 'en'), 'Works: Canon');
+    assert.equal(checkSays(check({ canon: 'none', hadCanon: false, webcam: 'ready' }, 'camera'), 'id'), 'Berfungsi: webcam');
     assert.equal(checkSays({ id: 'paper', status: 'ok', tag: 'left', n: 600 }, 'id'), 'Sisa sekitar 600 lembar');
   });
   test('a message for whoever stands at the booth has the problems with their steps, and nothing else', () => {

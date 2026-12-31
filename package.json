@@ -47,6 +47,7 @@
   "build": {
     "appId": "com.quickpic.photobooth",
     "productName": "QuickPic Photobooth",
+    "icon": "public/site/logo.png",
     "mac": {
       "category": "public.app-category.photography",
       "identity": null,
@@ -92,9 +93,13 @@
       ]
     },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "include": "electron/installer.nsh",
+      "installerLanguages": [
+        "en_US",
+        "id_ID"
+      ],
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "QuickPic Photobooth",
@@ -104,6 +109,7 @@
     },
     "files": [
       "electron/**/*",
+      "!electron/installer.nsh",
       "public/fonts/bricolage-grotesque.woff2",
       "package.json"
     ],

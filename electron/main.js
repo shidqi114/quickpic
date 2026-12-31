@@ -1,10 +1,13 @@
-const { app, BrowserWindow, ipcMain, Menu, net, session, systemPreferences, powerMonitor, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, net, session, shell, systemPreferences, powerMonitor, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execSync } = require('child_process');
 const crypto = require('crypto');
+const { listenForCode } = require('./browser-pairing');
+const { changeConfig, isSettingUp, readConfig } = require('./config');
+const { whyNot } = require('./internet');
 const { parseAppUrl, trustedOrigins, isTrustedUrl, pauses } = require('./policy');
-const { stopProgram, untilTrue } = require('./program');
+const { stopProgram, tryPort, untilTrue } = require('./program');
 const { renderSetupPage } = require('./setup-page');
 
 // Prevent multiple instances
@@ -15,6 +18,23 @@ if (!gotTheLock) {
 }
 
 const DEFAULT_PRODUCTION_URL = 'https://quickpic-olive.vercel.app';
+const DATA = app.getPath('userData');
+
+/**
+ * Somebody is setting up this photobox: the first start after installing, until it is paired and ready. The screen
+ * isn't locked yet, so the browser and the computer's own settings can come to the front.
+ */
+let settingUp = isSettingUp(DATA);
+
+// The booth's page asks for the hardware daemon at port 8000 of this computer. Other programs like that port too, so
+// the installed app has its daemon listen where hardly anybody does, and takes the page's questions there.
+const PAGE_PORT = 8000;
+const DAEMON_PORT = app.isPackaged ? readConfig(DATA).daemonPort || 47813 : PAGE_PORT;
+if (DAEMON_PORT !== PAGE_PORT) {
+  const given = app.commandLine.getSwitchValue('host-resolver-rules');
+  const ours = ['localhost', '127.0.0.1'].map((host) => `MAP ${host}:${PAGE_PORT} 127.0.0.1:${DAEMON_PORT}`);
+  app.commandLine.appendSwitch('host-resolver-rules', [given, ...ours].filter(Boolean).join(', '));
+}
 
 let mainWindow = null;
 let daemonProcess = null;
@@ -88,37 +108,11 @@ process.on('unhandledRejection', (reason) => {
   console.error('[Electron] Unhandled Rejection:', reason);
 });
 
-// Config file management
-function getConfigPath() {
-  return path.join(app.getPath('userData'), 'quickpic-config.json');
-}
-
-function getSavedAppUrl() {
-  try {
-    const configPath = getConfigPath();
-    if (fs.existsSync(configPath)) {
-      const data = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      if (data.appUrl && typeof data.appUrl === 'string') {
-        return parseAppUrl(data.appUrl);
-      }
-    }
-  } catch (e) {
-    console.error('[Electron] Error reading config:', e);
-  }
-  return null;
-}
+const getSavedAppUrl = () => parseAppUrl(readConfig(DATA).appUrl);
 
 function saveAppUrl(url) {
-  try {
-    const configPath = getConfigPath();
-    const trimmed = parseAppUrl(url);
-    if (!trimmed) return null;
-    fs.writeFileSync(configPath, JSON.stringify({ appUrl: trimmed }, null, 2), 'utf8');
-    return trimmed;
-  } catch (e) {
-    console.error('[Electron] Error saving config:', e);
-    return null;
-  }
+  const appUrl = parseAppUrl(url);
+  return appUrl && changeConfig(DATA, { appUrl }) ? appUrl : null;
 }
 
 // Release macOS PTP lock if running
@@ -217,6 +211,7 @@ function daemonEnv() {
   return {
     ...process.env,
     PYTHONUNBUFFERED: '1',
+    QUICKPIC_PORT: String(DAEMON_PORT),
     QUICKPIC_DAEMON_TOKEN: DAEMON_TOKEN,
     QUICKPIC_ALLOWED_ORIGINS: [...currentOrigins].join(','),
     // The daemon ends itself once this app is gone.
@@ -235,7 +230,7 @@ function setupDaemonAuth() {
 /** The status a daemon already on the port answers our token with, or 0 without one. */
 function askDaemon() {
   return new Promise((resolve) => {
-    const req = require('http').get('http://127.0.0.1:8000/', { timeout: 1000, headers: { 'X-QuickPic-Token': DAEMON_TOKEN } }, (res) => {
+    const req = require('http').get(`http://127.0.0.1:${DAEMON_PORT}/`, { timeout: 1000, headers: { 'X-QuickPic-Token': DAEMON_TOKEN } }, (res) => {
       res.resume();
       resolve(res.statusCode);
     });
@@ -252,6 +247,8 @@ const daemonAnswers = async () => {
 const daemonPause = pauses();
 /** Set while a daemon that stopped waits to be started again. */
 let daemonTimer = null;
+/** The computer doesn't let the daemon run, or it isn't there: an antivirus program may have taken it away. */
+let daemonBlocked = false;
 
 /** Ends a daemon this app has no hold of, such as one left by an app that was killed. Asked politely, it closes the camera first. */
 async function endStrayDaemon() {
@@ -262,8 +259,22 @@ async function endStrayDaemon() {
       return; // It is run by hand, or gone already.
     }
     await new Promise((r) => setTimeout(r, 1500));
-    if (!(await isPortOpen(8000, '127.0.0.1'))) return;
+    if (!(await isPortOpen(DAEMON_PORT, '127.0.0.1'))) return;
   }
+}
+
+/** Takes another port when some program has the daemon's, or Windows keeps it. True when the app starts again for that. */
+async function movePort() {
+  if (!app.isPackaged || (await tryPort(DAEMON_PORT))) return false;
+  const status = await askDaemon();
+  if (status === 401 || (status >= 200 && status < 400)) return false; // It is a daemon of ours.
+  const daemonPort = await tryPort(0);
+  console.warn(`[Electron] Port ${DAEMON_PORT} is taken. Going on with ${daemonPort}`);
+  if (!daemonPort || !changeConfig(DATA, { daemonPort })) return false;
+  allowQuit = true;
+  app.relaunch();
+  app.quit();
+  return true;
 }
 
 // Start companion hardware daemon (non-blocking, crash-guarded)
@@ -273,7 +284,7 @@ async function startHardwareDaemon() {
     releaseApplePTPLock();
     const status = await askDaemon();
     if (status >= 200 && status < 400) {
-      console.log('[Electron] Hardware daemon already running on port 8000');
+      console.log('[Electron] Hardware daemon already running');
       return;
     }
     if (status === 401) {
@@ -289,10 +300,8 @@ async function startHardwareDaemon() {
     const file = app.isPackaged
       ? path.join(process.resourcesPath, 'hardware-daemon-bin', windows ? 'quickpic-daemon.exe' : 'quickpic-daemon')
       : path.join(__dirname, '../hardware-daemon/app.py');
-    if (!fs.existsSync(file)) {
-      console.warn('[Electron] No hardware daemon at:', file);
-      return;
-    }
+    daemonBlocked = !fs.existsSync(file);
+    if (daemonBlocked) return console.warn('[Electron] No hardware daemon at:', file);
     console.log('[Electron] Starting the hardware daemon:', file);
     const options = { cwd: path.dirname(file), stdio: 'pipe', env: daemonEnv() };
     daemonProcess = app.isPackaged ? spawn(file, [], options) : spawn(windows ? 'python' : 'python3', [file], { ...options, shell: windows });
@@ -306,8 +315,9 @@ async function startHardwareDaemon() {
     });
 
     daemonProcess.on('error', (err) => {
-      // Benign fallback if Python is not installed on client machine
-      console.warn('[Electron] Python companion not available on this machine (running in standard web mode):', err.message);
+      // While developing, there may be no Python on this computer.
+      console.warn('[Electron] The hardware daemon did not start:', err.message);
+      daemonBlocked = true;
     });
 
     // A fault in a camera or printer driver can end the daemon. The booth needs it back without anyone near.
@@ -333,7 +343,8 @@ async function restartDaemon() {
     await stopProgram(old);
   }
   // Something else on the port that doesn't answer would keep the new one out.
-  if (await isPortOpen(8000, '127.0.0.1')) await endStrayDaemon();
+  if (await isPortOpen(DAEMON_PORT, '127.0.0.1')) await endStrayDaemon();
+  if (await movePort()) return false;
   await startHardwareDaemon();
   return untilTrue(daemonAnswers, 15_000);
 }
@@ -366,20 +377,19 @@ function stopWaiting() {
   waiting = null;
 }
 
-function showSetup(problem) {
+/** This app's own page, for when the website doesn't come: it finds out why, says what to do, and goes on by itself. */
+function showSetup({ address = false } = {}) {
   stopWaiting();
   if (!mainWindow) return;
   setupPageShown = true;
-  const page = renderSetupPage({ url: getSavedAppUrl() || DEFAULT_PRODUCTION_URL, problem });
+  const page = renderSetupPage({ url: getSavedAppUrl() || DEFAULT_PRODUCTION_URL, language: app.getLocale(), locked: KIOSK && !settingUp, address });
   mainWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`).catch(() => {});
 }
-
-const cantReach = (url) => `Can’t reach ${new URL(url).host}. Check the internet connection.`;
 
 /** Shows a page of ours. What goes wrong is handled in watchPage. */
 function openPage(url, patience = ANSWER_MS) {
   stopWaiting();
-  waiting = setTimeout(() => showSetup(cantReach(url)), patience);
+  waiting = setTimeout(showSetup, patience);
   session.defaultSession.webRequest.onErrorOccurred({ urls: [`${new URL(url).origin}/_next/*`] }, ({ resourceType, error }) => {
     if ((resourceType === 'script' || resourceType === 'stylesheet') && error !== 'net::ERR_ABORTED') fileMissing = true;
   });
@@ -393,7 +403,7 @@ function watchPage() {
     // -3 is a load that was given up for another one.
     if (!isMainFrame || code === -3) return;
     console.warn(`[Electron] Failed to load ${url}: ${reason}`);
-    showSetup(cantReach(url));
+    showSetup();
   });
   wc.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
     if (isMainFrame && !isSameDocument) fileMissing = false;
@@ -402,7 +412,7 @@ function watchPage() {
     if (url.startsWith('data:')) return;
     stopWaiting();
     setupPageShown = false;
-    if (status >= 400) showSetup(`${new URL(url).host} answered with an error (${status}).`);
+    if (status >= 400) showSetup();
   });
   wc.on('did-finish-load', () => {
     if (fileMissing) setTimeout(loadPhotobooth, pagePause());
@@ -445,24 +455,36 @@ async function loadPhotobooth() {
 
 // The booth locks the screen: full screen, no menu, no closing. Only the staff
 // menu's Exit quits, or holding "Hold to exit" on the two screens that come before a
-// staff PIN: this app's own page and the pairing screen. Set QUICKPIC_WINDOWED=1 to
-// work on it in a normal window.
+// staff PIN: this app's own page and the pairing screen. While somebody sets it up, it
+// is a normal window. Set QUICKPIC_WINDOWED=1 to work on it in one.
 const KIOSK = process.env.QUICKPIC_WINDOWED !== '1';
 let allowQuit = false;
 
 function lockScreen(lock) {
-  if (!KIOSK || !mainWindow) return;
-  mainWindow.setKiosk(lock);
+  if (KIOSK && mainWindow && mainWindow.isKiosk() !== lock) mainWindow.setKiosk(lock);
+}
+
+/** Shows the window over the browser or settings that were in front. */
+function comeForward() {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  // Windows lets no program take the front by itself, unless it stays on top.
+  mainWindow.setAlwaysOnTop(true);
+  mainWindow.show();
+  app.focus({ steal: true });
+  mainWindow.focus();
+  mainWindow.setAlwaysOnTop(false);
 }
 
 function createWindow() {
+  const locked = KIOSK && !settingUp;
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 1024,
     minHeight: 700,
-    fullscreen: KIOSK,
-    kiosk: KIOSK,
+    fullscreen: locked,
+    kiosk: locked,
     autoHideMenuBar: KIOSK,
     minimizable: !KIOSK,
     fullscreenable: true,
@@ -490,14 +512,17 @@ function createWindow() {
   wc.on('will-redirect', guard);
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 
+  if (KIOSK && settingUp) mainWindow.maximize();
   watchPage();
   loadPhotobooth();
 
   mainWindow.on('close', (e) => {
-    if (KIOSK && !allowQuit) e.preventDefault();
+    if (KIOSK && !settingUp && !allowQuit) e.preventDefault();
   });
-  // The setup page keeps the screen locked too, so a dropped connection never hands guests the desktop.
-  mainWindow.webContents.on('did-finish-load', () => lockScreen(true));
+  // The app's own page keeps the screen locked too, so a dropped connection never hands guests the desktop.
+  mainWindow.webContents.on('did-finish-load', () => lockScreen(!settingUp));
+  // Somebody comes back from the computer's settings (see open-door), and stays.
+  mainWindow.on('focus', () => setTimeout(() => mainWindow?.isFocused() && lockScreen(!settingUp), 1_000));
 
   // A reloaded page learns of an update found earlier.
   mainWindow.webContents.on('did-finish-load', () => {
@@ -519,9 +544,7 @@ function setupApplicationMenu() {
         {
           label: 'Change Photobooth URL...',
           accelerator: 'CmdOrCtrl+,',
-          click: () => {
-            showSetup();
-          }
+          click: () => showSetup({ address: true })
         },
         { type: 'separator' },
         { role: 'quit' }
@@ -533,9 +556,7 @@ function setupApplicationMenu() {
         {
           label: 'Change Photobooth URL...',
           accelerator: 'CmdOrCtrl+,',
-          click: () => {
-            showSetup();
-          }
+          click: () => showSetup({ address: true })
         },
         { role: 'reload' },
         { role: 'forceReload' },
@@ -569,6 +590,8 @@ app.whenReady().then(async () => {
   });
   // A photobooth's screen never goes dark between guests.
   powerSaveBlocker.start('prevent-display-sleep');
+  // Before there is a window: nobody sees that the app starts again.
+  if (await movePort()) return;
   createWindow(); // Create window IMMEDIATELY to prevent Windows closing on launch
   startHardwareDaemon().catch((err) => {
     console.warn('[Electron] Background daemon launch error:', err);
@@ -625,10 +648,65 @@ handle('save-app-url', ['setup'], (event, url) => {
   }
   return saved;
 });
+/** Goes on once the website answers. Until then it says why not, and the page stays: someone may be holding the way out. */
 handle('retry-load', ['setup'], async () => {
-  // Until the website answers the page stays as it is: someone may be holding the way out.
-  const answered = await net.fetch(siteUrl(), { method: 'HEAD', signal: AbortSignal.timeout(10_000) }).then((res) => res.ok, () => false);
-  if (answered && setupPageShown && !waiting) loadPhotobooth();
+  const problem = await net.fetch(siteUrl(), { method: 'HEAD', signal: AbortSignal.timeout(10_000) }).then((res) => (res.ok ? null : `status ${res.status}`), String);
+  if (problem) return whyNot(siteUrl(), problem);
+  if (setupPageShown && !waiting) loadPhotobooth();
+  return null;
+});
+
+/**
+ * What the pages may open in front of the app. A Wi-Fi with a sign-in page shows it in place of any page without
+ * encryption. Ours always has it, so `signin` is the page that the computer's own system uses for this.
+ */
+const DOORS = {
+  signin: { win32: 'http://www.msftconnecttest.com/redirect', darwin: 'http://captive.apple.com/' },
+  wifi: { win32: 'ms-settings:network-wifi', darwin: 'x-apple.systempreferences:com.apple.wifi-settings-extension' },
+  clock: { win32: 'ms-settings:dateandtime', darwin: 'x-apple.systempreferences:com.apple.Date-Time-Settings.extension' },
+  camera: { win32: 'ms-settings:privacy-webcam', darwin: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera' },
+  printers: { win32: 'ms-settings:printers', darwin: 'x-apple.systempreferences:com.apple.Print-Scan-Settings.extension' },
+};
+/** Our own page with the printer makers' drivers. They move their downloads now and then, and an installed app can't. */
+const driverPage = () => new URL(/^(id|in)\b/.test(app.getLocale()) ? '/id/bantuan#driver' : '/help#driver', getSavedAppUrl() || DEFAULT_PRODUCTION_URL).href;
+handle('open-door', ['booth', 'setup'], async (event, name) => {
+  const url = name === 'driver' ? driverPage() : Object.hasOwn(DOORS, name) ? DOORS[name][process.platform] : null;
+  if (!url) return false;
+  // Behind a locked screen nobody could see it.
+  lockScreen(false);
+  return shell.openExternal(url).then(() => true, () => false);
+});
+
+/** Set while the app listens for the dashboard in this computer's browser. */
+let listening = null;
+let browserOpened = false;
+/**
+ * Pairs this computer through its own browser, while it is being set up. Gives the pairing code once the dashboard
+ * has brought it. The browser opens by itself once, and `again` when somebody asks for it.
+ */
+handle('pair-here', ['booth'], async (event, again) => {
+  if (!settingUp) return null;
+  listening ??= listenForCode(new URL(event.senderFrame.url).origin);
+  const { url, code } = await listening;
+  if (again || !browserOpened) {
+    browserOpened = true;
+    await shell.openExternal(url).catch((err) => console.warn('[Electron] No browser:', err.message));
+  }
+  const found = await code;
+  listening = null;
+  if (found) comeForward();
+  return found;
+});
+handle('setting-up', ['booth'], () => settingUp);
+/** The photobox is paired and ready for guests: from here on its screen is locked. */
+handle('setup-done', ['booth'], () => {
+  if (!settingUp) return;
+  settingUp = false;
+  changeConfig(DATA, { settingUp });
+  // It may have been paired with a phone, or by typing the code.
+  listening?.then(({ close }) => close(), () => {});
+  comeForward();
+  lockScreen(true);
 });
 handle('toggle-fullscreen', ['booth'], () => {
   if (!mainWindow) return false;
@@ -640,6 +718,7 @@ handle('quit-app', ['booth', 'setup'], () => {
   app.quit();
 });
 handle('restart-hardware-service', ['booth'], () => restartHardwareService());
+handle('hardware-service-blocked', ['booth'], () => daemonBlocked);
 handle('check-for-update', ['booth'], () => checkForUpdates());
 handle('install-update', ['booth'], () => {
   if (updateState.status !== 'ready' || updaterBlocked()) return false;

@@ -11,8 +11,11 @@ export interface CaptureResult {
   error?: string;
 }
 
-/** What the computer says about the printer. 'missing': none found, or no daemon. */
-export type PrinterState = 'ready' | 'offline' | 'paper' | 'stopped' | 'missing';
+/**
+ * What the computer says about the printer. 'missing': none found, or no daemon. 'driver': a photo printer is
+ * plugged in, but Windows can't use it without its maker's driver.
+ */
+export type PrinterState = 'ready' | 'offline' | 'paper' | 'stopped' | 'missing' | 'driver';
 
 export interface PrinterInfo {
   name: string;
@@ -28,7 +31,7 @@ export interface PrinterStatus {
   printers: PrinterInfo[];
 }
 
-export type PrintFailure = Exclude<PrinterState, 'ready'> | 'image' | 'error';
+export type PrintFailure = Exclude<PrinterState, 'ready' | 'driver'> | 'image' | 'error';
 /** `sheets`: 4x6 sheets it used. Two strips share one. */
 export type PrintResult = { ok: true; jobId: string; sheets: number } | { ok: false; reason: PrintFailure };
 
@@ -131,7 +134,7 @@ export async function resumePrinter(daemonUrl: string, printer: string, clear = 
   return { state: toState(data?.state), dropped: (Array.isArray(data?.dropped) ? data.dropped : []).map(String) };
 }
 
-const STATES: PrinterState[] = ['ready', 'offline', 'paper', 'stopped', 'missing'];
+const STATES: PrinterState[] = ['ready', 'offline', 'paper', 'stopped', 'missing', 'driver'];
 const toState = (v: unknown): PrinterState => (STATES.includes(v as PrinterState) ? (v as PrinterState) : 'missing');
 
 /** The printer the booth will use, and every printer on this computer. `printer` '' means automatic. */

@@ -6,11 +6,14 @@
  */
 import type { WelcomeLanguage } from '../../types/photobooth.ts';
 import { AUTO_FIXES, isProblem, type AutoFix, type Check, type CheckId, type StaffFix } from './checks.ts';
+import type { Door } from './electron.ts';
 
 type Words = Record<WelcomeLanguage, string>;
 interface Line {
   says: Words;
   steps?: Words[];
+  /** The last step, for whoever can open the booth's Settings. */
+  inSettings?: Words;
 }
 
 const w = (en: string, id: string): Words => ({ en, id });
@@ -69,6 +72,14 @@ const LINES: Record<string, Line> = {
     says: w("The program that runs the camera and printer doesn't answer.", 'Program yang menjalankan kamera dan printer tidak menjawab.'),
     steps: [w('Tap Exit in the staff menu, then open QuickPic again.', 'Ketuk Exit di menu staf, lalu buka QuickPic lagi.'), restartComputer],
   },
+  'service.blocked': {
+    says: w("The photobox's computer doesn't let the program for the camera and printer run.", 'Komputer photobox tidak mengizinkan program kamera dan printer berjalan.'),
+    steps: [
+      w('Open the virus protection. In Windows: Windows Security, Virus & threat protection, Protection history.', 'Buka antivirusnya. Di Windows: Windows Security, Virus & threat protection, Protection history.'),
+      w('Look for “quickpic-daemon” in the list, and choose Actions, then Restore or Allow.', 'Cari “quickpic-daemon” di daftarnya, lalu pilih Actions, kemudian Restore atau Allow.'),
+      w('Is it not in the list? Install QuickPic again. Settings and photos stay.', 'Tidak ada di daftar? Pasang QuickPic lagi. Pengaturan dan foto tetap ada.'),
+    ],
+  },
   'service.browser': {
     says: w('Printing needs the QuickPic app. The photobox runs in a browser.', 'Mencetak butuh aplikasi QuickPic. Photobox ini dibuka di browser.'),
     steps: [w('Open the photobox in the QuickPic app.', 'Buka photobox di aplikasi QuickPic.')],
@@ -87,8 +98,8 @@ const LINES: Record<string, Line> = {
     steps: [
       w('Is the camera on, and the battery charged?', 'Apakah kamera menyala dan baterainya terisi?'),
       usbAgain,
-      w('Is there no Canon here any more? Switch “Use DSLR” off in Settings.', 'Memang tidak pakai Canon lagi? Matikan “Use DSLR” di Settings.'),
     ],
+    inSettings: w('Is there no Canon here any more? Switch “Use DSLR” off in Settings.', 'Memang tidak pakai Canon lagi? Matikan “Use DSLR” di Settings.'),
   },
   'camera.denied': {
     says: w("The photobox's computer doesn't let QuickPic use the camera.", 'Komputer photobox tidak mengizinkan QuickPic memakai kamera.'),
@@ -123,7 +134,16 @@ const LINES: Record<string, Line> = {
   },
   'printer.missing': {
     says: w('The photobox finds no photo printer.', 'Photobox tidak menemukan printer foto.'),
-    steps: [w('Is the printer on?', 'Apakah printernya menyala?'), usbAgain, w('Is it another kind of printer? Pick it in Settings.', 'Jenis printernya lain? Pilih di Settings.')],
+    steps: [w('Is the printer on?', 'Apakah printernya menyala?'), usbAgain],
+    inSettings: w('Is it another kind of printer? Pick it in Settings.', 'Jenis printernya lain? Pilih di Settings.'),
+  },
+  'printer.driver': {
+    says: w('A photo printer is plugged in, but the computer lacks its driver.', 'Printer foto sudah terpasang, tetapi komputer belum punya drivernya.'),
+    steps: [
+      w("Get the driver for your printer from its maker's website, and install it.", 'Unduh driver printer Anda dari situs pembuatnya, lalu pasang.'),
+      w("Pull out the printer's USB cable and plug it in again.", 'Cabut kabel USB printer, lalu pasang lagi.'),
+      w('Still nothing? Restart the computer.', 'Belum juga? Mulai ulang komputernya.'),
+    ],
   },
   'paper.left': { says: w('About {n} sheets left', 'Sisa sekitar {n} lembar') },
   'paper.low': { says: w('Only about {n} sheets left. Have new paper ready.', 'Tinggal sekitar {n} lembar. Siapkan kertas baru.') },
@@ -160,6 +180,11 @@ const LINES: Record<string, Line> = {
 };
 
 const GOOD: Words = w('Works', 'Berfungsi');
+/** Which one it is. */
+const GOOD_TAGS: Partial<Record<string, Words>> = {
+  'camera.canon': w('Works: Canon', 'Berfungsi: Canon'),
+  'camera.webcam': w('Works: webcam', 'Berfungsi: webcam'),
+};
 /** What a good check still has to say when it has a number. */
 const GOOD_COUNTS: Partial<Record<CheckId, Words>> = {
   uploads: w('{n} on their way', '{n} sedang dikirim'),
@@ -173,16 +198,40 @@ export const checkTitle = (id: CheckId, lang: WelcomeLanguage) => TITLES[id][lan
 
 /** What a check found, in a sentence. */
 export function checkSays(c: Check, lang: WelcomeLanguage): string {
-  const words = c.status === 'ok' && c.id !== 'paper' ? (c.n ? GOOD_COUNTS[c.id] : undefined) : lineOf(c)?.says;
+  const words = c.status === 'ok' && c.id !== 'paper' ? (c.n ? GOOD_COUNTS[c.id] : GOOD_TAGS[`${c.id}.${c.tag}`]) : lineOf(c)?.says;
   return (words ?? GOOD)[lang].replace('{n}', String(c.n ?? 0));
 }
 
-/** What a person can do, once the booth has tried what it could. */
-export const checkSteps = (c: Check, lang: WelcomeLanguage): string[] => (lineOf(c)?.steps ?? []).map((s) => s[lang]);
+/** What a person can do, once the booth has tried what it could. `settings`: they can open the booth's Settings. */
+export function checkSteps(c: Check, lang: WelcomeLanguage, settings = true): string[] {
+  const { steps = [], inSettings } = lineOf(c) ?? {};
+  return [...steps, ...(settings && inSettings ? [inSettings] : [])].map((s) => s[lang]);
+}
 
 /** The problems with their steps, to send to whoever stands at the booth. */
 export const problemMessage = (boothName: string, checks: Check[], lang: WelcomeLanguage): string =>
   [boothName, ...checks.filter(isProblem).map((c) => [`${checkTitle(c.id, lang)}: ${checkSays(c, lang)}`, ...checkSteps(c, lang).map((s, i) => `${i + 1}. ${s}`)].join('\n'))].join('\n\n');
+
+/** Where the photobox's computer has what a problem needs. */
+const DOOR_OF: Partial<Record<string, Door>> = {
+  'internet.none': 'wifi',
+  'internet.blocked': 'signin',
+  'camera.denied': 'camera',
+  'printer.missing': 'printers',
+  'printer.driver': 'driver',
+  clock: 'clock',
+};
+const DOOR_WORDS: Record<Door, Words> = {
+  wifi: w('Wi-Fi settings', 'Pengaturan Wi-Fi'),
+  signin: w('Sign in to the Wi-Fi', 'Login Wi-Fi'),
+  camera: w('Camera settings', 'Pengaturan kamera'),
+  printers: w('Printer settings', 'Pengaturan printer'),
+  driver: w('Get the driver', 'Unduh driver'),
+  clock: w('Clock settings', 'Pengaturan jam'),
+};
+
+export const doorOf = (c: Check): Door | undefined => DOOR_OF[`${c.id}.${c.tag}`] ?? DOOR_OF[c.id];
+export const doorLabel = (door: Door, lang: WelcomeLanguage) => DOOR_WORDS[door][lang];
 
 const STAFF_WORDS: Record<StaffFix, Words> = {
   newPaper: w('Paper changed', 'Kertas diganti'),

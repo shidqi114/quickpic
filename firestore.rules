@@ -213,6 +213,23 @@ service cloud.firestore {
       allow delete: if canOpen(resource.data.ownerId, ['photobox']) || (hasDeviceRec() && deviceRec().pairCode == code);
     }
 
+    // A photobox that isn't paired yet shows the id of its request as a QR code. Whoever scans it answers with a code
+    // for a photobox that they may pair. Nobody lists them, and an answered one is only for the photobox itself.
+    match /pairingRequests/{id} {
+      function asks() { return isDevice() && resource.data.deviceUid == request.auth.uid; }
+      function unanswered() { return !('code' in resource.data) && resource.data.expiresAt > request.time.toMillis(); }
+      function owns(code) { return canOpen(get(/databases/$(database)/documents/pairingCodes/$(code)).data.ownerId, ['photobox']); }
+
+      allow get: if asks() || (isPerson() && unanswered());
+      allow create: if isDevice() && id.matches('[A-Za-z0-9]{20}')
+        && sent().keys().hasOnly(['deviceUid', 'number', 'expiresAt'])
+        && sent().deviceUid == request.auth.uid && sent().number.matches('[0-9]{4}')
+        && sent().expiresAt is number && sent().expiresAt <= request.time.toMillis() + 3600000;
+      allow update: if isPerson() && unanswered() && changed().hasOnly(['code'])
+        && sent().code.matches('[0-9]{10}') && owns(sent().code);
+      allow delete: if asks();
+    }
+
     // ---- Owner content ---------------------------------------------------------
     match /frames/{frameId} {
       allow get, list: if member(resource.data.ownerId) || device(resource.data.ownerId);

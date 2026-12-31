@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Check as Tick, Loader2, X } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { PushButton, Screen } from '@/components/ui/kiosk';
 import { electron } from '@/lib/booth/electron';
 import { fixAll, look, newPaper, restartBooth, type BoothNow } from '@/lib/booth/fixes';
 import { autoFixes, isProblem, type Check, type Report, type StaffFix } from '@/lib/booth/checks';
-import { checkSays, checkSteps, checkTitle, isAutoFix, isStaffFix, staffFixLabel } from '@/lib/booth/troubleshootText';
+import { checkSays, checkTitle, isStaffFix, staffFixLabel } from '@/lib/booth/troubleshootText';
+import { Mark, ProblemCard } from './Problem';
 
 const COPY = {
   en: {
@@ -19,7 +20,6 @@ const COPY = {
     fix: 'Fix',
     again: 'Check again',
     fixed: 'Fixed',
-    status: { fail: 'Problem', warn: 'Warning', ok: 'Works' },
   },
   id: {
     title: 'Perbaikan',
@@ -31,24 +31,8 @@ const COPY = {
     fix: 'Perbaiki',
     again: 'Periksa lagi',
     fixed: 'Sudah beres',
-    status: { fail: 'Masalah', warn: 'Peringatan', ok: 'Berfungsi' },
   },
 };
-
-const MARK = {
-  fail: { colour: 'bg-negative', sign: <X className="w-5 h-5" strokeWidth={3} /> },
-  warn: { colour: 'bg-[#b45309]', sign: '!' },
-  ok: { colour: 'bg-positive', sign: <Tick className="w-5 h-5" strokeWidth={3} /> },
-};
-
-function Mark({ status, label }: { status: keyof typeof MARK; label: string }) {
-  const { colour, sign } = MARK[status];
-  return (
-    <span role="img" aria-label={label} className={`w-8 h-8 shrink-0 rounded-full grid place-items-center text-white text-[1.3rem] font-bold leading-none ${colour}`}>
-      {sign}
-    </span>
-  );
-}
 
 /** Checks the booth over, fixes what it can by itself, and says what staff can do about the rest. */
 export function StaffTroubleshoot({ booth, onSessions, onBack }: { booth: BoothNow; onSessions: () => void; onBack: () => void }) {
@@ -121,22 +105,9 @@ export function StaffTroubleshoot({ booth, onSessions, onBack }: { booth: BoothN
         <div className="h-full overflow-y-auto">
           <div className="max-w-[64rem] mx-auto grid gap-4">
             {problems.map((c) => (
-              <section key={c.id} className="px-8 py-6 rounded-3xl bg-stage-2 grid grid-cols-[2rem_minmax(0,1fr)_auto] gap-x-6 gap-y-2 items-start">
-                <Mark status={c.status === 'fail' ? 'fail' : 'warn'} label={copy.status[c.status === 'fail' ? 'fail' : 'warn']} />
-                <div>
-                  <h2 className="text-[1.5rem] font-semibold">{checkTitle(c.id, lang)}</h2>
-                  <p className="text-[1.35rem]">{checkSays(c, lang)}</p>
-                  {/* The booth tries what it can before it asks a person. */}
-                  {(!isAutoFix(c.fix) || tried.includes(c.fix)) && (
-                    <ol className="mt-3 pl-7 list-decimal grid gap-1.5 text-[1.35rem]">
-                      {checkSteps(c, lang).map((step) => (
-                        <li key={step}>{step}</li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
+              <ProblemCard key={c.id} check={c} lang={lang} tried={tried}>
                 {button(c)}
-              </section>
+              </ProblemCard>
             ))}
 
             <ul className="px-8 grid text-[1.35rem]">
@@ -144,7 +115,7 @@ export function StaffTroubleshoot({ booth, onSessions, onBack }: { booth: BoothN
                 .filter((c) => c.status === 'ok')
                 .map((c) => (
                   <li key={c.id} className="min-h-14 py-1 flex items-center gap-6">
-                    <Mark status="ok" label={copy.status.ok} />
+                    <Mark status="ok" lang={lang} />
                     <span className="font-semibold">{checkTitle(c.id, lang)}</span>
                     <span className="ml-auto text-right text-stage-muted">{result?.fixed.includes(c.id) ? copy.fixed : checkSays(c, lang)}</span>
                     {button(c)}

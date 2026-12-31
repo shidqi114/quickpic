@@ -17,6 +17,8 @@ export interface Hardware {
   desktop: boolean;
   /** The desktop app can start the service again. */
   canRestart: boolean;
+  /** The computer doesn't let the service run. */
+  blocked: boolean;
   /** The service answers. */
   service: boolean;
   printing: boolean;
@@ -73,12 +75,12 @@ const skip = (id: CheckId): Check => ({ id, status: 'skip' });
 function camera(s: Hardware): Check {
   const id = 'camera';
   const canon = s.wantsCanon && s.service;
-  if (canon && s.canon === 'ready') return ok(id);
+  if (canon && s.canon === 'ready') return ok(id, { tag: 'canon' });
   // The webcam steps in for a Canon, so guests can go on.
   const status = s.webcam === 'ready' ? 'warn' : 'fail';
   if (canon && s.canon === 'stuck') return { id, status, tag: 'stuck', fix: 'restartCamera' };
   if (canon && s.hadCanon) return { id, status, tag: 'gone' };
-  if (s.webcam === 'ready') return ok(id);
+  if (s.webcam === 'ready') return ok(id, { tag: 'webcam' });
   // Whether there is a Canon is not known without the service, which has a line of its own.
   if (!s.webcam || (s.wantsCanon && s.desktop && !s.service)) return skip(id);
   return { id, status: 'fail', tag: s.webcam };
@@ -91,7 +93,7 @@ export function checkHardware(s: Hardware): Check[] {
     // In a browser there is no service to expect, unless the booth has to print.
     if (!s.desktop) return s.printing ? { id: 'service', status: 'fail', tag: 'browser' } : skip('service');
     if (!s.printing && !s.wantsCanon) return skip('service');
-    return { id: 'service', status: 'fail', tag: 'down', ...(s.canRestart ? { fix: 'restartService' } : {}) };
+    return { id: 'service', status: 'fail', tag: s.blocked ? 'blocked' : 'down', ...(s.canRestart ? { fix: 'restartService' } : {}) };
   };
   const printer = (): Check => {
     if (!s.printing || !s.service) return skip('printer');

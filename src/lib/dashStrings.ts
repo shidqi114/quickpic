@@ -135,6 +135,7 @@ const TEXT = {
   'photobox.local': ['This device only', 'Hanya perangkat ini'],
   'photobox.lastSeen': ['Seen {t}', 'Aktif {t}'],
   'photobox.printer.missing': ['No printer', 'Tidak ada printer'],
+  'photobox.printer.driver': ['Printer needs its driver', 'Printer butuh driver'],
   'photobox.printer.offline': ['Printer offline', 'Printer offline'],
   'photobox.printer.paper': ['Printer out of paper', 'Kertas printer habis'],
   'photobox.printer.stopped': ['Printer stopped', 'Printer berhenti'],
@@ -204,13 +205,28 @@ const TEXT = {
 
   // Pairing window
   'pair.title': ['Pair {name}', 'Pasangkan {name}'],
-  'pair.steps': ['Open QuickPic on the photobox computer and type this code.', 'Buka QuickPic di komputer photobox, lalu ketik kode ini.'],
+  'pair.install': ['On the photobox’s computer, sign in to this dashboard and download QuickPic. Open the file, and it installs and pairs by itself.', 'Di komputer photobox, masuk ke dasbor ini dan unduh QuickPic. Buka filenya, lalu QuickPic terpasang dan terhubung sendiri.'],
+  'pair.download': ['Download QuickPic', 'Unduh QuickPic'],
+  'pair.steps': ['Is QuickPic open there already? Scan the QR code on its screen with your phone, or type this code.', 'QuickPic sudah terbuka di sana? Pindai kode QR di layarnya dengan ponsel, atau ketik kode ini.'],
   'pair.copy': ['Copy code', 'Salin kode'],
   'pair.left': ['{t} left', 'Sisa {t}'],
   'pair.expired': ['This code has expired.', 'Kode ini sudah kedaluwarsa.'],
   'pair.newCode': ['New code', 'Kode baru'],
   'pair.failed': ['Couldn’t make a code. Try again.', 'Kode gagal dibuat. Coba lagi.'],
   'pair.done': ['{name} is paired.', '{name} sudah terpasang.'],
+
+  // Pairing a computer that asks for it
+  'pairHere.title': ['Pair a photobox', 'Pasangkan photobox'],
+  'pairHere.busy': ['Pairing…', 'Memasangkan…'],
+  'pairHere.which': ['Which photobox is it?', 'Photobox yang mana?'],
+  'pairHere.new': ['A new photobox', 'Photobox baru'],
+  'pairHere.replace': ['Moves to this computer', 'Pindah ke komputer ini'],
+  'pairHere.number': ['Your photobox shows this number:', 'Photobox Anda menampilkan nomor ini:'],
+  'pairHere.other': ['If it shows another number, stop here and scan its QR code again.', 'Kalau nomornya lain, berhenti di sini dan pindai lagi kode QR-nya.'],
+  'pairHere.old': ['This QR code isn’t valid any more. Scan the one on the photobox’s screen again.', 'Kode QR ini sudah tidak berlaku. Pindai lagi yang ada di layar photobox.'],
+  'pairHere.silent': ['The photobox doesn’t answer. Check that QuickPic is open there, then scan its QR code again.', 'Photobox tidak menjawab. Pastikan QuickPic terbuka di sana, lalu pindai lagi kode QR-nya.'],
+  'pairHere.lost': ['Open QuickPic on the photobox’s computer. It brings you here again.', 'Buka QuickPic di komputer photobox. QuickPic akan membawa Anda ke sini lagi.'],
+  'pairHere.settings': ['Open its settings', 'Buka pengaturannya'],
 
   // Booth settings
   'booth.shotMax': ['Max shots', 'Maks. foto'],

@@ -1,6 +1,6 @@
 """
 QuickPic Local Hardware Controller Service
-Runs on port 8000 on the booth master PC / Raspberry Pi.
+Runs on the photobox's computer, on port 8000 unless QUICKPIC_PORT names another.
 """
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -285,9 +285,10 @@ def _stop_with_app(server, pid: int):
 
 if __name__ == "__main__":
     import uvicorn
-    print("[QuickPic] Starting hardware companion service on port 8000...")
+    port = int(os.environ.get("QUICKPIC_PORT") or 8000)
+    print(f"[QuickPic] Starting hardware companion service on port {port}...")
     # Only this computer may reach the camera and printer. No auto-reload: it restarts the camera session.
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8000, timeout_graceful_shutdown=5))
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, timeout_graceful_shutdown=5))
     app_pid = os.environ.get("QUICKPIC_APP_PID", "")
     if app_pid.isdigit():
         threading.Thread(target=_stop_with_app, args=(server, int(app_pid)), daemon=True).start()

@@ -20,6 +20,7 @@ import { toConfig } from '@/lib/booth/settings';
 import { timeNow } from '@/lib/clock';
 import { FRAME_TEMPLATES } from '@/lib/constants';
 import { createBooth, deleteBooth, listBooths, unpairBooth, type BoothRow } from '@/lib/dashboard/boothRepo';
+import { nextName } from '@/lib/dashboard/pairHere';
 import { isOnline } from '@/lib/dashboard/stats';
 import { useEvery, useLoad } from '@/lib/dashboard/useLoad';
 import { useDashT } from '@/lib/dashStrings';
@@ -59,7 +60,7 @@ export default function PhotoboxPage() {
 
   const create = async () => {
     setBusy(true);
-    const label = name?.trim() || `Photobox ${(booths.data?.length ?? 0) + 1}`;
+    const label = name?.trim() || nextName(booths.data ?? []);
     const ok = await act(async () => {
       const booth = await createBooth(ownerId, label);
       booths.change((list) => [...list, booth]);

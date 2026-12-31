@@ -2,11 +2,12 @@
 import { checkClock, clockOffset } from '@/lib/clock';
 import { storeOf } from '@/lib/cloud';
 import type { Raw } from '@/lib/clean';
-import { canonState, fetchPrinterStatus, printTestSheet, restartCamera, resumePrinter, serviceAnswers } from '@/lib/hardware/daemon-client';
+import { canonState, fetchPrinterStatus, printTestSheet, restartCamera, resumePrinter, serviceAnswers, type PrinterInfo } from '@/lib/hardware/daemon-client';
 import { slowSpots } from '@/lib/perf';
 import { problemOf, within } from '@/lib/problem';
 import { todaysSessions } from '@/lib/sessions';
 import { electron } from './electron';
+import { realPrinters } from './firstStart';
 import { toBooth, type LocalPairing } from './pairing';
 import { flushUnsent, readCachedFields, unsentCount } from './repo';
 import { addSheets, dropJobs, failedPrints, paperChanged, sheetsUsed } from './sessionNotes';
@@ -51,6 +52,7 @@ async function lookAtHardware({ config }: BoothNow, tryCameras: boolean): Promis
   return {
     desktop: bridge !== undefined,
     canRestart: bridge?.restartHardwareService !== undefined,
+    blocked: !service && ((await bridge?.isHardwareServiceBlocked?.()) ?? false),
     service,
     printing,
     printer,
@@ -155,6 +157,28 @@ export async function restartBooth(): Promise<boolean> {
   await electron()?.restartHardwareService?.().catch(() => {});
   location.reload();
   return true;
+}
+
+/** The service of an app that was just installed takes a while: the computer first looks it over. */
+export async function untilService({ config }: BoothNow): Promise<void> {
+  for (let i = 0; i < 40 && !(await serviceAnswers(config.daemonUrl)); i++) {
+    if (await electron()?.isHardwareServiceBlocked?.()) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+/**
+ * A photobox that was just installed: fixes what it can. `printing` is whether to expect a printer. When it finds no
+ * photo printer, it answers with the other ones on this computer.
+ */
+export async function lookAtNew(booth: () => BoothNow, printing: boolean): Promise<{ checks: Check[]; tried: AutoFix[]; printers: PrinterInfo[] }> {
+  const { checks, tried } = await fixAll(() => {
+    const now = booth();
+    return { ...now, config: { ...now.config, printEnabled: printing } };
+  });
+  const { daemonUrl, printerName } = booth().config;
+  const unknown = checks.some((c) => c.id === 'printer' && c.tag === 'missing');
+  return { checks, tried, printers: unknown ? realPrinters((await fetchPrinterStatus(daemonUrl, printerName)).printers) : [] };
 }
 
 /** Staff put in new paper. A printer that still says it is empty prints a test sheet: many only look again when they print. */

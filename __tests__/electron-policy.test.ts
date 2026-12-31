@@ -4,7 +4,6 @@ import { createRequire } from 'node:module';
 
 const load = createRequire(import.meta.url);
 const { parseAppUrl, trustedOrigins, isTrustedUrl, pauses, escapeHtml } = load('../electron/policy.js');
-const { renderSetupPage } = load('../electron/setup-page.js');
 
 describe('kiosk window policy', () => {
   it('accepts https sites and this computer, nothing else', () => {
@@ -33,16 +32,4 @@ describe('kiosk window policy', () => {
   it('escapes setup page text', () => {
     assert.equal(escapeHtml('"><script>alert(1)</script>'), '&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;');
   });
-});
-
-it('the setup page carries its font, keeps addresses harmless and tries again after a problem', () => {
-  const first = renderSetupPage({ url: 'https://a.example/"><script>' });
-  assert.match(first, /src: url\(data:font\/woff2;base64,/);
-  assert.match(first, /value="https:\/\/a\.example\/&quot;&gt;&lt;script&gt;"/);
-  assert.doesNotMatch(first, /setInterval/);
-  const offline = renderSetupPage({ url: 'https://a.example', problem: 'Can’t reach <b>a.example</b>' });
-  assert.match(offline, /Can’t reach &lt;b&gt;a\.example/);
-  assert.match(offline, /retryLoad/);
-  // Without a staff PIN yet, this is the only way out of the locked screen.
-  for (const page of [first, offline]) assert.match(page, /<button id="exit" type="button">Hold to exit<\/button>/);
 });

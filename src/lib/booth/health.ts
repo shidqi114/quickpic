@@ -17,7 +17,7 @@ export interface BoothHealth {
   at: number;
 }
 
-const PRINTERS: BoothHealth['printer'][] = ['ready', 'offline', 'paper', 'stopped', 'missing', 'off'];
+const PRINTERS: BoothHealth['printer'][] = ['ready', 'offline', 'paper', 'stopped', 'missing', 'driver', 'off'];
 
 /** The report on a booth's record, if there is one. */
 export function toHealth(raw: unknown): BoothHealth | undefined {
