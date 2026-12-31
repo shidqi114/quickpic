@@ -12,10 +12,50 @@ export interface UpdateEntry {
 export const UPDATES: UpdateEntry[] = [
   {
     date: '2026-12-31',
-    title: { en: 'Fix the booth yourself, and never miss a shot', id: 'Perbaiki photobox sendiri, dan jangan lewatkan foto terbaik' },
+    title: { en: 'Then & now: take an old photo again', id: 'Dulu & kini: foto lama, pose yang sama' },
     body: {
-      en: 'Staff can now open Troubleshoot from the booth’s staff menu. It checks the internet, cloud, camera, printer, paper, uploads, clock and storage, and fixes the common problems with one tap — syncing, retrying uploads, restarting the camera or service, clearing a stuck print queue, and freeing space — so there’s less waiting on support. Set Prints per roll in the printer settings and the booth warns you before the paper runs out; after you change the roll, tap Paper changed. Turn on Smart pick and the booth marks the sharpest, best-framed photos and fills the strip with them in one tap.',
-      id: 'Staf kini bisa membuka Perbaikan dari menu staf di photobox. Ia memeriksa internet, cloud, kamera, printer, kertas, unggahan, jam, dan penyimpanan, lalu memperbaiki masalah umum dengan satu ketuk — sinkron, mengulang unggahan, memulai ulang kamera atau layanan, membersihkan antrean cetak yang tersangkut, dan mengosongkan ruang — jadi tidak perlu lama menunggu bantuan. Atur Cetakan per roll di pengaturan printer dan photobox memperingatkan sebelum kertas habis; setelah mengganti roll, ketuk Kertas diganti. Nyalakan Pilih terbaik dan photobox menandai foto paling tajam dan paling pas, lalu mengisi strip dengan satu ketuk.',
+      en: 'Switch it on in a photobox’s settings. Guests hold an old photo up to the camera, on paper or on a phone. Then they see it faintly over the live picture while they take the same pose. The old and the new photo come out on one strip. It needs a frame with two photos or more.',
+      id: 'Nyalakan di pengaturan photobox. Tamu mengarahkan foto lama ke kamera, dari kertas atau ponsel. Foto itu lalu tampak samar di atas gambar kamera saat mereka meniru posenya. Foto lama dan foto baru keluar di satu strip. Frame-nya perlu dua foto atau lebih.',
+    },
+  },
+  {
+    date: '2026-12-31',
+    title: { en: 'A print that fails isn’t lost', id: 'Cetakan yang gagal tidak hilang' },
+    body: {
+      en: 'When a print fails, the guest gets a code on the screen and on their phone. On any of your photoboxes in Regular mode that prints, they tap Collect a print, type the code and get their strip, free and once. The code works for 30 days, or as long as you keep the photos if that is shorter. A print from an event waits one day, on that event’s photobox.',
+      id: 'Kalau cetakan gagal, tamu mendapat kode di layar dan di ponselnya. Di photobox Anda mana pun yang bermode Reguler dan bisa mencetak, mereka mengetuk Ambil cetakan dan mengetik kodenya. Strip-nya keluar, gratis dan satu kali. Kodenya berlaku 30 hari, atau selama foto disimpan kalau itu lebih singkat. Cetakan dari event menunggu satu hari, di photobox event itu.',
+    },
+  },
+  {
+    date: '2026-12-31',
+    title: { en: 'Fix a photobox without calling anyone', id: 'Perbaiki photobox tanpa menelepon siapa pun' },
+    body: {
+      en: 'Troubleshoot is in the staff menu of every photobox, and on the Photobox page here. It checks the internet, camera, printer, uploads and settings, fixes what it can with one tap, and gives steps for the rest. You can send those steps by WhatsApp. When a camera or printer hangs while nobody uses the photobox, it starts it again by itself. Fill in how many sheets a full roll has, and it warns you before the paper runs out. Some fixes need app version 0.3.0.',
+      id: 'Perbaikan ada di menu staf setiap photobox, dan di halaman Photobox di sini. Ia memeriksa internet, kamera, printer, unggahan, dan pengaturan, memperbaiki yang bisa dengan satu ketuk, dan memberi langkah untuk sisanya. Langkah itu bisa Anda kirim lewat WhatsApp. Kalau kamera atau printer macet saat photobox tidak dipakai, ia menyalakannya lagi sendiri. Isi jumlah lembar per rol penuh, dan Anda diberi tahu sebelum kertas habis. Sebagian perbaikan memerlukan aplikasi versi 0.3.0.',
+    },
+  },
+  {
+    date: '2026-12-31',
+    title: { en: 'Install QuickPic in two clicks', id: 'Pasang QuickPic dalam dua klik' },
+    body: {
+      en: 'Add a photobox. On its computer, sign in to this dashboard, download QuickPic and open the file. It installs itself, pairs, and checks the printer and camera. If something is missing, the screen says what to do. The two clicks are Windows asking whether you trust the app. A computer that isn’t signed in shows a QR code, so you can pair it with your phone.',
+      id: 'Tambah photobox. Di komputernya, masuk ke dashboard ini, unduh QuickPic, lalu buka file-nya. QuickPic memasang dirinya, terhubung ke photobox Anda, dan memeriksa printer serta kamera. Kalau ada yang kurang, layar memberi tahu caranya. Dua kliknya adalah pertanyaan Windows apakah Anda memercayai aplikasi ini. Komputer yang belum masuk menampilkan kode QR, jadi bisa dipasangkan lewat ponsel.',
+    },
+  },
+  {
+    date: '2026-12-31',
+    title: { en: 'Less waiting', id: 'Lebih sedikit menunggu' },
+    body: {
+      en: 'The QR code shows while the strip prints, not after it. With a Canon, guests see their photo right after the flash. A guest’s photo page and the Gallery open about twice as fast.',
+      id: 'Kode QR muncul selagi strip dicetak, bukan sesudahnya. Dengan Canon, tamu melihat fotonya langsung setelah flash. Halaman foto tamu dan Galeri terbuka sekitar dua kali lebih cepat.',
+    },
+  },
+  {
+    date: '2026-12-31',
+    title: { en: 'Smart pick', id: 'Smart pick' },
+    body: {
+      en: 'Switch it on in a photobox’s settings, and it marks each guest’s sharpest photos. One tap puts them on the strip. Guests can still choose for themselves.',
+      id: 'Nyalakan di pengaturan photobox, dan foto paling tajam tiap tamu diberi tanda. Satu ketukan memasukkannya ke strip. Tamu tetap bisa memilih sendiri.',
     },
   },
   {

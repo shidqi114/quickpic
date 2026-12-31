@@ -14,6 +14,7 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
   - **Event Mode:** Zero-paywall guest experience for private corporate events, weddings, and parties.
   - **Regular Mode:** Monetized retail experience with simulated QRIS payment, or a price typed by a User who takes cash. A Bypass needs a staff PIN (the Owner sets the PIN; none by default).
 - **Resilient Offline Architecture:** If venue Wi-Fi drops, kiosks keep sessions, photos and settings in the browser (`localStorage`, and IndexedDB for photos) without interrupting paying customers.
+- **What others don't have:** Then & now, and failed prints that a guest collects at any booth. Read [`docs/competitors.md`](docs/competitors.md) before the website or an advertisement calls anything new or unique.
 
 ---
 
@@ -25,9 +26,9 @@ Welcome to **QuickPic**! This document provides Claude and autonomous AI agents 
 | **Styling & Icons** | Tailwind CSS v4, Lucide React | Blue, black and white, set in Bricolage Grotesque. Kiosk sizes are in `rem` and follow the screen; an Owner's own colours go through [`kioskColors.ts`](src/lib/booth/kioskColors.ts). |
 | **Database & Auth** | Firebase (Auth, Firestore) | Free plan: no Firebase Storage, 50k reads a day. Access is decided by `firestore.rules`. |
 | **Media CDN** | Cloudinary | Auto-optimized photo strip storage and instant public QR code URLs. |
-| **Hardware Bridge** | Local Python Daemon (`hardware-daemon/app.py`) | Runs on port 8000; provides REST endpoints for Canon EDSDK and DNP spooling. |
+| **Hardware Bridge** | Local Python Daemon (`hardware-daemon/app.py`) | REST endpoints for Canon EDSDK and DNP spooling. The booth asks port 8000. The installed app runs the daemon on port 47813, or another free one, and maps 8000 to it. |
 | **Desktop Wrapper** | Electron | Locked full screen kiosk. Loads its screens from the website, so only `dependencies` in `package.json` (the updater) are packed. Everything the website needs is a `devDependency`. |
-| **Testing** | Node.js Test Runner (`--experimental-strip-types`) | Unit tests in `__tests__`; access rules and the cloud store in `__tests__/security`. |
+| **Testing** | Node.js Test Runner (`--experimental-strip-types`) | Unit tests in `__tests__`; access rules and the cloud store in `__tests__/security`; the Windows installer in `__tests__/windows`, which only runs on GitHub (`test-printing.yml`). |
 | **Code Intelligence** | Graphify (`graphify-out/graph.json`) | AST-level persistent codebase knowledge graph. |
 
 ---
@@ -43,13 +44,14 @@ Every document carries the `ownerId` of the Owner it belongs to. Words such as O
 | `users/{uid}/outlets/{outletId}/events/{eventId}` | Templates: the look and mode a photobox can run. |
 | `invites`, `roles` | Invited emails, one record per Owner and email; Roles and the pages they open. An invited person joins only when they say yes. |
 | `staff`, `staffPins` | Users as booths know them (hashed PIN), for the Owner, admins and their photoboxes; the PIN itself, for the Owner and admins. |
-| `booths`, `devices`, `pairingCodes` | Photoboxes and their settings, stamped per field; the paired computer; pairing codes. |
+| `booths`, `devices`, `pairingCodes`, `pairingRequests` | Photoboxes and their settings, stamped per field; the paired computer; pairing codes; a computer that waits to be paired by phone. In a booth's record, `help` is what the dashboard's Troubleshoot asks and `checkup` what the booth answers. |
 | `frames`, `frameGroups`, `filters`, `vouchers`, `sharing`, `bioPages` | What the Owner sets up in the dashboard. |
+| `pickups` | Failed prints that wait for their guest, on any of the Owner's booths. |
 | `photo_sessions`, `transactions`, `bypassLog` | What booths write for each guest. The Owner and admins can correct a price a User typed; the first amount and who changed it stay on the sale. Whoever opens the Gallery can delete a guest's photos; the session then keeps only what it counts for (`deletedAt`), and its sale stays. |
 
 `firestore.rules` lists the fields and types each record may have, so a new field has to be added there too. The ids of `roles`, `staff`, `staffPins` and `vouchers` start with their Owner's id.
 
-`firestore.indexes.json` lists the indexes for reading records by time. Without them the dashboard reads all of an Owner's records instead.
+`firestore.indexes.json` lists the indexes for reading records by time. The Gallery reads 60 sessions at a time and has the cloud count its days. Without the indexes the dashboard reads all of an Owner's records instead ([`records.ts`](src/lib/dashboard/records.ts)).
 
 Browser storage:
 - `quickpic_store:{path}`: the same documents kept in this browser, used without Firebase settings (demo mode) and for sales, Bypasses and voucher uses until the cloud has them.
@@ -59,6 +61,8 @@ Browser storage:
 - `quickpic_noted_sale`: the sale of the paid session at hand. If the power goes before the session ends, it's saved at the next start.
 - `quickpic_failed_prints`: prints a booth still owes.
 - `quickpic_late_prices`: prices typed after a free session, so each session gets one.
+- `quickpic_pickups`: the failed prints that this booth told the others about.
+- Cookies `quickpic_pass` and `quickpic_home`: only a paired booth gets them ([ADR 0002](docs/adr/0002-only-paired-photoboxes-get-the-booth.md)).
 
 ---
 
@@ -68,17 +72,21 @@ The kiosk is [`Photobooth.tsx`](src/app/%28app%29/booth/%5Bkey%5D/Photobooth.tsx
 
 ```mermaid
 flowchart TD
+    SETUP["First start after installing\n(checks camera, printer and internet)"] --> WELCOME
     WELCOME["WELCOME\n(start screen)"] --> FORM["CUSTOMER_FORM\n(name and WhatsApp, when switched on)"]
+    WELCOME -- "guest with a code" --> COLLECT["COLLECT_PRINT\n(a print that failed before)"]
+    COLLECT --> WELCOME
     FORM --> MODE{"Mode === 'regular'?"}
     MODE -- Yes --> PAY["PACKAGE_PAYMENT\n(simulated QRIS, voucher or staff PIN,\nor cash typed by a User)"]
-    MODE -- No --> CAPTURE["CAMERA_SESSION"]
-    PAY --> CAPTURE
+    MODE -- No --> OLD["OLD_PHOTO\n(when Then & now is switched on)"]
+    PAY --> OLD
+    OLD --> CAPTURE["CAMERA_SESSION"]
     CAPTURE -- "no picture came" --> NONE["NO_PHOTOS\n(asks for staff)"]
     CAPTURE --> FRAME["FRAME_PICK"]
     FRAME --> PICK["PHOTO_PICK_SLOTS"]
     PICK --> EDIT["SPLIT_FRAME_EDITOR\n(filters and stickers)"]
     EDIT --> CONSENT["CONSENT_MODAL"]
-    CONSENT --> RESULT["RESULT_QR\n(prints and shows the QR, uploads behind it)"]
+    CONSENT --> RESULT["RESULT_QR\n(shows the QR and prints at the same time, uploads behind it)"]
     RESULT --> WELCOME
 ```
 
@@ -90,10 +98,13 @@ flowchart TD
 - A kiosk's clock can be wrong. Use `timeNow()` from [`clock.ts`](src/lib/clock.ts) for every time that is stored or compared with a stored one.
 - Photos deleted in the dashboard (`/api/photos`) are deleted on the booth too, also while they still wait to be uploaded ([`deletedSessions.ts`](src/lib/booth/deletedSessions.ts)).
 - Tapping the corner of the start screen opens the staff PIN pad, then sessions, settings and **Troubleshoot**.
-- Troubleshoot ([`StaffTroubleshoot.tsx`](src/components/ux/StaffTroubleshoot.tsx)) checks the booth and fixes common problems on the spot, so staff rarely wait on support. The diagnosis is pure ([`troubleshoot.ts`](src/lib/booth/troubleshoot.ts)); the probes and fixes that touch the browser, daemon and cloud live in [`fixes.ts`](src/lib/booth/fixes.ts). It also estimates prints left on the roll from `rollSize` and the prints counted since the last reload.
-- Smart pick ([`bestShot.ts`](src/lib/booth/bestShot.ts), off by default via `config.smartPick`) scores the shots by sharpness and faces, marks the best on the photo-pick screen, and fills the strip in one tap. Scoring is pure and tested; the pixel work is browser-only.
+- Troubleshoot checks the booth, fixes what needs no hands, and gives steps for the rest. Staff open it on the booth, and the dashboard asks for it through the booth's record ([`help.ts`](src/lib/booth/help.ts)). A booth that nobody uses repairs camera, printer and service by itself ([`useSelfRepair.ts`](src/lib/booth/useSelfRepair.ts)). [`troubleshoot.ts`](src/lib/booth/troubleshoot.ts) finds the problem, [`fixes.ts`](src/lib/booth/fixes.ts) looks and repairs. What the dashboard needs too goes in [`checks.ts`](src/lib/booth/checks.ts), because everybody can load the dashboard's code.
+- A print that fails becomes a Pickup ([`pickup.ts`](src/lib/booth/pickup.ts)): the guest types its code on any of the Owner's paid booths. The code follows from the session's id, so a booth shows it offline too.
+- Then & now ([`thenNow.ts`](src/lib/booth/thenNow.ts), off by default): the old photo is the session's first photo, so it is stored, shown and deleted like the others.
+- Smart pick ([`bestShot.ts`](src/lib/booth/bestShot.ts), off by default) marks the sharpest photos and fills the strip in one tap. It judges sharpness only.
+- Installing asks nothing. The app pairs through the browser on the same computer that is signed in to the dashboard ([`browser-pairing.js`](electron/browser-pairing.js), [`pairHere.ts`](src/lib/dashboard/pairHere.ts)), or by phone. Then the booth checks itself and starts once guests have what they need ([`useFirstStart.ts`](src/lib/booth/useFirstStart.ts)).
 - A session has one clock from the first shot to the QR. The screens before it, and the staff's, go back to the start after five minutes without a touch ([`useLeftAlone.ts`](src/lib/booth/useLeftAlone.ts)).
-- Every interaction has a response-time target in [`perf.ts`](src/lib/perf.ts), enforced by `__tests__/perf.test.ts` and explained in [`docs/response-time-budget.md`](docs/response-time-budget.md). Wrap a timed path in `measure()`/`startSpan()` and add its budget there.
+- [`perf.ts`](src/lib/perf.ts) says how fast each step and page has to answer, and [`docs/response-times.md`](docs/response-times.md) how fast they were. No test enforces it: time a step or page again when you change what it waits for. A booth times its own taps, photos and QR codes ([`useSpeed.ts`](src/lib/booth/useSpeed.ts)).
 - Only paired photoboxes get the kiosk's code ([ADR 0002](docs/adr/0002-only-paired-photoboxes-get-the-booth.md)): [`proxy.ts`](src/proxy.ts) checks a signed pass from `/api/booth/pass`. Never import kiosk code into a page that everybody can open; `__tests__/booth-only.test.ts` notices. A copy on another server stamps SAMPLE on its strips ([`genuine.ts`](src/lib/booth/genuine.ts)).
 
 ---
@@ -102,10 +113,10 @@ flowchart TD
 
 ```
 ├── CONTEXT.md                 # The words used for Owner, User, Role, Bypass, prints
-├── docs/adr/                  # Decisions that are hard to reverse
+├── docs/                      # adr/ has the decisions that are hard to reverse
 ├── firestore.rules            # Who may read and write what
 ├── firestore.indexes.json     # Indexes for reading records by time
-├── electron/                  # Desktop app: window, updater, hardware daemon
+├── electron/                  # Desktop app: installer, window, updater, pairing, hardware daemon
 ├── hardware-daemon/           # Python daemon for the Canon camera and the printer
 ├── scripts/cleanup-expired.mts # Deletes expired pictures, run daily by GitHub Actions
 ├── __tests__/                 # Unit tests; security/ runs against the Firestore emulator
@@ -136,7 +147,7 @@ flowchart TD
         ├── booth/             # Kiosk logic, and the data booths and dashboard share
         ├── dashboard/         # Dashboard reads, numbers and access
         ├── hardware/          # Client of the daemon on port 8000
-        ├── server/            # Who is calling, what they may upload or delete
+        ├── server/            # Who is calling, who gets the kiosk, what they may upload or delete
         ├── site/              # The website's addresses, titles and facts for search engines
         ├── clean.ts           # Reads one field of a record, whatever is in it
         ├── clock.ts           # The right time, also on a computer whose clock is wrong

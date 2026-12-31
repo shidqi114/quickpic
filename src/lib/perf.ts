@@ -1,6 +1,6 @@
 /**
  * How fast QuickPic has to answer, and how fast it does on this device.
- * docs/response-times.md has the reasons, what was measured, and how to measure again.
+ * docs/response-times.md has the reasons, and what was measured.
  * Pure module: unit tests import it directly. Only `watchTaps` and `painted` need a browser.
  */
 

@@ -25,6 +25,8 @@ node --experimental-strip-types --test __tests__/*.ts
 npm run test:rules
 ```
 
+Printing on Windows and the Windows installer are tried on GitHub: **Test Desktop App** under Actions. It publishes nothing.
+
 ## Publish it
 
 - Vercel deploys every push to `main`. The desktop app loads its screens from there, so most changes reach the booths this way.
