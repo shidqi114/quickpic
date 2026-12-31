@@ -164,7 +164,7 @@ export function CollectPrint({ language, pairing, config, onBack }: { language: 
                 </span>
               ))}
             </div>
-            <div className="min-h-[4rem] max-w-[46rem] text-center text-[1.5rem] leading-[1.3] grid place-items-center">
+            <div className="min-h-[4rem] max-w-[46rem] landscape:min-h-[2rem] landscape:max-w-[66rem] text-center text-[1.5rem] leading-[1.3] grid place-items-center">
               {waiting ? <Loader2 className="w-9 h-9 animate-spin" /> : wait > 0 ? <p role="alert">{copy.locked(wait)}</p> : note ? <p role="alert">{note}</p> : <p className="text-stage-muted">{copy.hint}</p>}
             </div>
             <KeyPad onPress={press} />
