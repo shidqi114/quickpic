@@ -33,8 +33,10 @@ export default function DashboardHome() {
   const midnight = startOfDay(now);
   const money = can('income');
 
-  const booths = useLoad(useCallback(() => listBooths(ownerId), [ownerId]));
-  const sessions = useWatch<AnySession[]>(useCallback((onData, onError) => watchSessions(ownerId, midnight, onData, onError), [ownerId, midnight]));
+  // People come back here all the time, so it opens with what it showed last.
+  const mine = `home/${ownerId}/${midnight}`;
+  const booths = useLoad(useCallback(() => listBooths(ownerId), [ownerId]), `${mine}/booths`);
+  const sessions = useWatch<AnySession[]>(useCallback((onData, onError) => watchSessions(ownerId, midnight, onData, onError), [ownerId, midnight]), `${mine}/sessions`);
   const sales = useWatch<Transaction[]>(
     useCallback(
       (onData, onError) => {
@@ -43,7 +45,8 @@ export default function DashboardHome() {
         return () => {};
       },
       [ownerId, midnight, money]
-    )
+    ),
+    money ? `${mine}/sales` : undefined
   );
   useEvery(MINUTE, () => {
     setNow(timeNow());
