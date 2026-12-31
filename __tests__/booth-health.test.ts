@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { boothProblems, sameHealth, toHealth, troubleIn } from '../src/lib/booth/health.ts';
+import { boothProblems, healthToSave, sameHealth, toHealth, troubleIn } from '../src/lib/booth/health.ts';
 
 describe('Booth health', () => {
   it('a healthy booth, one without printing and one that never reported show nothing', () => {
@@ -21,6 +21,12 @@ describe('Booth health', () => {
     assert.deepEqual(boothProblems({ printer: 'offline', uploads: 1, trouble: 'service', at: 1 }), [{ key: 'photobox.trouble.service' }, { key: 'photobox.uploads', n: 1 }]);
   });
 
+  it('says that the paper is almost used up while the printer still prints', () => {
+    assert.deepEqual(boothProblems({ printer: 'ready', uploads: 0, paperLow: true, at: 1 }), [{ key: 'photobox.paperLow' }]);
+    assert.deepEqual(boothProblems({ printer: 'paper', uploads: 0, paperLow: true, at: 1 }), [{ key: 'photobox.printer.paper' }]);
+    assert.deepEqual(boothProblems({ printer: 'off', uploads: 0, paperLow: true, at: 1 }), []);
+  });
+
   it('finds the trouble in what a check says, but not what guests don’t notice', () => {
     assert.equal(troubleIn([{ id: 'service', status: 'fail', tag: 'down' }]), 'service');
     assert.equal(troubleIn([{ id: 'service', status: 'ok' }, { id: 'camera', status: 'fail', tag: 'stuck' }]), 'cameraStuck');
@@ -32,6 +38,14 @@ describe('Booth health', () => {
   it('a trouble that is over reads as none', () => {
     assert.deepEqual(toHealth({ printer: 'ready', uploads: 0, trouble: '', at: 1 }), { printer: 'ready', uploads: 0, at: 1 });
     assert.equal(toHealth({ printer: 'ready', uploads: 0, trouble: 'service', at: 1 })?.trouble, 'service');
+    assert.equal(toHealth({ printer: 'ready', uploads: 0, paperLow: true, at: 1 })?.paperLow, true);
+    assert.deepEqual(toHealth({ printer: 'ready', uploads: 0, paperLow: 'yes', at: 1 }), { printer: 'ready', uploads: 0, at: 1 });
+  });
+
+  it('saved over an older report, it leaves nothing of that', () => {
+    const before = healthToSave({ printer: 'paper', uploads: 3, trouble: 'service', paperLow: true, at: 1 });
+    const now = { printer: 'ready' as const, uploads: 0, at: 2 };
+    assert.deepEqual(toHealth({ ...before, ...healthToSave(now) }), now);
   });
 
   it('reports again only on a change', () => {
@@ -42,5 +56,8 @@ describe('Booth health', () => {
     assert.equal(sameHealth(undefined, h), false);
     assert.equal(sameHealth(h, { ...h, trouble: 'service' }), false);
     assert.equal(sameHealth({ ...h, trouble: 'service' }, h), false);
+    assert.equal(sameHealth(h, { ...h, paperLow: true }), false);
+    assert.equal(sameHealth({ ...h, paperLow: true }, h), false);
+    assert.equal(sameHealth({ ...h, paperLow: true }, { ...h, paperLow: true }), true);
   });
 });

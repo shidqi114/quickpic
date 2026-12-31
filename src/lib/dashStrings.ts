@@ -139,6 +139,7 @@ const TEXT = {
   'photobox.printer.offline': ['Printer offline', 'Printer offline'],
   'photobox.printer.paper': ['Printer out of paper', 'Kertas printer habis'],
   'photobox.printer.stopped': ['Printer stopped', 'Printer berhenti'],
+  'photobox.paperLow': ['Paper almost used up', 'Kertas hampir habis'],
   'photobox.uploads': ['Waiting to upload: {n}', 'Menunggu unggah: {n}'],
   'photobox.trouble.service': ['Camera and printer don’t answer', 'Kamera dan printer tidak menjawab'],
   'photobox.trouble.cameraStuck': ['Canon gives no picture', 'Canon tidak memberi gambar'],

@@ -180,9 +180,15 @@ describe('words', () => {
     for (const door of Object.values(doors)) for (const lang of ['en', 'id'] as const) assert.ok(doorLabel(door, lang));
     assert.deepEqual(doors, { 'internet.none': 'wifi', 'internet.blocked': 'signin', 'camera.denied': 'camera', 'printer.missing': 'printers', 'printer.driver': 'driver', clock: 'clock' });
   });
+  test('read well with a number of one', () => {
+    // A clock counts from five minutes, and a roll that isn't low from thirty sheets.
+    const counted = all.filter((c) => c.n !== undefined && c.id !== 'clock' && c.tag !== 'left');
+    assert.ok(counted.length > 5);
+    for (const c of counted) assert.doesNotMatch(checkSays({ ...c, n: 1 }, 'en'), /\b1 [a-z]+s\b/, `${c.id}.${c.tag}`);
+  });
   test('a good check says so, or what still waits', () => {
     assert.equal(checkSays({ id: 'internet', status: 'ok' }, 'en'), 'Works');
-    assert.equal(checkSays({ id: 'uploads', status: 'ok', n: 3 }, 'en'), '3 on their way');
+    assert.equal(checkSays({ id: 'uploads', status: 'ok', n: 3 }, 'en'), '3 being sent');
     assert.equal(checkSays(check({}, 'camera'), 'en'), 'Works: Canon');
     assert.equal(checkSays(check({ canon: 'none', hadCanon: false, webcam: 'ready' }, 'camera'), 'id'), 'Berfungsi: webcam');
     assert.equal(checkSays({ id: 'paper', status: 'ok', tag: 'left', n: 600 }, 'id'), 'Sisa sekitar 600 lembar');

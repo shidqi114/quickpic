@@ -104,10 +104,13 @@ export function checkHardware(s: Hardware): Check[] {
   return [service(), camera(s), printer()];
 }
 
+/** Sheets left on the roll. Null when the booth doesn't count them. */
+export const sheetsLeft = (rollSize: number, used: number): number | null => (rollSize > 0 ? Math.max(0, rollSize - used) : null);
+
 function paper(s: Snapshot): Check {
+  const n = sheetsLeft(s.rollSize, s.sheetsUsed);
   // Once the printer says that it is empty, the count has nothing to add.
-  if (!s.printing || s.rollSize <= 0 || s.printer === 'paper') return skip('paper');
-  const n = Math.max(0, s.rollSize - s.sheetsUsed);
+  if (!s.printing || n === null || s.printer === 'paper') return skip('paper');
   // Only a count: whether the paper is really out, the printer says.
   return { id: 'paper', status: n > PAPER_LOW ? 'ok' : 'warn', tag: n === 0 ? 'out' : n > PAPER_LOW ? 'left' : 'low', n, fix: 'newPaper' };
 }

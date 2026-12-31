@@ -146,26 +146,26 @@ const LINES: Record<string, Line> = {
     ],
   },
   'paper.left': { says: w('About {n} sheets left', 'Sisa sekitar {n} lembar') },
-  'paper.low': { says: w('Only about {n} sheets left. Have new paper ready.', 'Tinggal sekitar {n} lembar. Siapkan kertas baru.') },
+  'paper.low': { says: w('Sheets left: about {n}. Have new paper ready.', 'Tinggal sekitar {n} lembar. Siapkan kertas baru.') },
   'paper.out': { says: w('The paper should run out any moment. Have new paper ready.', 'Kertas akan segera habis. Siapkan kertas baru.') },
   prints: { says: w('Sessions of today whose print failed: {n}. Print them again for free.', 'Sesi hari ini yang cetakannya gagal: {n}. Cetak lagi, gratis.') },
   uploads: {
-    says: w("The photos of {n} sessions can't be uploaded.", 'Foto dari {n} sesi gagal diunggah.'),
+    says: w("Sessions whose photos can't be uploaded: {n}.", 'Foto dari {n} sesi gagal diunggah.'),
     steps: [
       w('They are safe on the photobox and are tried again by themselves.', 'Fotonya aman di photobox dan terus dicoba lagi.'),
       w('Tell the owner: the photo storage (Cloudinary) may be full.', 'Beri tahu pemilik: penyimpanan foto (Cloudinary) mungkin penuh.'),
     ],
   },
   sales: {
-    says: w('{n} sales are only on the photobox.', '{n} penjualan baru ada di photobox.'),
+    says: w('Sales that are only on the photobox: {n}.', '{n} penjualan baru ada di photobox.'),
     steps: [w('They are sent by themselves later. Don’t uninstall QuickPic before that.', 'Nanti terkirim sendiri. Jangan hapus QuickPic sebelum itu.')],
   },
   settings: {
-    says: w('{n} settings changed on the photobox are not in the dashboard yet.', '{n} pengaturan yang diubah di photobox belum masuk dashboard.'),
+    says: w("Settings changed on the photobox that the dashboard doesn't have yet: {n}.", '{n} pengaturan yang diubah di photobox belum masuk dashboard.'),
     steps: [w('They are sent by themselves later.', 'Nanti terkirim sendiri.')],
   },
   'storage.memory': {
-    says: w("The photobox can't store photos. {n} sessions are lost if it is switched off.", 'Photobox tidak bisa menyimpan foto. {n} sesi hilang kalau dimatikan.'),
+    says: w("The photobox can't store photos. Sessions that are lost if it is switched off: {n}.", 'Photobox tidak bisa menyimpan foto. {n} sesi hilang kalau dimatikan.'),
     steps: [w('Leave it on until the uploads are done.', 'Biarkan menyala sampai unggahan selesai.'), makeRoom],
   },
   'storage.low': { says: w("The photobox's computer is almost full: {n} MB left.", 'Komputer photobox hampir penuh: sisa {n} MB.'), steps: [makeRoom] },
@@ -187,7 +187,7 @@ const GOOD_TAGS: Partial<Record<string, Words>> = {
 };
 /** What a good check still has to say when it has a number. */
 const GOOD_COUNTS: Partial<Record<CheckId, Words>> = {
-  uploads: w('{n} on their way', '{n} sedang dikirim'),
+  uploads: w('{n} being sent', '{n} sedang dikirim'),
   sales: w('{n} waiting for the internet', '{n} menunggu internet'),
   settings: w('{n} waiting for the internet', '{n} menunggu internet'),
 };

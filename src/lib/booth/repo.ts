@@ -6,7 +6,7 @@ import { deviceFirebase } from '@/lib/cloud/device';
 import type { CameraExposure } from '@/lib/hardware/exposure';
 import { newBypassId, type BypassEntry } from './bypass';
 import { fetchFrames } from './frameRepo';
-import type { BoothHealth } from './health';
+import { healthToSave, type BoothHealth } from './health';
 import type { Checkup } from './help';
 import { createOutbox } from './outbox';
 import { isCodeExpired, isPairingCode, toBooth, type BoothDoc, type LocalPairing, type PairingCodeDoc } from './pairing';
@@ -86,8 +86,7 @@ export async function reportCamera(id: string, kind: DocStore['kind'], camera: C
 
 /** Booth: tells the dashboard about its hardware and waiting uploads. */
 export async function reportHealth(id: string, kind: DocStore['kind'], health: BoothHealth) {
-  // Saving merges, so a trouble that is over has to be cleared.
-  await storeOf(kind).set(`booths/${id}`, { health: { ...health, trouble: health.trouble ?? '' } }, { merge: true });
+  await storeOf(kind).set(`booths/${id}`, { health: healthToSave(health) }, { merge: true });
 }
 
 /** Booth: answers the dashboard's Troubleshoot. */
