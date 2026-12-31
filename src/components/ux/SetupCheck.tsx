@@ -28,7 +28,7 @@ const COPY = {
     title: 'Menyiapkan photobox',
     looking: 'Mencari internet, kamera, dan printer. Yang pertama kali bisa sampai semenit.',
     ready: 'Siap untuk tamu.',
-    staff: 'Untuk keluar dari layar awal nanti, ketuk pojok kiri atas lalu ketik PIN staf. PIN diatur di dasbor, menu Pengguna.',
+    staff: 'Untuk keluar dari layar awal nanti, ketuk pojok kiri atas lalu ketik PIN staf. PIN diatur di dashboard, menu Pengguna.',
     waits: 'Lanjut sendiri begitu semuanya berfungsi.',
     which: 'Apakah salah satu dari ini?',
     without: 'Mulai tanpa cetak',
@@ -121,7 +121,7 @@ export function SetupCheck({ booth, printing, onPrinter, onPick, onDone }: Setup
               </p>
             )}
             {problems.map((c) => (
-              <ProblemCard key={c.id} check={c} lang={lang} tried={found?.tried ?? []} settings={false}>
+              <ProblemCard key={c.id} check={c} lang={lang} tried={found?.tried ?? []} menu={false}>
                 {isStaffFix(c.fix) && <PushButton onClick={() => void newPaper(booth).then(again)}>{staffFixLabel(c.fix, lang)}</PushButton>}
               </ProblemCard>
             ))}

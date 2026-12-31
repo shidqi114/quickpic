@@ -26,7 +26,7 @@ export const PAGES: Record<PageKey, SitePage> = {
       en: 'Turn a laptop and a camera into a photobooth. Guests pose, decorate, print, and scan a QR code to get their photos. Free to download.',
       id: 'Ubah laptop dan kamera menjadi photobooth. Tamu berpose, menghias foto, mencetak, lalu memindai QR untuk mengambil fotonya. Gratis diunduh.',
     },
-    updated: '2026-12-25',
+    updated: '2026-12-31',
   },
   features: {
     path: { en: '/features', id: '/id/fitur' },
@@ -36,7 +36,7 @@ export const PAGES: Record<PageKey, SitePage> = {
       en: 'What QuickPic does for guests, staff and owners: up to 12 shots, filters, your own frames, prints, QR codes, prices, vouchers and sales records.',
       id: 'Yang bisa dilakukan QuickPic untuk tamu, staf, dan pemilik: sampai 12 foto, filter, frame sendiri, cetak, QR, harga, voucher, dan catatan penjualan.',
     },
-    updated: '2026-12-25',
+    updated: '2026-12-31',
   },
   online: {
     path: { en: '/online-photobooth', id: '/id/photobooth-online' },
@@ -56,17 +56,17 @@ export const PAGES: Record<PageKey, SitePage> = {
       en: 'Download QuickPic, free photobooth software for Windows 10 or newer and Macs with an Apple chip. With the steps for opening it the first time.',
       id: 'Unduh QuickPic, aplikasi photobooth gratis untuk Windows 10 ke atas dan Mac dengan chip Apple. Lengkap dengan langkah membukanya pertama kali.',
     },
-    updated: '2026-12-25',
+    updated: '2026-12-31',
   },
   help: {
     path: { en: '/help', id: '/id/bantuan' },
     name: { en: 'Help', id: 'Bantuan' },
     title: { en: 'How to set up a photobooth with QuickPic', id: 'Cara membuat photobooth dengan QuickPic' },
     description: {
-      en: 'Set up a photobooth in seven steps, from installing the app to the first print. Plus answers for when the camera, the printer or the internet doesn’t work.',
-      id: 'Siapkan photobooth dalam tujuh langkah, dari memasang aplikasi sampai cetakan pertama. Ada juga jawaban saat kamera, printer, atau internet bermasalah.',
+      en: 'Set up a photobooth in six steps, from making an account to the first print. Plus answers for when the camera, the printer or the internet doesn’t work.',
+      id: 'Siapkan photobooth dalam enam langkah, dari membuat akun sampai cetakan pertama. Ada juga jawaban saat kamera, printer, atau internet bermasalah.',
     },
-    updated: '2026-12-25',
+    updated: '2026-12-31',
   },
   choose: {
     path: { en: '/guides/how-to-choose-photobooth-software', id: '/id/panduan/cara-memilih-aplikasi-photobooth' },
@@ -126,7 +126,7 @@ export const PAGES: Record<PageKey, SitePage> = {
       en: 'What QuickPic keeps about guests and owners, why, for how long, where, and how to get it changed or deleted.',
       id: 'Data tamu dan pemilik yang disimpan QuickPic, alasannya, berapa lama, di mana, dan cara mengubah atau menghapusnya.',
     },
-    updated: '2026-12-25',
+    updated: '2026-12-31',
   },
 };
 

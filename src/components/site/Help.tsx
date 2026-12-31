@@ -6,55 +6,29 @@ import { Band, lead, LinkButton, Questions, ReadNext, Shot, title, TONE, wide } 
 import { SitePage } from './SitePage';
 
 interface Step extends Chapter {
-  /** A picture of the photobox. The staff's screens are in English only. */
-  shot?: 'pair' | 'staff-camera' | 'staff-printer';
+  /** A picture of the photobox. */
+  shot?: 'setup' | 'fix';
   alt?: string;
 }
 
 const en = (key: PageKey) => pathOf(key, 'en');
 const id = (key: PageKey) => pathOf(key, 'id');
 
+// The makers' own pages. The desktop app sends people to the step called `driver` when their printer has none.
+const DNP = 'https://dnpphoto.eu/downloads/';
+const CITIZEN = 'https://www.citizen-systems.com/en/support/drivers-and-tools/';
+const SMART_APP_CONTROL = 'https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003';
+
 const STEPS: Record<Lang, Step[]> = {
   en: [
     {
-      name: 'Install QuickPic',
-      text: (
-        <p>
-          <Link href={en('download')}>Download QuickPic</Link> on the computer that will be your photobox, and open it. The same page explains the warning you get the first time. QuickPic fills the screen and asks for a code.
-        </p>
-      ),
-    },
-    {
       name: 'Make your account',
       text: (
-        <p>
-          On your phone or another computer, open the <a href={dashboardHref()}>dashboard</a> and press <b>New here? Create an account</b>. Open the link we email you, then sign in.
-        </p>
-      ),
-    },
-    {
-      name: 'Pair the photobox',
-      text: (
         <>
           <p>
-            In the dashboard, open <b>Photobox</b>, press <b>Add photobox</b> and give it a name. You get a code of ten digits. Type it on the photobox within 15 minutes.
+            On the computer that will be your photobox, open the <a href={dashboardHref()}>dashboard</a> and press <b>New here? Create an account</b>. Open the link we email you, then sign in.
           </p>
-          <p>From now on, what you change in the dashboard reaches the photobox by itself.</p>
-        </>
-      ),
-      shot: 'pair',
-      alt: 'The photobox’s first screen, “Pair this booth”, with four of the ten digits typed.',
-    },
-    {
-      name: 'Set a PIN',
-      text: (
-        <>
-          <p>
-            In the dashboard, open <b>Users</b>, press the pencil beside your own name and fill in a PIN of six digits. For a colleague, press <b>Add user</b>.
-          </p>
-          <p>
-            Then tap the top-left corner of the photobox’s start screen and type your PIN. This opens the staff menu, with <b>Settings</b>, <b>Sessions</b> and <b>Exit</b>.
-          </p>
+          <p>Stay signed in. QuickPic uses this browser to add the computer to your dashboard.</p>
         </>
       ),
     },
@@ -69,26 +43,62 @@ const STEPS: Record<Lang, Step[]> = {
             <li>Close EOS Utility. Two programs can’t share the camera.</li>
             <li>Turn off its auto power off, so it stays awake between guests.</li>
           </ul>
-          <p>
-            In the staff menu, open <b>Settings</b>, then <b>Camera</b>. With <b>Use DSLR</b> on, QuickPic takes the Canon when it’s there and the webcam when it isn’t.
-          </p>
+          <p>QuickPic takes the Canon when it’s there and the webcam when it isn’t.</p>
         </>
       ),
-      shot: 'staff-camera',
-      alt: 'The photobox’s camera settings: the live picture, with Use DSLR switched on.',
     },
     {
+      id: 'driver',
       name: 'Connect the printer',
       text: (
         <>
-          <p>
-            Install the printer’s driver and print something from another program first. Then open <b>Settings</b>, <b>Printer</b> on the photobox and switch on <b>Print</b>. QuickPic finds DNP and Citizen printers by itself. Any other printer you pick from the list. Press <b>Test print</b> to try it.
-          </p>
+          <p>DNP and Citizen printers need a driver from their maker. You install it once on each computer:</p>
+          <ol>
+            <li>Switch the printer off and pull out its USB cable.</li>
+            <li>
+              Download the driver for your model from <a href={DNP}>DNP</a> or <a href={CITIZEN}>Citizen</a>.
+            </li>
+            <li>
+              Open the file and follow it. If it’s a ZIP file, right-click it and press <b>Extract All</b> first.
+            </li>
+            <li>Restart the computer. Then plug the cable in and switch the printer on.</li>
+          </ol>
+          <p>QuickPic finds the printer by itself. If yours is from another maker, it asks which one to use. Without a printer, guests get everything through the QR code.</p>
           <p>Two strips fit on one 4×6 sheet. If the driver has a 2-inch cut, the printer cuts them apart. If it doesn’t, use scissors.</p>
         </>
       ),
-      shot: 'staff-printer',
-      alt: 'The photobox’s printer settings: a DNP printer that is ready, Print switched on, one copy, and the Test print button.',
+    },
+    {
+      name: 'Install QuickPic',
+      text: (
+        <>
+          <p>
+            <Link href={en('download')}>Download QuickPic</Link> on the same computer and open the file. Windows warns you, because Microsoft doesn’t know QuickPic yet. Press <b>More info</b>, then <b>Run anyway</b>. A Mac takes more steps, and the download page has them.
+          </p>
+          <p>The rest goes by itself. Your browser opens for a moment and adds the computer to your dashboard. Then QuickPic looks for the internet, the camera and the printer. If something is missing, it says what to do, and goes on once it’s there.</p>
+          <p>From now on, what you change in the dashboard reaches the photobox by itself.</p>
+        </>
+      ),
+      shot: 'setup',
+      alt: 'The photobox after installing: internet, camera and printer each have a tick, and it says Ready for guests.',
+    },
+    {
+      name: 'Set a PIN',
+      text: (
+        <>
+          <p>
+            In the dashboard, open <b>Users</b>, press the pencil beside your own name and fill in a PIN of six digits. For a colleague, press <b>Add user</b>.
+          </p>
+          <p>
+            Then tap the top-left corner of the photobox’s start screen and type your PIN. This opens the staff menu, with <b>Settings</b>, <b>Sessions</b>, <b>Troubleshoot</b> and <b>Exit</b>.
+          </p>
+          <p>
+            Press <b>Troubleshoot</b> when something doesn’t work. It finds out what’s wrong, fixes what it can, and gives you steps for the rest.
+          </p>
+        </>
+      ),
+      shot: 'fix',
+      alt: 'Troubleshoot on the photobox: the printer had stopped and is marked Fixed, and everything works.',
     },
     {
       name: 'Pick a price and try it',
@@ -107,44 +117,13 @@ const STEPS: Record<Lang, Step[]> = {
   ],
   id: [
     {
-      name: 'Pasang QuickPic',
-      text: (
-        <p>
-          <Link href={id('download')}>Unduh QuickPic</Link> di komputer yang akan menjadi photobox, lalu buka. Halaman itu juga menjelaskan peringatan yang muncul pertama kali. QuickPic memenuhi layar dan meminta kode.
-        </p>
-      ),
-    },
-    {
       name: 'Buat akun',
       text: (
-        <p>
-          Di HP atau komputer lain, buka <a href={dashboardHref()}>dashboard</a> dan tekan <b>Belum punya akun? Buat akun</b>. Buka tautan yang kami kirim ke email Anda, lalu masuk. Dashboard bisa diganti ke bahasa Indonesia dengan tombol <b>ID</b>.
-        </p>
-      ),
-    },
-    {
-      name: 'Pasangkan photobox',
-      text: (
         <>
           <p>
-            Di dashboard, buka <b>Photobox</b>, tekan <b>Tambah photobox</b>, dan beri nama. Anda mendapat kode sepuluh angka. Ketik kode itu di photobox dalam 15 menit.
+            Di komputer yang akan menjadi photobox, buka <a href={dashboardHref()}>dashboard</a> dan tekan <b>Belum punya akun? Buat akun</b>. Buka tautan yang kami kirim ke email Anda, lalu masuk. Dashboard bisa diganti ke bahasa Indonesia dengan tombol <b>ID</b>.
           </p>
-          <p>Setelah itu, semua yang Anda ubah di dashboard sampai ke photobox dengan sendirinya.</p>
-        </>
-      ),
-      shot: 'pair',
-      alt: 'Layar pertama photobox, “Pair this booth”, dengan empat dari sepuluh angka sudah diketik.',
-    },
-    {
-      name: 'Atur PIN',
-      text: (
-        <>
-          <p>
-            Di dashboard, buka <b>Pengguna</b>, tekan ikon pensil di samping nama Anda, dan isi PIN enam angka. Untuk rekan kerja, tekan <b>Tambah pengguna</b>.
-          </p>
-          <p>
-            Lalu tekan pojok kiri atas layar awal photobox dan ketik PIN Anda. Menu staf terbuka, dengan <b>Settings</b> (pengaturan), <b>Sessions</b> (sesi), dan <b>Exit</b> (keluar). Menu ini masih berbahasa Inggris.
-          </p>
+          <p>Jangan keluar dari akun itu. QuickPic memakai browser ini untuk menambahkan komputernya ke dashboard Anda.</p>
         </>
       ),
     },
@@ -159,26 +138,62 @@ const STEPS: Record<Lang, Step[]> = {
             <li>Tutup EOS Utility. Dua program tidak bisa memakai kamera bersamaan.</li>
             <li>Matikan auto power off, supaya kamera tidak tidur di sela-sela tamu.</li>
           </ul>
-          <p>
-            Di menu staf, buka <b>Settings</b>, lalu <b>Camera</b>. Kalau <b>Use DSLR</b> menyala, QuickPic memakai Canon saat tersambung dan webcam saat tidak.
-          </p>
+          <p>QuickPic memakai Canon saat tersambung dan webcam saat tidak.</p>
         </>
       ),
-      shot: 'staff-camera',
-      alt: 'Pengaturan kamera di photobox: gambar langsung, dengan Use DSLR menyala.',
     },
     {
+      id: 'driver',
       name: 'Hubungkan printer',
       text: (
         <>
-          <p>
-            Pasang driver printernya dan coba cetak dari program lain dulu. Lalu buka <b>Settings</b>, <b>Printer</b> di photobox dan nyalakan <b>Print</b>. Printer DNP dan Citizen ditemukan sendiri oleh QuickPic. Printer lain Anda pilih dari daftar. Tekan <b>Test print</b> untuk mencobanya.
-          </p>
+          <p>Printer DNP dan Citizen butuh driver dari pembuatnya. Cukup dipasang satu kali di tiap komputer:</p>
+          <ol>
+            <li>Matikan printer dan cabut kabel USB-nya.</li>
+            <li>
+              Unduh driver untuk model printer Anda dari <a href={DNP}>DNP</a> atau <a href={CITIZEN}>Citizen</a>.
+            </li>
+            <li>
+              Buka filenya dan ikuti langkahnya. Kalau berupa file ZIP, klik kanan dan pilih <b>Extract All</b> dulu.
+            </li>
+            <li>Mulai ulang komputernya. Lalu colokkan kabelnya dan nyalakan printer.</li>
+          </ol>
+          <p>QuickPic menemukan printernya sendiri. Kalau mereknya lain, QuickPic bertanya printer mana yang dipakai. Tanpa printer, tamu mendapat semuanya lewat kode QR.</p>
           <p>Satu lembar 4×6 muat dua strip. Kalau driver printernya punya potongan 2 inci, printer yang memotongnya. Kalau tidak, pakai gunting.</p>
         </>
       ),
-      shot: 'staff-printer',
-      alt: 'Pengaturan printer di photobox: printer DNP yang siap, Print menyala, satu salinan, dan tombol Test print.',
+    },
+    {
+      name: 'Pasang QuickPic',
+      text: (
+        <>
+          <p>
+            <Link href={id('download')}>Unduh QuickPic</Link> di komputer yang sama dan buka filenya. Windows memberi peringatan, karena Microsoft belum mengenal QuickPic. Tekan <b>More info</b>, lalu <b>Run anyway</b>. Di Mac langkahnya lebih banyak, dan semuanya ada di halaman unduhan.
+          </p>
+          <p>Sisanya berjalan sendiri. Browser Anda terbuka sebentar dan menambahkan komputernya ke dashboard. Lalu QuickPic mencari internet, kamera, dan printer. Kalau ada yang kurang, QuickPic memberi tahu apa yang harus dilakukan, dan lanjut begitu semuanya ada.</p>
+          <p>Setelah itu, semua yang Anda ubah di dashboard sampai ke photobox dengan sendirinya.</p>
+        </>
+      ),
+      shot: 'setup',
+      alt: 'Photobox setelah dipasang: internet, kamera, dan printer sudah dicentang, dan tertulis Siap untuk tamu.',
+    },
+    {
+      name: 'Atur PIN',
+      text: (
+        <>
+          <p>
+            Di dashboard, buka <b>Pengguna</b>, tekan ikon pensil di samping nama Anda, dan isi PIN enam angka. Untuk rekan kerja, tekan <b>Tambah pengguna</b>.
+          </p>
+          <p>
+            Lalu tekan pojok kiri atas layar awal photobox dan ketik PIN Anda. Menu staf terbuka, dengan <b>Settings</b> (pengaturan), <b>Sessions</b> (sesi), <b>Troubleshoot</b> (perbaikan), dan <b>Exit</b> (keluar). Menu ini masih berbahasa Inggris.
+          </p>
+          <p>
+            Tekan <b>Troubleshoot</b> kalau ada yang tidak berfungsi. Photobox mencari penyebabnya, memperbaiki yang bisa diperbaiki, dan memberi langkah untuk sisanya.
+          </p>
+        </>
+      ),
+      shot: 'fix',
+      alt: 'Perbaikan di photobox: printer tadi berhenti dan kini bertanda Sudah beres, dan semuanya berfungsi.',
     },
     {
       name: 'Pilih harga dan coba',
@@ -204,6 +219,30 @@ type Topic = [string, Array<[string, React.ReactNode]>];
 
 const QUESTIONS: Record<Lang, Topic[]> = {
   en: [
+    [
+      'Installing',
+      [
+        [
+          'The browser warns about the file',
+          <>
+            Few people have downloaded it yet, so browsers are careful. In Edge, press the three dots beside the file, then <b>Keep</b>, <b>Show more</b> and <b>Keep anyway</b>. In Chrome, press the file in the list of downloads and choose to keep it.
+          </>,
+        ],
+        [
+          'Windows shows no “Run anyway”',
+          <>
+            Then Smart App Control is on. It only lets in programs that Microsoft knows, and you can’t make an exception for one program. <a href={SMART_APP_CONTROL}>Microsoft explains</a> how to switch it off and what that means for your computer. Or use another computer.
+          </>,
+        ],
+        [
+          'The photobox keeps showing a QR code',
+          <>
+            It isn’t in your dashboard yet. Scan the code with your phone and sign in there. Or press <b>Open the browser again</b> and sign in on the computer itself.
+          </>,
+        ],
+        ['QuickPic doesn’t open any more', 'Open the installer again. It puts QuickPic back in order and starts it. Your settings stay, and so do photos that still have to upload.'],
+      ],
+    ],
     [
       'Guests',
       [
@@ -250,23 +289,28 @@ const QUESTIONS: Record<Lang, Topic[]> = {
     [
       'Camera and printer',
       [
-        ['The Canon isn’t found', 'Check the cable, and that the camera is on and in a photo mode. Close EOS Utility, and on a Mac also Image Capture. Then unplug the camera and plug it in again.'],
+        [
+          'The Canon isn’t found',
+          <>
+            Check the cable, and that the camera is on and in a photo mode. Close EOS Utility, and on a Mac also Image Capture. Then press <b>Troubleshoot</b> in the staff menu.
+          </>,
+        ],
         [
           'The printer does nothing',
           <>
-            On the photobox, open <b>Settings</b>, <b>Printer</b> and press <b>Check</b>. It says Ready, Offline, Out of paper or Stopped. Also see that <b>Print</b> is on. It’s off on a new photobox.
+            Press <b>Troubleshoot</b> in the staff menu. It starts a stopped printer again, and says so when it’s the paper, the cable or the driver. Also see that <b>Print</b> is on, under <b>Settings</b>, <b>Printer</b>.
           </>,
         ],
         [
           'One strip didn’t print',
           <>
-            In the staff menu, open <b>Sessions</b> and pick the one marked <b>Not printed</b>. Press <b>Print again, free</b>.
+            The guest gets a code of eight digits. With <b>Collect a print</b> on the start screen, they print the strip themselves, on this photobox or on another one of yours. Staff can do it too: open <b>Sessions</b> in the staff menu, pick the one marked <b>Not printed</b> and press <b>Print again, free</b>.
           </>,
         ],
         [
           'Can I use it without a printer?',
           <>
-            Yes. Leave <b>Print</b> off, and guests get everything through the QR code.
+            Yes. Press <b>Start without printing</b> after installing, and guests get everything through the QR code. If you plug in a DNP or Citizen printer later, QuickPic finds it.
           </>,
         ],
         [
@@ -305,16 +349,17 @@ const QUESTIONS: Record<Lang, Topic[]> = {
           </>,
         ],
         ['The PIN pad is locked', 'Five wrong PINs lock it for 30 seconds. Every wrong PIN after that locks it for longer, up to 15 minutes. Wait for the countdown.'],
+        ['Can I run more than one photobox?', 'Yes. Install QuickPic on each computer. One dashboard shows them all.'],
         [
-          'Can I run more than one photobox?',
+          'Can I fix a photobox when I’m not there?',
           <>
-            Yes. Add each one under <b>Photobox</b> and pair it with its own code. One dashboard shows them all.
+            Often, yes. Open <b>Photobox</b> in the dashboard and press the wrench beside it. The photobox checks itself and fixes what it can, as long as it’s on and has internet. If somebody has to touch it, you can send them the steps by WhatsApp.
           </>,
         ],
         [
           'How do I move a photobox to another computer?',
           <>
-            Press <b>Unpair</b> beside it in the dashboard, then <b>Pair</b>. Type the new code on the other computer.
+            Press <b>Unpair</b> beside it in the dashboard, then install QuickPic on the other computer. Your browser asks which photobox it is.
           </>,
         ],
         [
@@ -327,6 +372,30 @@ const QUESTIONS: Record<Lang, Topic[]> = {
     ],
   ],
   id: [
+    [
+      'Memasang',
+      [
+        [
+          'Browser memperingatkan soal filenya',
+          <>
+            Belum banyak orang mengunduhnya, jadi browser berhati-hati. Di Edge, tekan titik tiga di samping file, lalu <b>Keep</b>, <b>Show more</b>, dan <b>Keep anyway</b>. Di Chrome, tekan filenya di daftar unduhan dan pilih untuk menyimpannya.
+          </>,
+        ],
+        [
+          'Di Windows tidak ada “Run anyway”',
+          <>
+            Artinya Smart App Control menyala. Fitur ini hanya mengizinkan program yang dikenal Microsoft, dan tidak bisa dikecualikan untuk satu program. <a href={SMART_APP_CONTROL}>Microsoft menjelaskan</a> cara mematikannya dan akibatnya bagi komputer Anda. Atau pakai komputer lain.
+          </>,
+        ],
+        [
+          'Photobox terus menampilkan kode QR',
+          <>
+            Photobox itu belum ada di dashboard Anda. Pindai kodenya dengan HP dan masuk di sana. Atau tekan <b>Buka lagi browsernya</b> dan masuk di komputernya sendiri.
+          </>,
+        ],
+        ['QuickPic tidak mau terbuka lagi', 'Buka lagi penginstalnya. QuickPic dibereskan lalu terbuka. Pengaturan Anda tetap ada, begitu juga foto yang masih menunggu diunggah.'],
+      ],
+    ],
     [
       'Tamu',
       [
@@ -373,23 +442,28 @@ const QUESTIONS: Record<Lang, Topic[]> = {
     [
       'Kamera dan printer',
       [
-        ['Canon tidak ditemukan', 'Periksa kabelnya, dan pastikan kamera menyala dalam mode foto. Tutup EOS Utility, dan di Mac tutup juga Image Capture. Lalu cabut kamera dan colokkan lagi.'],
+        [
+          'Canon tidak ditemukan',
+          <>
+            Periksa kabelnya, dan pastikan kamera menyala dalam mode foto. Tutup EOS Utility, dan di Mac tutup juga Image Capture. Lalu tekan <b>Troubleshoot</b> di menu staf.
+          </>,
+        ],
         [
           'Printer diam saja',
           <>
-            Di photobox, buka <b>Settings</b>, <b>Printer</b> dan tekan <b>Check</b>. Muncul Ready (siap), Offline, Out of paper (kertas habis), atau Stopped (berhenti). Pastikan juga <b>Print</b> menyala. Di photobox baru, Print masih mati.
+            Tekan <b>Troubleshoot</b> di menu staf. Printer yang berhenti dijalankan lagi, dan Anda diberi tahu kalau masalahnya kertas, kabel, atau driver. Pastikan juga <b>Print</b> menyala, di <b>Settings</b>, <b>Printer</b>.
           </>,
         ],
         [
           'Satu strip tidak tercetak',
           <>
-            Di menu staf, buka <b>Sessions</b> dan pilih yang bertanda <b>Not printed</b>. Tekan <b>Print again, free</b>.
+            Tamu mendapat kode delapan angka. Dengan <b>Ambil cetakan</b> di layar awal, tamu mencetak stripnya sendiri, di photobox ini atau di photobox Anda yang lain. Staf juga bisa: di menu staf, buka <b>Sessions</b>, pilih yang bertanda <b>Not printed</b>, lalu tekan <b>Print again, free</b>.
           </>,
         ],
         [
           'Bisakah dipakai tanpa printer?',
           <>
-            Bisa. Biarkan <b>Print</b> mati, dan tamu mendapat semuanya lewat kode QR.
+            Bisa. Tekan <b>Mulai tanpa cetak</b> setelah memasang, dan tamu mendapat semuanya lewat kode QR. Kalau nanti Anda mencolokkan printer DNP atau Citizen, QuickPic menemukannya.
           </>,
         ],
         [
@@ -428,16 +502,17 @@ const QUESTIONS: Record<Lang, Topic[]> = {
           </>,
         ],
         ['Papan PIN terkunci', 'Lima kali salah PIN menguncinya selama 30 detik. Setiap salah PIN sesudahnya mengunci lebih lama, sampai 15 menit. Tunggu hitungan mundurnya.'],
+        ['Bisakah menjalankan lebih dari satu photobox?', 'Bisa. Pasang QuickPic di tiap komputer. Semuanya terlihat di satu dashboard.'],
         [
-          'Bisakah menjalankan lebih dari satu photobox?',
+          'Bisakah memperbaiki photobox dari jauh?',
           <>
-            Bisa. Tambahkan masing-masing di menu <b>Photobox</b> dan pasangkan dengan kodenya sendiri. Semuanya terlihat di satu dashboard.
+            Sering kali bisa. Buka <b>Photobox</b> di dashboard dan tekan ikon kunci pas di sampingnya. Photobox memeriksa dirinya dan memperbaiki yang bisa diperbaiki, selama menyala dan terhubung ke internet. Kalau harus ada yang menanganinya di tempat, langkahnya bisa Anda kirim lewat WhatsApp.
           </>,
         ],
         [
           'Bagaimana memindahkan photobox ke komputer lain?',
           <>
-            Tekan <b>Lepas</b> di samping photobox itu di dashboard, lalu <b>Pasangkan</b>. Ketik kode barunya di komputer yang lain.
+            Tekan <b>Lepas</b> di samping photobox itu di dashboard, lalu pasang QuickPic di komputer yang lain. Browser Anda akan bertanya photobox yang mana.
           </>,
         ],
         [
@@ -454,7 +529,7 @@ const QUESTIONS: Record<Lang, Topic[]> = {
 const COPY = {
   en: {
     headline: 'Set up your photobooth',
-    lead: 'Seven steps, from installing QuickPic to your first print.',
+    lead: 'Six steps, from your account to your first print.',
     steps: 'Steps',
     questions: 'Questions',
     read: 'Before you buy',
@@ -464,7 +539,7 @@ const COPY = {
   },
   id: {
     headline: 'Siapkan photobooth Anda',
-    lead: 'Tujuh langkah, dari memasang QuickPic sampai cetakan pertama.',
+    lead: 'Enam langkah, dari membuat akun sampai cetakan pertama.',
     steps: 'Langkah',
     questions: 'Pertanyaan',
     read: 'Sebelum membeli',
@@ -487,12 +562,11 @@ export function Help({ lang }: { lang: Lang }) {
           <div className="mt-14 sm:mt-20">
             <Chapters
               label={copy.steps}
-              items={STEPS[lang].map(({ name, text, shot, alt = '' }) => ({
-                name,
-                text,
+              items={STEPS[lang].map(({ shot, alt = '', ...step }) => ({
+                ...step,
                 more: shot && (
                   <div className="mt-3 max-w-[46rem] rounded-xl sm:rounded-2xl overflow-hidden">
-                    <Shot name={shot} lang="en" alt={alt} sizes="(min-width: 64rem) 736px, 92vw" />
+                    <Shot name={shot} lang={lang} alt={alt} sizes="(min-width: 64rem) 736px, 92vw" />
                   </div>
                 ),
               }))}

@@ -12,8 +12,8 @@ type Words = Record<WelcomeLanguage, string>;
 interface Line {
   says: Words;
   steps?: Words[];
-  /** The last step, for whoever can open the booth's Settings. */
-  inSettings?: Words;
+  /** The steps for whoever has the staff menu too, when those are others. */
+  withMenu?: Words[];
 }
 
 const w = (en: string, id: string): Words => ({ en, id });
@@ -40,6 +40,8 @@ const hotspot = w("Try your phone's hotspot. If that works, the venue's network 
 const closePrograms = w("Close other programs on the photobox's computer.", 'Tutup program lain di komputer photobox.');
 const makeRoom = w('Delete files you no longer need, and empty the bin.', 'Hapus file yang tidak dipakai, lalu kosongkan tempat sampah.');
 const usbAgain = w('Pull out its USB cable and plug it in again, or try another USB port.', 'Cabut kabel USB-nya lalu pasang lagi, atau coba port USB lain.');
+const charged = w('Is the camera on, and the battery charged?', 'Apakah kamera menyala dan baterainya terisi?');
+const printerOn = w('Is the printer on?', 'Apakah printernya menyala?');
 
 /** By check, or by check and tag. `{n}` is the check's number. */
 const LINES: Record<string, Line> = {
@@ -70,7 +72,8 @@ const LINES: Record<string, Line> = {
   },
   'service.down': {
     says: w("The program that runs the camera and printer doesn't answer.", 'Program yang menjalankan kamera dan printer tidak menjawab.'),
-    steps: [w('Tap Exit in the staff menu, then open QuickPic again.', 'Ketuk Exit di menu staf, lalu buka QuickPic lagi.'), restartComputer],
+    steps: [w('Close QuickPic and open it again.', 'Tutup QuickPic, lalu buka lagi.'), restartComputer],
+    withMenu: [w('Tap Exit in the staff menu, then open QuickPic again.', 'Ketuk Exit di menu staf, lalu buka QuickPic lagi.'), restartComputer],
   },
   'service.blocked': {
     says: w("The photobox's computer doesn't let the program for the camera and printer run.", 'Komputer photobox tidak mengizinkan program kamera dan printer berjalan.'),
@@ -95,11 +98,8 @@ const LINES: Record<string, Line> = {
   },
   'camera.gone': {
     says: w('The Canon that worked here is gone.', 'Canon yang dipakai di sini tidak ada lagi.'),
-    steps: [
-      w('Is the camera on, and the battery charged?', 'Apakah kamera menyala dan baterainya terisi?'),
-      usbAgain,
-    ],
-    inSettings: w('Is there no Canon here any more? Switch “Use DSLR” off in Settings.', 'Memang tidak pakai Canon lagi? Matikan “Use DSLR” di Settings.'),
+    steps: [charged, usbAgain],
+    withMenu: [charged, usbAgain, w('Is there no Canon here any more? Switch “Use DSLR” off in Settings.', 'Memang tidak pakai Canon lagi? Matikan “Use DSLR” di Settings.')],
   },
   'camera.denied': {
     says: w("The photobox's computer doesn't let QuickPic use the camera.", 'Komputer photobox tidak mengizinkan QuickPic memakai kamera.'),
@@ -134,8 +134,8 @@ const LINES: Record<string, Line> = {
   },
   'printer.missing': {
     says: w('The photobox finds no photo printer.', 'Photobox tidak menemukan printer foto.'),
-    steps: [w('Is the printer on?', 'Apakah printernya menyala?'), usbAgain],
-    inSettings: w('Is it another kind of printer? Pick it in Settings.', 'Jenis printernya lain? Pilih di Settings.'),
+    steps: [printerOn, usbAgain],
+    withMenu: [printerOn, usbAgain, w('Is it another kind of printer? Pick it in Settings.', 'Jenis printernya lain? Pilih di Settings.')],
   },
   'printer.driver': {
     says: w('A photo printer is plugged in, but the computer lacks its driver.', 'Printer foto sudah terpasang, tetapi komputer belum punya drivernya.'),
@@ -202,10 +202,10 @@ export function checkSays(c: Check, lang: WelcomeLanguage): string {
   return (words ?? GOOD)[lang].replace('{n}', String(c.n ?? 0));
 }
 
-/** What a person can do, once the booth has tried what it could. `settings`: they can open the booth's Settings. */
-export function checkSteps(c: Check, lang: WelcomeLanguage, settings = true): string[] {
-  const { steps = [], inSettings } = lineOf(c) ?? {};
-  return [...steps, ...(settings && inSettings ? [inSettings] : [])].map((s) => s[lang]);
+/** What a person can do, once the booth has tried what it could. `menu`: the booth is paired, so it has a staff menu. */
+export function checkSteps(c: Check, lang: WelcomeLanguage, menu = true): string[] {
+  const { steps = [], withMenu = steps } = lineOf(c) ?? {};
+  return (menu ? withMenu : steps).map((s) => s[lang]);
 }
 
 /** The problems with their steps, to send to whoever stands at the booth. */

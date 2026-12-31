@@ -31,10 +31,10 @@ const PARTS: Record<Lang, Chapter[]> = {
       text: (
         <>
           <ul>
-            <li><strong>Your photos.</strong> The strip, each shot, a GIF and live clips without sound. They’re for printing and for you to save. They stay online for 7 days, or another number up to 90 if the Owner picked one. Then they’re deleted by themselves. If you want them gone sooner, ask the Owner to delete them.</li>
+            <li><strong>Your photos.</strong> The strip, each shot, a GIF and live clips without sound. If you hold up an old photo to recreate it, the photobox’s picture of it is one of them. They’re for printing and for you to save. They stay online for 7 days, or another number up to 90 if the Owner picked one. Then they’re deleted by themselves. If you want them gone sooner, ask the Owner to delete them.</li>
             <li><strong>Your name and WhatsApp number,</strong> only if the Owner asks for them before the session. The Owner uses them to reach you.</li>
             <li><strong>Your answer</strong> when the photobox asks if your photo may be shown, and your Instagram name if you type it. That’s how the Owner knows which photos they can show.</li>
-            <li><strong>The session.</strong> Its time, photobox, frame, number of prints and what was paid. The Owner needs that for their books.</li>
+            <li><strong>The session.</strong> Its time, photobox, frame, number of prints and what was paid. The Owner needs that for their books. If your print failed, also the code you collect it with.</li>
           </ul>
           <p>Everything except the photos stays after those days, until you or the Owner have it deleted. The photobox itself also keeps its latest 10 sessions, so staff can print one again. If the Owner deletes your photos, your Instagram name goes with them, and the photobox deletes its copy once it’s online.</p>
         </>
@@ -69,7 +69,7 @@ const PARTS: Record<Lang, Chapter[]> = {
         <>
           <p>There are no cookies, adverts or visitor statistics here. Vercel, which runs the site, sees your IP address and browser, to send you the page and to stop attacks.</p>
           <p>The <Link href={pathOf('online', 'en')}>online photobooth</Link> works inside your browser. Your photos aren’t sent to us or anyone else, unless you share them yourself.</p>
-          <p>The dashboard remembers in your browser that you’re signed in, and your language.</p>
+          <p>The dashboard remembers in your browser that you’re signed in, your language, and which photobox you added from there.</p>
         </>
       ),
     },
@@ -140,10 +140,10 @@ const PARTS: Record<Lang, Chapter[]> = {
       text: (
         <>
           <ul>
-            <li><strong>Foto Anda.</strong> Strip, tiap foto, GIF, dan klip live tanpa suara. Gunanya untuk dicetak dan Anda simpan. Foto ada online selama 7 hari, atau angka lain sampai 90 kalau pemilik memilihnya. Setelah itu terhapus sendiri. Kalau Anda ingin fotonya hilang lebih cepat, minta pemilik menghapusnya.</li>
+            <li><strong>Foto Anda.</strong> Strip, tiap foto, GIF, dan klip live tanpa suara. Kalau Anda menunjukkan foto lama untuk ditiru, gambar foto itu termasuk di dalamnya. Gunanya untuk dicetak dan Anda simpan. Foto ada online selama 7 hari, atau angka lain sampai 90 kalau pemilik memilihnya. Setelah itu terhapus sendiri. Kalau Anda ingin fotonya hilang lebih cepat, minta pemilik menghapusnya.</li>
             <li><strong>Nama dan nomor WhatsApp Anda,</strong> hanya kalau pemilik memintanya sebelum sesi. Pemilik memakainya untuk menghubungi Anda.</li>
             <li><strong>Jawaban Anda</strong> saat photobox bertanya apakah foto Anda boleh ditampilkan, dan nama Instagram kalau Anda mengetiknya. Dari situ pemilik tahu foto mana yang boleh ditampilkan.</li>
-            <li><strong>Sesinya.</strong> Waktu, photobox, frame, jumlah cetakan, dan yang dibayar. Pemilik membutuhkannya untuk pembukuan.</li>
+            <li><strong>Sesinya.</strong> Waktu, photobox, frame, jumlah cetakan, dan yang dibayar. Pemilik membutuhkannya untuk pembukuan. Kalau cetakan Anda gagal, juga kode untuk mengambilnya.</li>
           </ul>
           <p>Semua selain foto tetap ada setelah hari-hari itu, sampai Anda atau pemilik meminta dihapus. Photobox-nya juga menyimpan 10 sesi terakhir, supaya staf bisa mencetak ulang. Kalau pemilik menghapus foto Anda, nama Instagram Anda ikut terhapus, dan photobox menghapus salinannya begitu online.</p>
         </>
@@ -178,7 +178,7 @@ const PARTS: Record<Lang, Chapter[]> = {
         <>
           <p>Di sini tidak ada cookie, iklan, atau statistik pengunjung. Vercel, yang menjalankan situs ini, melihat alamat IP dan browser Anda, untuk mengirim halamannya dan menahan serangan.</p>
           <p><Link href={pathOf('online', 'id')}>Photobooth online</Link> bekerja di dalam browser Anda. Foto Anda tidak dikirim ke kami atau siapa pun, kecuali Anda sendiri yang membagikannya.</p>
-          <p>Dashboard mengingat di browser Anda bahwa Anda sudah masuk, dan bahasa Anda.</p>
+          <p>Dashboard mengingat di browser Anda bahwa Anda sudah masuk, bahasa Anda, dan photobox yang Anda tambahkan dari sana.</p>
         </>
       ),
     },

@@ -25,13 +25,13 @@ interface ProblemCardProps {
   lang: WelcomeLanguage;
   /** What the booth has tried by itself. */
   tried: AutoFix[];
-  /** There is a Settings screen to send somebody to. */
-  settings?: boolean;
+  /** There is a staff menu to send somebody to. */
+  menu?: boolean;
   children?: React.ReactNode;
 }
 
 /** What is wrong, what a person can do about it, and a button for that when there is one. */
-export function ProblemCard({ check, lang, tried, settings = true, children }: ProblemCardProps) {
+export function ProblemCard({ check, lang, tried, menu = true, children }: ProblemCardProps) {
   // The booth tries what it can before it asks a person.
   const ask = !isAutoFix(check.fix) || tried.includes(check.fix);
   const door = ask ? doorOf(check) : undefined;
@@ -44,7 +44,7 @@ export function ProblemCard({ check, lang, tried, settings = true, children }: P
         <p className="text-[1.35rem]">{checkSays(check, lang)}</p>
         {ask && (
           <ol className="mt-3 pl-7 list-decimal grid gap-1.5 text-[1.35rem]">
-            {checkSteps(check, lang, settings).map((step) => (
+            {checkSteps(check, lang, menu).map((step) => (
               <li key={step}>{step}</li>
             ))}
           </ol>

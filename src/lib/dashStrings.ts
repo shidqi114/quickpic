@@ -205,7 +205,7 @@ const TEXT = {
 
   // Pairing window
   'pair.title': ['Pair {name}', 'Pasangkan {name}'],
-  'pair.install': ['On the photobox’s computer, sign in to this dashboard and download QuickPic. Open the file, and it installs and pairs by itself.', 'Di komputer photobox, masuk ke dasbor ini dan unduh QuickPic. Buka filenya, lalu QuickPic terpasang dan terhubung sendiri.'],
+  'pair.install': ['On the photobox’s computer, sign in to this dashboard and download QuickPic. Open the file, and it installs and pairs by itself.', 'Di komputer photobox, masuk ke dashboard ini dan unduh QuickPic. Buka filenya, lalu QuickPic terpasang dan terhubung sendiri.'],
   'pair.download': ['Download QuickPic', 'Unduh QuickPic'],
   'pair.steps': ['Is QuickPic open there already? Scan the QR code on its screen with your phone, or type this code.', 'QuickPic sudah terbuka di sana? Pindai kode QR di layarnya dengan ponsel, atau ketik kode ini.'],
   'pair.copy': ['Copy code', 'Salin kode'],

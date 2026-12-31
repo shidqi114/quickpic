@@ -170,9 +170,10 @@ describe('words', () => {
     for (const c of all) if (isStaffFix(c.fix)) assert.ok(staffFixLabel(c.fix, 'id'));
     for (const c of all) assert.equal(checkSteps(c, 'en').length, checkSteps(c, 'id').length);
   });
-  test('send nobody to the booth’s Settings before there are any', () => {
-    for (const c of all) for (const lang of ['en', 'id'] as const) assert.ok(!checkSteps(c, lang, false).some((s) => /di Settings|in Settings/.test(s)), `${c.id}.${c.tag}`);
+  test('send nobody to the staff menu before there is one', () => {
+    for (const c of all) for (const lang of ['en', 'id'] as const) assert.ok(!checkSteps(c, lang, false).some((s) => /(di|in) Settings|Exit|menu/.test(s)), `${c.id}.${c.tag}`);
     assert.equal(checkSteps(check({ printer: 'missing' }, 'printer'), 'en').length, 3);
+    assert.equal(checkSteps(check({ printer: 'missing' }, 'printer'), 'en', false).length, 2);
   });
   test('open the computer’s own settings only where the steps lead there', () => {
     const doors: Record<string, Door> = Object.fromEntries(all.flatMap((c) => (doorOf(c) ? [[c.tag ? `${c.id}.${c.tag}` : c.id, doorOf(c)!]] : [])));

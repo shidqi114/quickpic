@@ -33,6 +33,12 @@ const powershell = (script: string) => execFileSync('powershell', ['-NoProfile',
 const running = (name: string) => execFileSync('tasklist', ['/FI', `IMAGENAME eq ${name}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).includes(name);
 const whatIsOpen = () => `Open windows: ${powershell("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ' \"' + $_.MainWindowTitle + '\"' }) -join ', '")}`;
 
+/** The program whose window is in front of all others. */
+const inFront = () =>
+  powershell(
+    `$user = Add-Type -PassThru -Name User -Namespace Win -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint id);'; $id = 0; [void]$user::GetWindowThreadProcessId($user::GetForegroundWindow(), [ref]$id); (Get-Process -Id $id).ProcessName`
+  );
+
 let pictures = 0;
 /** What is on the screen, to look at when a test fails. */
 function picture(name: string) {
@@ -95,6 +101,7 @@ const PAGES: Record<string, string> = {
   '/dashboard/photobox/pair': page(`
     const asked = new URLSearchParams(location.hash.slice(1));
     await say('dashboard', { from: document.referrer, port: asked.get('port') });
+    while (!(await fetch('/signed-in').then((res) => res.json()))) await wait(300);
     location.replace('http://127.0.0.1:' + asked.get('port') + '/code?code=${CODE}&state=' + asked.get('state'));`),
   '/dashboard/photobox': page(`say('backInTheDashboard');`),
 };
@@ -109,6 +116,8 @@ const heard = <T,>(what: string, ms?: number) =>
 
 let site: Server;
 let address = '';
+/** The Owner has to sign in to the dashboard first. */
+let signedIn = false;
 
 /** Tells the app that is installed next where its website is. */
 function useStandIn(more: object = {}) {
@@ -150,6 +159,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
         });
         return;
       }
+      if (req.url === '/signed-in') return void res.end(String(signedIn));
       const found = PAGES[(req.url ?? '').split('?')[0]];
       res.writeHead(found ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(found);
     });
@@ -183,6 +193,13 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
     // The computer's own browser goes to the dashboard and comes back with the code.
     const dashboard = await heard<{ from: string; port: string }>('dashboard', 90_000);
     assert.equal(dashboard.from, `http://127.0.0.1:${dashboard.port}/`);
+    // Whoever still has to sign in there has to see it. The photobox comes to the front again after that.
+    const browser = await until('a browser in front', () => /^(msedge|chrome|firefox)$/.exec(inFront())?.[0], 15_000).catch((err) => {
+      throw new Error(`"${inFront()}" is in front of the browser. ${err}`);
+    });
+    console.log(`  in front while signing in: ${browser}`);
+    picture('signing-in');
+    signedIn = true;
     assert.equal(await heard('code'), CODE);
     await heard('backInTheDashboard');
 
@@ -196,6 +213,7 @@ describe('on a real Windows computer', { skip: !HERE && 'only on a Windows compu
     const locked = await heard<Record<string, unknown>>('locked');
     assert.deepEqual([locked.full, locked.settingUp, locked.width, locked.height], [true, false, locked.screenWidth, locked.screenHeight]);
     assert.equal(config().settingUp, false);
+    assert.equal(`${inFront()}.exe`, APP);
     console.log(`  ready for guests after ${Math.round((Date.now() - start) / 1000)} s, with no click`);
     assert.equal(installed().length, 1);
   });
